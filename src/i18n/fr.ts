@@ -18,7 +18,7 @@ export const frDict = {
     "export.progress.checkingEncoder": "Vérification de la qualité d’export…",
     "export.notify.softwareEncoder": "Passage automatique à l’encodage logiciel : l’encodeur par défaut a produit un débit très faible et perdu des détails. Tu peux changer le mode dans les paramètres.",
     "export.error.encoderUnavailable": "Ce mode d’encodage est indisponible pour l’export choisi. Choisis Automatique dans les paramètres ou réduis la résolution.",
-    "page.title": "Lecteur et éditeur dashcam en ligne gratuit — carte GPS, découper et exporter | everydashcam",
+    "page.title": "Lecteur et éditeur dashcam gratuit — GPS et découpe | everydashcam",
     "meta.description": "Lecteur et éditeur de dashcam gratuit dans ton navigateur. Regarde tes vidéos avec la carte GPS, combine plusieurs caméras et enregistre un extrait. Tes fichiers restent sur ton appareil. Code ouvert.",
     "noscript.continue": "Continuer vers everydashcam",
 

@@ -433,7 +433,7 @@ const PAGES: CameraPage[] = [
                 "Kopiere die .LOG-Dateien der Kamera zusammen mit den ursprünglichen MP4-Dateien und öffne ihren gemeinsamen übergeordneten Ordner. Eine Logdatei kann Routeninformationen für mehrere Clips enthalten.",
         },
         es: {
-            title: "Reproductor de vídeo y GPS para Sony HDR-AS30V Action Cam",
+            title: "Reproductor y GPS para Sony HDR-AS30V Action Cam",
             description:
                 "Mira vídeos de Sony HDR-AS30V con GPS de sus archivos LOG. Conserva juntos los vídeos y los registros de ruta para reproducirlos localmente.",
             lead: "Mira las grabaciones de Sony HDR-AS30V Action Cam junto con su ruta. Abre los vídeos junto con los registros GPS de la cámara para ver el recorrido en el mapa.",

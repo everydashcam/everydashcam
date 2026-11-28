@@ -105,7 +105,7 @@ export const COMMUNITY_FEATURE_LABELS: Partial<Record<Lang, FeatureSharedLabels>
 export const COMMUNITY_FEATURE_CONTENT: Record<FeatureSlug, Partial<Record<Lang, FeatureLocaleContent>>> = {
     "combine-dashcam-cameras-into-one-video": {
         "de": {
-            "title": "Dashcam-Kameras in einem Video vereinen — kostenlos, im Browser | everydashcam",
+            "title": "Dashcam-Kameras in einem Video vereinen — kostenlos | everydashcam",
             "metaDescription": "Front-, Heck- und Innenkamera deiner Dashcam in einem Video vereinen — nebeneinander, im Raster oder Bild-in-Bild. Kostenlos, im Browser, nichts wird hochgeladen. Für 70mai, BlackVue, Viofo und mehr.",
             "ogTitle": "Dashcam-Kameras in einem Video vereinen — kostenlos",
             "ogDescription": "Front, Heck und Innenraum in einem Video — nebeneinander, im Raster oder Bild-in-Bild. Kostenlos, im Browser, nichts wird hochgeladen.",
@@ -175,7 +175,7 @@ export const COMMUNITY_FEATURE_CONTENT: Record<FeatureSlug, Partial<Record<Lang,
             "ctaPrimary": "Aufnahmen öffnen"
         },
         "es": {
-            "title": "Une las cámaras de tu dashcam en un solo vídeo — gratis, en tu navegador | everydashcam",
+            "title": "Une las cámaras de tu dashcam en un vídeo — gratis | everydashcam",
             "metaDescription": "Une las cámaras frontal, trasera y de cabina de tu dashcam en un solo vídeo — lado a lado, en cuadrícula o imagen en imagen. Gratis, en tu navegador, sin subir nada. 70mai, BlackVue, Viofo y más.",
             "ogTitle": "Une las cámaras de tu dashcam en un solo vídeo — gratis",
             "ogDescription": "Coloca la frontal, la trasera y la de cabina en un solo vídeo — lado a lado, en cuadrícula o imagen en imagen. Gratis, en tu navegador, sin subir nada.",
@@ -245,7 +245,7 @@ export const COMMUNITY_FEATURE_CONTENT: Record<FeatureSlug, Partial<Record<Lang,
             "ctaPrimary": "Abre tus grabaciones"
         },
         "fr": {
-            "title": "Réunir les caméras de ta dashcam en une seule vidéo — gratuit, dans ton navigateur | everydashcam",
+            "title": "Réunir les caméras dashcam en une vidéo — gratuit | everydashcam",
             "metaDescription": "Réunis les caméras avant, arrière et habitacle en une seule vidéo — côte à côte, en grille ou en incrustation. Gratuit, dans ton navigateur, rien n'est envoyé. Compatible 70mai, BlackVue, Viofo et bien d'autres.",
             "ogTitle": "Réunir les caméras de ta dashcam en une seule vidéo — gratuit",
             "ogDescription": "Réunis l'avant, l'arrière et l'habitacle en une seule vidéo — côte à côte, en grille ou en incrustation. Gratuit, dans ton navigateur, rien n'est envoyé.",
@@ -455,7 +455,7 @@ export const COMMUNITY_FEATURE_CONTENT: Record<FeatureSlug, Partial<Record<Lang,
             "ctaPrimary": "내 영상 열기"
         },
         "pl": {
-            "title": "Połącz kamery wideorejestratora w jedno wideo — za darmo, w przeglądarce | everydashcam",
+            "title": "Połącz kamery rejestratora w jedno wideo — za darmo | everydashcam",
             "metaDescription": "Połącz kamerę przednią, tylną i kabinową w jedno wideo — obok siebie, w siatce lub jako obraz w obrazie. Za darmo, w przeglądarce, nic nie wysyłasz. Działa z 70mai, BlackVue, Viofo i więcej.",
             "ogTitle": "Połącz kamery wideorejestratora w jedno wideo — za darmo",
             "ogDescription": "Ułóż obraz z przodu, tyłu i kabiny w jednym wideo — obok siebie, w siatce lub jako obraz w obrazie. Za darmo, w przeglądarce, nic nie wysyłasz.",
@@ -525,7 +525,7 @@ export const COMMUNITY_FEATURE_CONTENT: Record<FeatureSlug, Partial<Record<Lang,
             "ctaPrimary": "Otwórz swoje nagrania"
         },
         "pt": {
-            "title": "Junte as câmeras da dashcam em um único vídeo — grátis, no seu navegador | everydashcam",
+            "title": "Junte as câmeras da dashcam em um vídeo — grátis | everydashcam",
             "metaDescription": "Junte as câmeras frontal, traseira e interna da dashcam em um vídeo só — lado a lado, em grade ou imagem sobre imagem. Grátis, no navegador, nada vai pra nuvem. Funciona com 70mai, BlackVue, Viofo e mais.",
             "ogTitle": "Junte as câmeras da dashcam em um vídeo só — grátis",
             "ogDescription": "Coloque a frontal, a traseira e a interna num vídeo só — lado a lado, em grade ou imagem sobre imagem. Grátis, no navegador, nada vai pra nuvem.",
@@ -667,7 +667,7 @@ export const COMMUNITY_FEATURE_CONTENT: Record<FeatureSlug, Partial<Record<Lang,
     },
     "add-data-overlay-to-dashcam-video": {
         "de": {
-            "title": "Daten-Overlay aufs Dashcam-Video legen — Tempo, GPS & Karte | everydashcam",
+            "title": "Daten-Overlay fürs Dashcam-Video — Tempo, GPS & Karte | everydashcam",
             "metaDescription": "Tempo, GPS-Koordinaten und eine mitlaufende Karte aufs Dashcam-Video brennen — kostenlos, im Browser, nichts wird hochgeladen. Nutzt das GPS deiner Dashcam oder einen GPX-Track, den du hinzufügst. 70mai, BlackVue, Viofo und mehr.",
             "ogTitle": "Tempo-, GPS- & Karten-Overlay aufs Dashcam-Video",
             "ogDescription": "Tempo, Koordinaten und eine mitlaufende Karte aufs exportierte Video brennen — kostenlos, im Browser, nichts wird hochgeladen.",
@@ -733,7 +733,7 @@ export const COMMUNITY_FEATURE_CONTENT: Record<FeatureSlug, Partial<Record<Lang,
             "ctaPrimary": "Aufnahmen öffnen"
         },
         "es": {
-            "title": "Añade una capa de datos al vídeo de tu dashcam — velocidad, GPS y mapa | everydashcam",
+            "title": "Añade velocidad, GPS y mapa a tu vídeo de dashcam | everydashcam",
             "metaDescription": "Graba velocidad, coordenadas GPS y un mapa en movimiento sobre tu vídeo de dashcam — gratis, en tu navegador, sin subir nada. Usa el GPS de tu dashcam o una traza GPX que añadas. 70mai, BlackVue, Viofo y más.",
             "ogTitle": "Añade velocidad, GPS y mapa al vídeo de tu dashcam",
             "ogDescription": "Graba velocidad, coordenadas y un mapa en movimiento sobre el vídeo exportado — gratis, en tu navegador, sin subir nada.",
@@ -799,7 +799,7 @@ export const COMMUNITY_FEATURE_CONTENT: Record<FeatureSlug, Partial<Record<Lang,
             "ctaPrimary": "Abre tus grabaciones"
         },
         "fr": {
-            "title": "Ajouter une incrustation de données sur ta vidéo de dashcam — vitesse, GPS et carte | everydashcam",
+            "title": "Incruster vitesse, GPS et carte sur ta vidéo dashcam | everydashcam",
             "metaDescription": "Incruste la vitesse, les coordonnées GPS et une carte animée sur ta vidéo de dashcam — gratuit, dans ton navigateur, rien n'est envoyé. Utilise le GPS de ta dashcam ou une trace GPX que tu ajoutes. 70mai, BlackVue, Viofo et plus.",
             "ogTitle": "Ajouter la vitesse, le GPS et une carte sur ta vidéo de dashcam",
             "ogDescription": "Incruste la vitesse, les coordonnées et une carte animée sur la vidéo exportée — gratuit, dans ton navigateur, rien n'est envoyé.",
@@ -997,7 +997,7 @@ export const COMMUNITY_FEATURE_CONTENT: Record<FeatureSlug, Partial<Record<Lang,
             "ctaPrimary": "내 영상 열기"
         },
         "pl": {
-            "title": "Dodaj nakładkę z danymi do wideo z rejestratora — prędkość, GPS i mapa | everydashcam",
+            "title": "Dodaj prędkość, GPS i mapę do wideo z rejestratora | everydashcam",
             "metaDescription": "Wypal prędkość, współrzędne GPS i ruchomą mapę na wideo z rejestratora — za darmo, w przeglądarce, nic nie wysyłasz. Korzysta z GPS-u rejestratora albo dodanego śladu GPX. 70mai, BlackVue, Viofo i więcej.",
             "ogTitle": "Dodaj nakładkę z prędkością, GPS i mapą do wideo",
             "ogDescription": "Wypal prędkość, współrzędne i ruchomą mapę na wyeksportowanym wideo — za darmo, w przeglądarce, nic nie wysyłasz.",
@@ -1063,7 +1063,7 @@ export const COMMUNITY_FEATURE_CONTENT: Record<FeatureSlug, Partial<Record<Lang,
             "ctaPrimary": "Otwórz swoje nagrania"
         },
         "pt": {
-            "title": "Adicione uma sobreposição de dados ao vídeo da dashcam — velocidade, GPS e mapa | everydashcam",
+            "title": "Adicione velocidade, GPS e mapa ao vídeo da dashcam | everydashcam",
             "metaDescription": "Grave velocidade, coordenadas GPS e um mapa em movimento no vídeo da dashcam — grátis, no navegador, nada vai pra nuvem. Usa o GPS da sua dashcam ou um trajeto GPX que você adicionar. 70mai, BlackVue, Viofo e mais.",
             "ogTitle": "Adicione velocidade, GPS e mapa ao vídeo da dashcam",
             "ogDescription": "Grave velocidade, coordenadas e um mapa em movimento no vídeo exportado — grátis, no navegador, nada vai pra nuvem.",
@@ -1197,7 +1197,7 @@ export const COMMUNITY_FEATURE_CONTENT: Record<FeatureSlug, Partial<Record<Lang,
     },
     "blur-license-plate-in-dashcam-video": {
         "de": {
-            "title": "Kennzeichen & Gesichter im Dashcam-Video unkenntlich machen — kostenlos, im Browser | everydashcam",
+            "title": "Kennzeichen & Gesichter im Dashcam-Video verpixeln | everydashcam",
             "metaDescription": "Kennzeichen und Gesichter im Dashcam-Video verpixeln, bevor du es teilst — kostenlos, im Browser, nichts wird hochgeladen. Die Abdeckung folgt dem Objekt automatisch.",
             "ogTitle": "Kennzeichen im Dashcam-Video verpixeln — kostenlos",
             "ogDescription": "Verpixle ein Kennzeichen oder ein Gesicht, lass die Abdeckung automatisch folgen und speichere den Clip — kostenlos, im Browser, nichts wird hochgeladen.",
@@ -1267,7 +1267,7 @@ export const COMMUNITY_FEATURE_CONTENT: Record<FeatureSlug, Partial<Record<Lang,
             "ctaPrimary": "Aufnahmen öffnen"
         },
         "es": {
-            "title": "Difuminar matrículas y caras en vídeos de dashcam — gratis, en tu navegador | everydashcam",
+            "title": "Difuminar matrículas y caras en vídeos de dashcam | everydashcam",
             "metaDescription": "Difumina o pixela matrículas y caras en el vídeo de tu dashcam antes de compartirlo — gratis, en tu navegador, sin subir nada. La máscara sigue sola al objeto y queda grabada en el archivo.",
             "ogTitle": "Difumina matrículas y caras en tu dashcam — gratis",
             "ogDescription": "Pixela una matrícula o una cara, deja que la máscara la siga sola y guarda el clip — gratis, en tu navegador, sin subir nada.",
@@ -1337,7 +1337,7 @@ export const COMMUNITY_FEATURE_CONTENT: Record<FeatureSlug, Partial<Record<Lang,
             "ctaPrimary": "Abre tus grabaciones"
         },
         "fr": {
-            "title": "Flouter une plaque d'immatriculation ou un visage sur une vidéo de dashcam — gratuit, dans ton navigateur | everydashcam",
+            "title": "Flouter plaques et visages sur une vidéo de dashcam | everydashcam",
             "metaDescription": "Floute ou pixellise plaques et visages sur ta vidéo de dashcam avant de partager — gratuit, dans ton navigateur, rien n'est envoyé. Le masque suit l'objet tout seul et s'incruste dans le fichier.",
             "ogTitle": "Flouter plaques et visages — dashcam, gratuit",
             "ogDescription": "Pixellise une plaque ou un visage, laisse le masque le suivre tout seul et enregistre le clip — gratuit, dans ton navigateur, rien n'est envoyé.",
@@ -1547,7 +1547,7 @@ export const COMMUNITY_FEATURE_CONTENT: Record<FeatureSlug, Partial<Record<Lang,
             "ctaPrimary": "내 영상 열기"
         },
         "pl": {
-            "title": "Zamazywanie tablic rejestracyjnych i twarzy na wideo z kamerki — za darmo, w przeglądarce | everydashcam",
+            "title": "Zamazywanie tablic i twarzy na wideo z rejestratora | everydashcam",
             "metaDescription": "Zamaż tablice rejestracyjne i twarze na nagraniu z wideorejestratora przed udostępnieniem — za darmo, w przeglądarce, nic nie jest wysyłane. Zasłona sama podąża za obiektem.",
             "ogTitle": "Zamaż tablice i twarze na wideo z kamerki — za darmo",
             "ogDescription": "Spikseluj tablicę albo twarz, pozwól zasłonie samej podążać za obiektem i zapisz klip — za darmo, w przeglądarce, nic nie jest wysyłane.",
@@ -1617,7 +1617,7 @@ export const COMMUNITY_FEATURE_CONTENT: Record<FeatureSlug, Partial<Record<Lang,
             "ctaPrimary": "Otwórz swoje nagrania"
         },
         "pt": {
-            "title": "Desfocar placa de carro e rostos em vídeo de dashcam — grátis, no navegador | everydashcam",
+            "title": "Desfocar placas e rostos em vídeo de dashcam — grátis | everydashcam",
             "metaDescription": "Desfoque ou pixelize placas de carro e rostos no vídeo da sua dashcam antes de compartilhar — grátis, no navegador, sem enviar nada. A tarja segue sozinha o objeto e fica gravada no arquivo.",
             "ogTitle": "Desfocar placas e rostos em vídeo de dashcam — grátis",
             "ogDescription": "Pixelize uma placa ou um rosto, deixe a tarja seguir sozinha e salve o clipe — grátis, no navegador, sem enviar nada.",

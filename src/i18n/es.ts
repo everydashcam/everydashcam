@@ -18,7 +18,7 @@ export const esDict = {
     "export.progress.checkingEncoder": "Comprobando la calidad de exportación…",
     "export.notify.softwareEncoder": "Se ha cambiado automáticamente a codificación por software: el codificador predeterminado produjo una tasa de bits muy baja y perdió detalle. Puedes cambiar el modo en Ajustes.",
     "export.error.encoderUnavailable": "Este modo de codificación no está disponible para la exportación seleccionada. Elige Automática en Ajustes o reduce la resolución.",
-    "page.title": "Reproductor y editor de dashcam online gratis — mapa GPS, recortar y exportar | everydashcam",
+    "page.title": "Reproductor y editor de dashcam gratis — mapa GPS | everydashcam",
     "meta.description": "Reproductor y editor de dashcam gratis en tu navegador. Ve vídeos con el mapa GPS, combina cámaras y guarda fragmentos. Tus archivos se quedan en tu dispositivo. Código abierto.",
     "noscript.continue": "Continuar a everydashcam",
 

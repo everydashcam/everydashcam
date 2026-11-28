@@ -374,4 +374,10 @@ describe("paired regional SEO artifacts", () => {
         replaceArtifact(pair[0], "en/index.html", `hreflang="en-CA" href="${MIRROR_ORIGIN}/en/"`, `hreflang="en-CA" href="${MIRROR_ORIGIN}/privacy"`);
         expectPairRejected(pair, "hreflang omits its regional counterpart");
     });
+
+    it("rejects titles longer than 70 characters", () => {
+        const files = makeArtifacts();
+        replaceArtifact(files, "en/index.html", "<title>en title</title>", `<title>${"A".repeat(71)}</title>`);
+        expectRejected(files, "title exceeds 70 characters");
+    });
 });

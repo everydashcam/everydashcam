@@ -10,6 +10,7 @@ import { DOMParser } from "@xmldom/xmldom";
 const SITEMAP_NS = "http://www.sitemaps.org/schemas/sitemap/0.9";
 const XHTML_NS = "http://www.w3.org/1999/xhtml";
 const LEGACY_DOCUMENTS = new Set(["/privacy", "/terms", "/add-my-camera"]);
+const MAX_TITLE_LENGTH = 70;
 const NOINDEX = /(?:^|[\s,:])(?:noindex|none)(?:$|[\s,])/i;
 
 function requireCondition(condition, message) {
@@ -335,9 +336,12 @@ function readBuild(directory) {
             canonical.pathname === route,
             `${actual.href}: canonical points at another route ${canonical.href}`,
         );
+        const titleNodes = elements(head, "title");
+        const titleText = titleNodes[0]?.textContent.trim() ?? "";
+        requireCondition(titleNodes.length === 1 && titleText, `${actual.href}: missing or duplicate title`);
         requireCondition(
-            elements(head, "title").length === 1 && elements(head, "title")[0].textContent.trim(),
-            `${actual.href}: missing or duplicate title`,
+            titleText.length <= MAX_TITLE_LENGTH,
+            `${actual.href}: title exceeds ${MAX_TITLE_LENGTH} characters (${titleText.length})`,
         );
         const descriptions = metaValues(head, "description");
         requireCondition(

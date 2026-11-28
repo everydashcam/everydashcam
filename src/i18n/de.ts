@@ -16,7 +16,7 @@ export const deDict = {
     "export.progress.checkingEncoder": "Exportqualität wird geprüft…",
     "export.notify.softwareEncoder": "Automatisch auf Softwarekodierung umgestellt: Der Standardencoder lieferte eine sehr niedrige Bitrate und verlor Details. Du kannst den Modus in den Einstellungen ändern.",
     "export.error.encoderUnavailable": "Dieser Kodierungsmodus ist für den gewählten Export nicht verfügbar. Wähle Automatisch in den Einstellungen oder verringere die Auflösung.",
-    "page.title": "Kostenloser Dashcam-Player & -Editor online — GPS-Karte, schneiden & exportieren | everydashcam",
+    "page.title": "Kostenloser Dashcam-Player & -Editor — GPS & Schnitt | everydashcam",
     "meta.description": "Kostenloser Dashcam-Player und Editor im Browser. Schau Aufnahmen mit GPS-Karte an, kombiniere Kameras und speichere Ausschnitte. Deine Dateien bleiben auf deinem Gerät. Open Source.",
     "noscript.continue": "Weiter zu everydashcam",
 

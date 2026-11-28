@@ -18,7 +18,7 @@ export const plDict = {
     "export.progress.checkingEncoder": "Sprawdzanie jakości eksportu…",
     "export.notify.softwareEncoder": "Automatycznie przełączono na kodowanie programowe: domyślny koder uzyskał bardzo niski bitrate i utracił szczegóły. Możesz zmienić tryb w ustawieniach.",
     "export.error.encoderUnavailable": "Ten tryb kodowania jest niedostępny dla wybranego eksportu. Wybierz Automatycznie w ustawieniach lub zmniejsz rozdzielczość.",
-    "page.title": "Darmowy odtwarzacz i edytor nagrań z wideorejestratora online — mapa GPS, przycinanie i eksport | everydashcam",
+    "page.title": "Darmowy odtwarzacz wideorejestratora — GPS i edycja | everydashcam",
     "meta.description": "Darmowy odtwarzacz i edytor nagrań z wideorejestratora w przeglądarce. Oglądaj wideo z mapą GPS, łącz widoki kamer i zapisuj fragmenty. Pliki zostają na twoim urządzeniu. Otwarty kod źródłowy.",
     "noscript.continue": "Przejdź do everydashcam",
 

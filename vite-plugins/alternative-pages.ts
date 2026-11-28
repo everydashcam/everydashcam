@@ -558,7 +558,7 @@ const INDEX_LOCALES: Partial<Record<Lang, AltIndexLocale>> = {
         lead: "Switching from another dashcam viewer? everydashcam plays your recordings in the browser — free, nothing to install — with a synchronized GPS map, a speed and G-force chart, and multi-camera playback. Here's how it compares to the tools people use today.",
     },
     ru: {
-        title: "Бесплатные альтернативы плеерам регистратора — в браузере | everydashcam",
+        title: "Бесплатные альтернативы плеерам регистратора | everydashcam",
         metaDescription:
             "Сравни everydashcam с Dashcam Viewer, CamGeoPlayer и Telemetry Overlay: карта GPS, график скорости и работа без установки.",
         ogTitle: "Бесплатная альтернатива плеерам регистратора в браузере",

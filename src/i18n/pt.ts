@@ -18,7 +18,7 @@ export const ptDict = {
     "export.progress.checkingEncoder": "Verificando a qualidade da exportação…",
     "export.notify.softwareEncoder": "A codificação por software foi selecionada automaticamente: o codificador padrão produziu uma taxa de bits muito baixa e perdeu detalhes. Você pode mudar o modo nas configurações.",
     "export.error.encoderUnavailable": "Esse modo de codificação não está disponível para a exportação selecionada. Escolha Automática nas configurações ou reduza a resolução.",
-    "page.title": "Player e editor de gravações de câmera veicular online grátis — mapa GPS, cortar e exportar | everydashcam",
+    "page.title": "Player e editor de câmera veicular grátis — mapa GPS | everydashcam",
     "meta.description": "Player e editor de câmera veicular grátis no navegador. Veja vídeos com o mapa GPS, combine câmeras e salve trechos. Os arquivos ficam no seu dispositivo. Código aberto.",
     "noscript.continue": "Ir para o everydashcam",
 
