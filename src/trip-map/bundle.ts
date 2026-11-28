@@ -49,7 +49,7 @@ const MEAN_SHIFT_PASSES = 3;
 const MEAN_SHIFT_MAX_D2 = 3.2;
 const MEAN_SHIFT_FALLOFF = 1.1;
 const WIDTH_SMOOTHING_PASSES = 3;
-const WIDTH_BASE_PX = 1.8;
+const WIDTH_BASE_PX = 3;
 const WIDTH_PER_DOUBLING_PX = 1.05;
 
 // Cell keys pack signed integer coordinates into one exact double. Unwrapped

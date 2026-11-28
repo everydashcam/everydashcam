@@ -71,8 +71,8 @@
     --dc-track-outline: var(--dc-ink);
     --dc-track-halo: var(--dc-white);
     /* Routes of the whole library on the trip map: one colour, width counts trips. */
-    --dc-track-corridor: var(--dc-orange);
-    /* The user's trip markers on that map: blue stands apart from the orange routes. */
+    --dc-track-corridor: #a78eca;
+    /* The user's trip markers have their own colour on that map. */
     --dc-trip-map-marker: var(--dc-blue);
 
     /* ----- TYPE ----- */

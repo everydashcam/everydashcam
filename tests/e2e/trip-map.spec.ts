@@ -63,6 +63,45 @@ test("draws every trip's route while the basemap is blocked", { tag: "@golden-ma
     await expect(page.locator(".empty-state")).toBeHidden();
 });
 
+test("keeps the soft backdrop on the routes through the selected place", async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await page.route("**/styles/**/dark.json", (route) =>
+        route.fulfill({
+            json: {
+                version: 8,
+                sources: {},
+                layers: [{ id: "background", type: "background", paint: { "background-color": "#14171c" } }],
+            },
+        }),
+    );
+    await openLibrary(page, writeTripLibrary({ roads: [EAST_ROAD, NORTH_ROAD] }));
+    await expectRoutesDrawn(page);
+    const baseOpacity = () =>
+        page.evaluate(() => {
+            const map = window.__everydashcam.state.tripMap;
+            if (map?.getLayer("trip-map-lines-backdrop")) {
+                return map.getPaintProperty("trip-map-lines-backdrop", "line-opacity");
+            }
+        });
+    await expect.poll(baseOpacity).toBeGreaterThan(0);
+    await zoomTo(page, 1500, 0);
+    const road = await mapPoint(page, 1500, 0);
+    await page.mouse.click(road.x, road.y);
+    await expect.poll(baseOpacity).toBe(0);
+    await expect
+        .poll(() =>
+            page.evaluate(
+                () =>
+                    window.__everydashcam.state.tripMap!.queryRenderedFeatures({
+                        layers: ["trip-map-matched-backdrop"],
+                    }).length,
+            ),
+        )
+        .toBeGreaterThan(0);
+    await page.locator("#trip-place-clear").click();
+    await expect.poll(baseOpacity).toBeGreaterThan(0);
+});
+
 test.describe("with routes only", () => {
     test.use({ viewerMap: "route-only", viewport: DESKTOP });
 

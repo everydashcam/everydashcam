@@ -85,6 +85,7 @@ import {
     registerViewerMap,
     retryMapStyle,
     subscribeMapStyleError,
+    viewerMapColors,
     type MaplibreNamespace,
 } from "./viewer-map-registry.js";
 
@@ -92,6 +93,7 @@ const log = createLogger("trip-map");
 
 interface CorridorLayers {
     source: string;
+    backdrop: string;
     halo: string;
     outline: string;
     core: string;
@@ -99,6 +101,7 @@ interface CorridorLayers {
 
 const BASE_LAYERS: CorridorLayers = {
     source: "trip-map-lines",
+    backdrop: "trip-map-lines-backdrop",
     halo: "trip-map-lines-halo",
     outline: "trip-map-lines-outline",
     core: "trip-map-lines-core",
@@ -106,6 +109,7 @@ const BASE_LAYERS: CorridorLayers = {
 // Corridors of the trips through the chosen place, in full over the dimmed base.
 const MATCHED_LAYERS: CorridorLayers = {
     source: "trip-map-matched",
+    backdrop: "trip-map-matched-backdrop",
     halo: "trip-map-matched-halo",
     outline: "trip-map-matched-outline",
     core: "trip-map-matched-core",
@@ -151,6 +155,8 @@ const PLACE_CIRCLE_VERTICES = 72;
 // The list follows the frame once the camera has rested this long, so a pan
 // does not rebuild it on every frame.
 const AREA_SETTLE_MS = 140;
+const CORRIDOR_BACKDROP_OPACITY = 0.85;
+const CORRIDOR_FEATHER_PX = 8;
 // With a place chosen, the other corridors stay as a faint context.
 const DIMMED_CORE_OPACITY = 0.38;
 const DIMMED_CORE_MIN_WIDTH_PX = 1.2;
@@ -848,13 +854,32 @@ function corridorColors(layers: CorridorLayers): Record<string, string> {
 }
 
 /**
- * Three passes over every corridor: all halos, then all outlines, then all
- * cores. Crossing corridors merge into one silhouette, and the outline shows
- * only on its outside, the same edge the trip's own route has.
+ * The soft backdrop quiets the basemap around each corridor. Drawing all the
+ * crisp edges before the cores keeps crossing routes joined.
  */
-function addCorridorLayers(map: maplibregl.Map, layers: CorridorLayers, bundle: TripBundle | null): void {
+function addCorridorLayers(
+    map: maplibregl.Map,
+    layers: CorridorLayers,
+    bundle: TripBundle | null,
+    backdropColor: string | null,
+): void {
     map.addSource(layers.source, { type: "geojson", data: linesData(bundle) });
     const width: ExpressionSpecification = ["get", "w"];
+    const layout = { "line-join": "round", "line-cap": "round" } as const;
+    if (backdropColor) {
+        map.addLayer({
+            id: layers.backdrop,
+            type: "line",
+            source: layers.source,
+            layout,
+            paint: {
+                "line-color": backdropColor,
+                "line-width": ["+", width, 2 * CORRIDOR_FEATHER_PX],
+                "line-blur": CORRIDOR_FEATHER_PX,
+                "line-opacity": CORRIDOR_BACKDROP_OPACITY,
+            },
+        });
+    }
     const passes: { id: string; width: ExpressionSpecification }[] = [
         { id: layers.halo, width: ["+", width, 2 * (TRACK_OUTLINE_WIDTH_PX + TRACK_HALO_WIDTH_PX)] },
         { id: layers.outline, width: ["+", width, 2 * TRACK_OUTLINE_WIDTH_PX] },
@@ -866,7 +891,7 @@ function addCorridorLayers(map: maplibregl.Map, layers: CorridorLayers, bundle: 
             id: pass.id,
             type: "line",
             source: layers.source,
-            layout: { "line-join": "round", "line-cap": "round" },
+            layout,
             paint: { "line-width": pass.width, "line-color": colors[pass.id]! },
         });
     }
@@ -890,7 +915,7 @@ function highlightColors(): { outline: string; core: string; start: string; end:
 
 /** This map's own layers, top first, then their sources. */
 function ownLayerIds(): { layers: string[]; sources: string[] } {
-    const corridor = (layers: CorridorLayers): string[] => [layers.core, layers.outline, layers.halo];
+    const corridor = (layers: CorridorLayers): string[] => [layers.core, layers.outline, layers.halo, layers.backdrop];
     return {
         layers: [
             HIGHLIGHT_POINTS_LAYER_ID,
@@ -913,7 +938,9 @@ function addLayers(current: TripMapView): void {
     const own = ownLayerIds();
     for (const id of own.layers) if (map.getLayer(id)) map.removeLayer(id);
     for (const id of own.sources) if (map.getSource(id)) map.removeSource(id);
-    addCorridorLayers(map, BASE_LAYERS, current.bundle);
+    // An empty style shows the interface behind the canvas and has no streets to soften.
+    const backdropColor = map.getLayersOrder().length > 0 ? viewerMapColors().background : null;
+    addCorridorLayers(map, BASE_LAYERS, current.bundle, backdropColor);
     map.addSource(PLACE_SOURCE_ID, { type: "geojson", data: placeData() });
     const place = placeColors();
     map.addLayer({
@@ -922,7 +949,7 @@ function addLayers(current: TripMapView): void {
         source: PLACE_SOURCE_ID,
         paint: { "fill-color": place.fill, "fill-opacity": 0.14 },
     });
-    addCorridorLayers(map, MATCHED_LAYERS, current.matchedBundle);
+    addCorridorLayers(map, MATCHED_LAYERS, current.matchedBundle, backdropColor);
     // A wide contrasting edge under a narrow accent one reads on every basemap.
     map.addLayer({
         id: PLACE_EDGE_LAYER_ID,
@@ -947,7 +974,7 @@ function addLayers(current: TripMapView): void {
         layout: { "line-join": "round", "line-cap": "round" },
         paint: { "line-color": highlight.outline, "line-width": HIGHLIGHT_OUTLINE_WIDTH_PX },
     });
-    // White inside a dark edge: an orange highlight would vanish in the orange corridors.
+    // The white highlight distinguishes a single trip from its shared corridor.
     map.addLayer({
         id: HIGHLIGHT_CORE_LAYER_ID,
         type: "line",
@@ -994,6 +1021,9 @@ function applyEmphasis(current: TripMapView): void {
     const { map } = current;
     const isDimmed = tripMapPlace() !== null;
     const width: ExpressionSpecification = ["get", "w"];
+    if (map.getLayer(BASE_LAYERS.backdrop)) {
+        map.setPaintProperty(BASE_LAYERS.backdrop, "line-opacity", isDimmed ? 0 : CORRIDOR_BACKDROP_OPACITY);
+    }
     map.setPaintProperty(BASE_LAYERS.halo, "line-opacity", isDimmed ? 0 : 1);
     map.setPaintProperty(BASE_LAYERS.outline, "line-opacity", isDimmed ? 0 : 1);
     map.setPaintProperty(BASE_LAYERS.core, "line-opacity", isDimmed ? DIMMED_CORE_OPACITY : 1);
