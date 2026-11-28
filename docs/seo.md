@@ -116,16 +116,24 @@ post-deploy ping. Keep the value and its URL out of the repository, logs,
 sitemap, robots and service-worker precache. The served ownership file is
 unlinked; serving it does not authorize publishing the secret elsewhere.
 
-The release workflow pings only after production deployment, using the live
-sitemap. For a regional host, set `INDEXNOW_ORIGIN` and its matching ownership
-key. Staging must never be pinged. The script verifies the live ownership file
-before submitting, so a half-deployed key rotation fails clearly.
+The release workflow pings only after production deployment, submitting only
+URLs whose crawlable HTML changed since the previous live release. Each build
+writes `/seo-fingerprints.json` (`vite-plugins/seo-fingerprints.ts`, `noindex`,
+outside SW precache); `scripts/indexnow-diff.mjs` compares the new manifest
+against the currently live one right before upload, and pure code releases with
+no SEO/content changes skip the ping altogether. For a regional host, set
+`INDEXNOW_ORIGIN` and its matching ownership key. Staging must never be pinged.
+The script verifies the live ownership file before submitting, so a
+half-deployed key rotation fails clearly.
 
-For an ad-hoc re-ping use [indexnow.yml](../.github/workflows/indexnow.yml), or
-`npm run indexnow` with credentials supplied through the environment.
-[scripts/indexnow-ping.mjs](../scripts/indexnow-ping.mjs) owns engine endpoints,
-retry and status handling. Direct submissions retain per-engine visibility;
-a successful ping does not prove indexing.
+For an ad-hoc ping use [indexnow.yml](../.github/workflows/indexnow.yml) with
+specific URLs (or `all: true` only for initial indexing or recovery), or run
+`npm run indexnow -- --url <url>`, `--urls-file <file>`, or `--all` with
+credentials supplied through the environment.
+[scripts/indexnow-ping.mjs](../scripts/indexnow-ping.mjs) owns engine
+endpoints (single-URL `GET` vs multi-URL `POST`), retry and status handling.
+Direct submissions retain per-engine visibility; a successful ping does not
+prove indexing.
 
 To rotate a disclosed key:
 

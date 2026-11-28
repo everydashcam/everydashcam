@@ -29,6 +29,7 @@ import { computeTrackerAssets, trackerAssetsPlugin } from "./vite-plugins/tracke
 import { ortThreadChunks } from "./vite-plugins/ort-thread-chunks.js";
 import { swPrecachePlugin } from "./vite-plugins/sw-precache.js";
 import { getSeoLocales, i18nPrerenderPlugin, sitemapPlugin } from "./vite-plugins/seo-prerender.js";
+import { seoFingerprintsPlugin } from "./vite-plugins/seo-fingerprints.js";
 import { alternativePagesPlugin } from "./vite-plugins/alternative-pages.js";
 import { featurePagesPlugin } from "./vite-plugins/feature-pages.js";
 import { vendorPagesPlugin } from "./vite-plugins/vendor-pages.js";
@@ -257,6 +258,7 @@ export default defineConfig(({ command }) => {
         ortThreads.plugin(),
         swPrecachePlugin(),
         deploymentAssetsPlugin([...trackerAssets.urls, ...mapAssets.files.keys()]),
+        seoFingerprintsPlugin(),
         // llms.txt for AI agents (Claude, Perplexity, ChatGPT). Independent
         // of noIndex - the file lists production URLs, so even on staging
         // it points agents at the canonical site. See vite-plugins/llms-txt.ts.

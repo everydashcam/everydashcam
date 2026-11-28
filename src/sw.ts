@@ -255,7 +255,8 @@ function handles(request: Request, url: URL): boolean {
         url.origin === self.location.origin &&
         !request.headers.has("range") &&
         !url.pathname.startsWith("/downloads/") &&
-        url.pathname !== "/deployment-assets.json"
+        url.pathname !== "/deployment-assets.json" &&
+        url.pathname !== "/seo-fingerprints.json"
     );
 }
 

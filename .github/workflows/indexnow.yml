@@ -1,8 +1,6 @@
-# Manual IndexNow re-ping: an ad-hoc submission of the live sitemap's URLs
-# without a deploy (assumes the live site is current). The regular ping runs
-# as the `ping` job of release.yml, chained after the production deploy -
-# this button exists for re-pinging after a ping-only failure or an
-# out-of-band content change.
+# Manual IndexNow ping: submit specific URLs or explicitly re-submit the whole
+# live sitemap for initial indexing / recovery. Regular releases submit only
+# changed URLs in release.yml via scripts/indexnow-diff.mjs.
 #
 # Repo Actions secrets:
 #   INDEXNOW_KEY - same value the production build bakes into the served key
@@ -14,6 +12,16 @@ name: IndexNow
 
 on:
   workflow_dispatch:
+    inputs:
+      urls:
+        description: "URLs to submit (newline or comma separated; leave empty when all=true)"
+        required: false
+        type: string
+      all:
+        description: "Submit every URL from the live sitemap (use only for initial indexing or recovery)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -30,6 +38,8 @@ jobs:
       - name: Ping IndexNow engines
         env:
           INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
+          INDEXNOW_URLS: ${{ inputs.urls }}
+          INDEXNOW_ALL: ${{ inputs.all && '1' || '' }}
         run: |
           if [ -z "${INDEXNOW_KEY}" ]; then
             echo "::notice::INDEXNOW_KEY secret is not set - IndexNow is off for this repo, skipping"

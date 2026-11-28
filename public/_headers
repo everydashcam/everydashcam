@@ -32,6 +32,11 @@
 /deployment-assets.json
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 
+# Crawl-content fingerprints for incremental IndexNow diffs (not a user page).
+/seo-fingerprints.json
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+  X-Robots-Tag: noindex, nofollow
+
 # Service worker - always fresh. Otherwise users get stuck on a stale SW version
 # (the SW itself is cached by the browser, and the update check only runs on the
 # next page load, and only if the SW file changed byte-for-byte).

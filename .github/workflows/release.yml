@@ -235,6 +235,20 @@ jobs:
         if: steps.gate.outputs.deploy == 'true'
         run: node --experimental-strip-types scripts/retain-deployment-assets.mts dist https://everydashcam.app
 
+      - name: Collect changed URLs for IndexNow
+        if: steps.gate.outputs.deploy == 'true'
+        run: node scripts/indexnow-diff.mjs dist https://everydashcam.app --out indexnow-urls.txt
+
+      - name: Save changed IndexNow URLs for the post-deploy ping
+        if: steps.gate.outputs.deploy == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: indexnow-urls-${{ github.ref_name }}-${{ github.run_attempt }}
+          path: indexnow-urls.txt
+          retention-days: 7
+          if-no-files-found: error
+          overwrite: true
+
       - name: Save the final hosted dist for recovery
         if: steps.gate.outputs.deploy == 'true'
         uses: actions/upload-artifact@v7
@@ -282,6 +296,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+      - uses: actions/download-artifact@v8
+        with:
+          name: indexnow-urls-${{ github.ref_name }}-${{ github.run_attempt }}
+          path: .
       - name: Ping IndexNow engines
         env:
           INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
@@ -290,7 +308,7 @@ jobs:
             echo "::notice::INDEXNOW_KEY secret is not set - IndexNow is off for this repo, skipping"
             exit 0
           fi
-          node scripts/indexnow-ping.mjs
+          node scripts/indexnow-ping.mjs --urls-file indexnow-urls.txt
 
   release:
     needs: [release-state, portable, self-host]
