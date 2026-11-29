@@ -264,6 +264,21 @@ describe("collected recording filenames", () => {
             expect(trips[0]!.frames.map(frameRecordingMode)).toEqual(["normal", "event", "normal"]);
         });
 
+        it("opens the parking session with a parking impact", () => {
+            const trips = blackvueTrips([
+                "20250722_110221_NF.mp4",
+                "20250722_110221_NR.mp4",
+                "20250722_110321_IF.mp4",
+                "20250722_110321_IR.mp4",
+                "20250722_110421_PF.mp4",
+                "20250722_110421_PR.mp4",
+            ]);
+            expect(trips.map((trip) => trip.isParking)).toEqual([false, true]);
+            expect(trips[1]!.frames.map(frameRecordingMode)).toEqual(["event", "parking"]);
+            // With no parked loop clip at all the impact is still a parking session.
+            expect(blackvueTrips(["20250722_110321_IF.mp4", "20250722_110321_IR.mp4"])[0]!.isParking).toBe(true);
+        });
+
         it("keys one camera across modes and letter case", () => {
             const names = ["20250722_110221_NF.mp4", "20250722_110321_ef.mp4", "20250722_110421_PR.MP4"];
             const keys = names.map((name) => cameraFingerprint(vf(`BlackVue/Record/${name}`)));

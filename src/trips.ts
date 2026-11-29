@@ -24,6 +24,7 @@ import { createLogger } from "./log.js";
 import { knownFileMtime } from "./file-mtime.js";
 import {
     classifyFilenameIndependentCut,
+    classifyFilenameParkedIncident,
     classifyFilenameRecordingKey,
     classifyFilenameTime,
 } from "./parsers/filename/index.js";
@@ -1388,19 +1389,20 @@ function splitPairedFrameIntervals(frame: TripFrame): TripFrame[] {
 /**
  * Mode class of a frame for the driving<->parking trip split in groupTrips.
  * "parking" = the background parked loop (parking mode, or a time-lapse whose
- * format reports no driving mode); "driving" = the normal loop. null = the
- * frame does not DEFINE a class and sticks to the surrounding trip:
- * event/manual clips mark an incident, not a loop - a g-sensor capture fired
- * while parked (70mai PA maps to "event") belongs to the parking session it
- * interrupted, one fired on the road to the drive. A drive time-lapse runs
- * alongside the loop that defines the class. A camera that reports no mode at
- * all yields null everywhere, so its grouping is untouched.
+ * format reports no driving mode), or an incident the filename names as
+ * recorded while parked (classifyFilenameParkedIncident: BlackVue I, 70mai PA).
+ * Such an incident opens the parking session even when no parked loop clip
+ * comes before it, or none was recorded at all. "driving" = the normal loop.
+ * null = the frame does not DEFINE a class and sticks to the surrounding trip:
+ * other event/manual clips mark an incident, not a loop. A drive time-lapse
+ * runs alongside the loop that defines the class. A camera that reports no
+ * mode at all yields null everywhere, so its grouping is untouched.
  */
 function frameTripClass(frame: TripFrame): "driving" | "parking" | null {
     const c = frameCanonicalCandidate(frame);
     if (!c) return null;
     if (isDriveTimelapse(c)) return null;
-    if (c.recordingMode === "parking" || c.isTimelapse) return "parking";
+    if (c.recordingMode === "parking" || c.isTimelapse || classifyFilenameParkedIncident(c)) return "parking";
     if (c.recordingMode === "normal") return "driving";
     return null;
 }

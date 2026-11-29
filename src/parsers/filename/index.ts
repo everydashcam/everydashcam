@@ -19,6 +19,7 @@ import { FILENAME_IGNORED_CONTAINER_CLOCK } from "./container-clock.js";
 import { FILENAME_INDEPENDENT_CUT } from "./independent-cut.js";
 import { FILENAME_MODE } from "./mode.js";
 import { FILENAME_MTIME_CLOSES_CLIP } from "./mtime-close.js";
+import { FILENAME_PARKED_INCIDENT } from "./parked-incident.js";
 import { FILENAME_SEQUENCE } from "./sequence.js";
 import { FILENAME_NAMES_TRIGGER } from "./trigger-name.js";
 import { FILENAME_RECORDING_KEY } from "./recording-key.js";
@@ -111,6 +112,13 @@ export function classifyFilenameRecordingKey(file: VendorFile): string | null {
  *  assumed to be cut together unless the filename family says otherwise. */
 export function classifyFilenameIndependentCut(file: VendorFile): boolean {
     return walk(FILENAME_INDEPENDENT_CUT, file).value ?? false;
+}
+
+/** Whether the file is an incident recorded while the camera was parked (see
+ *  FILENAME_PARKED_INCIDENT). Defaults to false: an event clip belongs to the
+ *  drive around it unless the filename family says otherwise. */
+export function classifyFilenameParkedIncident(file: VendorFile): boolean {
+    return walk(FILENAME_PARKED_INCIDENT, file).value ?? false;
 }
 
 /** Whether the file's container creation time must not anchor its start (see

@@ -128,7 +128,8 @@ const blackvueMode: FilenameModeTechnique = {
             // Parking impact, overspeed, hard acceleration, hard cornering,
             // hard braking and geofence enter/exit each mark an incident, so
             // they share the event slot; P stays the background parking
-            // recording.
+            // recording. A parking impact also opens the parking session
+            // (parked-incident.ts).
             case "I":
             case "O":
             case "A":
