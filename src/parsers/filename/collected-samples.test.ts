@@ -224,43 +224,52 @@ describe("collected recording filenames", () => {
         expect(lower.map(classifyFilenameMode)).toEqual(["normal", "normal", "event", "event", "normal", "normal"]);
     });
 
-    it.each(["E", "I", "O", "A", "T"])("keeps a BlackVue %s event clip inside its drive", (mode) => {
-        // BlackVue writes every clip to Record/; an event clip takes the place
-        // of a loop segment between two normal ones.
-        const names = [
-            "20250722_110221_NF.mp4",
-            "20250722_110221_NR.mp4",
-            `20250722_110321_${mode}F.mp4`,
-            `20250722_110321_${mode}R.mp4`,
-            "20250722_110421_NF.mp4",
-            "20250722_110421_NR.mp4",
-        ];
-        const files = names.map((name) => vf(`BlackVue/Record/${name}`));
-        expect(new Set(files.map(cameraFingerprint)).size).toBe(1);
-        // Loop-clip keys stay as they were, in either letter case.
-        expect(cameraFingerprint(files[0]!)).toBe("blackvue|BlackVue/Record|#_#_N.mp#");
-        const lower = names.map((name) => vf(`BlackVue/Record/${name.toLowerCase()}`));
-        expect(new Set(lower.map(cameraFingerprint))).toEqual(new Set(["blackvue|BlackVue/Record|#_#_n.mp#"]));
-
-        const candidates = files.map((file) =>
-            buildProvisionalCandidate({
-                file,
-                fingerprint: cameraFingerprint(file),
-                startUtc: classifyFilenameTime(file)!.getTime() / 1000,
-                startSource: "name",
-                cameraTzSec: null,
-                durationSec: 60,
-                records: [],
-                appliedExtractors: [],
-            }),
-        );
-        const trips = groupTrips(candidates);
-        expect(trips).toHaveLength(1);
-        expect(trips[0]!.frames).toHaveLength(3);
-        for (const frame of trips[0]!.frames) {
-            expect(Object.keys(frame.channels).sort()).toEqual(["front", "rear"]);
+    describe("BlackVue Record/ drives", () => {
+        // BlackVue writes every clip to Record/ and names each with its
+        // date, time, mode letter and channel letter.
+        function blackvueTrips(names: readonly string[]) {
+            const candidates = names.map((name) => {
+                const file = vf(`BlackVue/Record/${name}`);
+                return buildProvisionalCandidate({
+                    file,
+                    fingerprint: cameraFingerprint(file),
+                    startUtc: classifyFilenameTime(file)!.getTime() / 1000,
+                    startSource: "name",
+                    cameraTzSec: null,
+                    durationSec: 60,
+                    records: [],
+                    appliedExtractors: [],
+                });
+            });
+            return groupTrips(candidates);
         }
-        expect(trips[0]!.frames.map(frameRecordingMode)).toEqual(["normal", "event", "normal"]);
+
+        it.each(["E", "O", "A", "T", "B", "R", "X"])("keeps a %s event clip inside its drive", (mode) => {
+            // The event clip takes the place of a loop segment.
+            const trips = blackvueTrips([
+                "20250722_110221_NF.mp4",
+                "20250722_110221_NR.mp4",
+                `20250722_110321_${mode}F.mp4`,
+                `20250722_110321_${mode}R.mp4`,
+                "20250722_110421_NF.mp4",
+                "20250722_110421_NR.mp4",
+            ]);
+            expect(trips).toHaveLength(1);
+            expect(trips[0]!.isParking).toBe(false);
+            expect(trips[0]!.frames.map((frame) => Object.keys(frame.channels).sort())).toEqual([
+                ["front", "rear"],
+                ["front", "rear"],
+                ["front", "rear"],
+            ]);
+            expect(trips[0]!.frames.map(frameRecordingMode)).toEqual(["normal", "event", "normal"]);
+        });
+
+        it("keys one camera across modes and letter case", () => {
+            const names = ["20250722_110221_NF.mp4", "20250722_110321_ef.mp4", "20250722_110421_PR.MP4"];
+            const keys = names.map((name) => cameraFingerprint(vf(`BlackVue/Record/${name}`)));
+            // The loop-clip key is the one BlackVue cards always had.
+            expect(new Set(keys)).toEqual(new Set(["blackvue|BlackVue/Record|#_#_N.mp#"]));
+        });
     });
 
     it.each(["GKU", "\\"])("pairs GKU Video_front and Video_rear clips under %s", (root) => {

@@ -34,5 +34,5 @@ export const VIDEO_EMBEDDED_PRIMITIVE_CACHE_REVISIONS = [
     { id: "novatek-ts", revision: "c17fa6ca94975d0d" },
     { id: "ts-pes-gps", revision: "9254ba6de9bf0210" },
     { id: "freegps-70mai", revision: "b3b80f716963440b" },
-    { id: "freegps", revision: "6b27ff03cfd4c639" },
+    { id: "freegps", revision: "35d5886b14c52764" },
 ] as const;

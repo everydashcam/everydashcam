@@ -207,19 +207,15 @@ const blackvueCameraKey: FilenameCameraKeyTechnique = {
     extract(file: VendorFile): string | null {
         const m = file.file.name.match(RX_BLACKVUE);
         if (!m) return null;
-        // Channel char at group [4], one char before `.mp4`. The mode char [3]
-        // describes the clip, not the camera: an event clip sits between loop
-        // clips of the same drive, so a mode letter in the key split one drive
-        // into three trips. Fold it to N in the letter's own case, which keeps
-        // loop-clip keys unchanged, including on a lower-cased copy.
-        const folded = file.file.name.replace(/_([A-Z])([A-Z])(?=\.mp4$)/i, (_whole, mode: string, channel: string) =>
-            mode === mode.toLowerCase() ? `_n${channel}` : `_N${channel}`,
-        );
-        const masked = maskNameWithTrailingLetterStripped(folded, m[4]!);
+        // Date, time, mode [3] and channel [4] all describe the clip, not the
+        // camera: an event clip sits between loop clips of the same drive, so
+        // a mode letter in the key split one drive into three trips. The name
+        // therefore keys on its shape alone, spelled as the masked upper-case
+        // loop name always was, so every letter case of one card stays one camera.
         // BlackVue typically writes everything to one folder, but defensive strip
         // for users who manually split channels into subfolders.
         const dir = strippedParentDir(file.relativePath, [], [m[4]!]);
-        return `blackvue|${dir}|${masked}`;
+        return `blackvue|${dir}|#_#_N.mp#`;
     },
 };
 

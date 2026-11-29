@@ -125,13 +125,17 @@ const blackvueMode: FilenameModeTechnique = {
             case "N":
                 return "normal";
             case "E":
-            // Parking impact, overspeed, hard acceleration and hard cornering
-            // each mark an incident, so they share the event slot; P stays the
-            // background parking recording.
+            // Parking impact, overspeed, hard acceleration, hard cornering,
+            // hard braking and geofence enter/exit each mark an incident, so
+            // they share the event slot; P stays the background parking
+            // recording.
             case "I":
             case "O":
             case "A":
             case "T":
+            case "B":
+            case "R":
+            case "X":
                 return "event";
             case "P":
                 return "parking";

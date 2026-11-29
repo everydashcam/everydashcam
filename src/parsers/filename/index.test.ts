@@ -241,8 +241,9 @@ describe("matchFilenameMode", () => {
         expect(matchFilenameMode(vf("20211011_141314_PF.mp4")).value).toBe("parking");
     });
 
-    it.each(["I", "O", "A", "T"])("reads the newer blackvue %s event letter as a whole name", (mode) => {
-        // Parking impact, overspeed, hard acceleration, hard cornering.
+    it.each(["I", "O", "A", "T", "B", "R", "X"])("reads the newer blackvue %s event letter as a whole name", (mode) => {
+        // Parking impact, overspeed, hard acceleration, hard cornering, hard
+        // braking, geofence enter and exit.
         for (const channel of ["F", "R"]) {
             const name = `20250722_110221_${mode}${channel}.mp4`;
             expect(matchFilenameMode(vf(name)), name).toEqual({ matchedId: "blackvue-mode", value: "event" });
