@@ -3,7 +3,7 @@
 // coordinates rounded to whole degrees. Timestamps, speed, course and the
 // fix/no-fix interleaving are the real firmware output. The
 // mirror-cam pair pins BOTH sides of the phantom-track quality gate on
-// real bytes; the 4K-front-cam clip pins the 0x067E flags base.
+// real bytes; the 4K-front-cam clip pins a second month of year/month words.
 //
 // Source: scripts/anonymize-sstar-ssmd-mp4.mjs.
 
@@ -103,10 +103,40 @@ describe("real-anonymized Neoline Spectrum sstar-ssmd fixture (good-signal day c
         // 14:34:12 camera-local = 11:34:12 UTC at media ~1 s -> 11:34:11.
         expect(result.videoStartUtcHint).toBe(Date.UTC(2026, 4, 20, 11, 34, 11) / 1000);
     });
+
+    it.each([NAME, "INF20260520-143412-26-F (1).mp4", "INF20260520-143412-26-F(1).mp4"])(
+        "keeps the GPS clock for the browser download copy %s",
+        async (name) => {
+            const original = await load(FIXTURE, NAME);
+            const expected = await sstarSsmdPrimitive.parse(original.vf, original.index);
+            const { vf, index } = await load(FIXTURE, name);
+            const result = await sstarSsmdPrimitive.parse(vf, index);
+            expect(result.records).toHaveLength(179);
+            expect(result.records.every((record) => record.timeUnsynced === undefined)).toBe(true);
+            expect(result.records.map((record) => record.unixSeconds)).toEqual(
+                expected.records.map((record) => record.unixSeconds),
+            );
+            expect(result.videoStartUtcHint).toBe(Date.UTC(2026, 4, 20, 11, 34, 11) / 1000);
+        },
+    );
+
+    it("still finds the track when its first row has an empty position", async () => {
+        const buf = Buffer.from(readFileSync(resolve(PUBLIC_FIXTURES, FIXTURE)));
+        const firstRow = buf.indexOf(Buffer.from("mdat", "ascii")) + 4;
+        buf.writeDoubleLE(0, firstRow);
+        buf.writeDoubleLE(0, firstRow + 8);
+        const file = new File([buf], NAME);
+        const vf = { file, relativePath: NAME };
+        const index = await buildMp4Index(file);
+        expect(await sstarSsmdPrimitive.marker(vf, index)).toBe(true);
+        const result = await sstarSsmdPrimitive.parse(vf, index);
+        expect(result.records).toHaveLength(178);
+        expect(result.skipped.map((row) => [row.line, row.reason])).toEqual([[1, "empty sstar ssmd position"]]);
+    });
 });
 
 describe("real-anonymized Neoline Spectrum sstar-ssmd fixture (4K front cam)", () => {
-    // The 0x067E flags base on real bytes: a day drive with a ~63 s no-fix
+    // July year/month words on real bytes: a day drive with a ~63 s no-fix
     // acquisition lead-in (301 samples: 64 no-fix, 237 fixes at exactly
     // 1 Hz). Everything else matches the mirror-cam dialect, so the full
     // decode + anchor path must work unchanged.
@@ -164,7 +194,7 @@ describe("real-anonymized iZEEKER iD300 KTRX fixture", () => {
         expect(await sstarSsmdPrimitive.marker(vf, index)).toBe(true);
     });
 
-    it("decodes all 180 real rows and demotes the stale GPS clock", async () => {
+    it("decodes all 180 real camera-clock rows on media time", async () => {
         const { vf, index } = await load(FIXTURE, NAME);
         const result = await sstarSsmdPrimitive.parse(vf, index);
 

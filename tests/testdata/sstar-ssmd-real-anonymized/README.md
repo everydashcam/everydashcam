@@ -27,12 +27,13 @@ Used for the regression test of the sstar-ssmd extractor
 - `neoline-spectrum-4k-front.mp4` (14957 bytes) - all 301 GPS samples
   (64 no-fix rows, then 237 fixes at exactly 1 Hz) of the real day-drive
   clip `INF20260725-120324-105-F.mp4` from a Spectrum-family 4K front
-  cam. Same layout as the mirror cam but flags base 0x067E instead of
-  0x047E - pins the second observed flags dialect on real bytes.
+  cam. Same layout as the mirror cam, recorded in July instead of May - pins
+  the year/month word at +22 for a second month on real bytes.
 - `izeeker-id300-front.mp4` (12021 bytes) - all 180 GPS samples from an
   iZEEKER iD300. Pins the 56-byte KTRX dialect, its reversible coordinate
-  transform and the stale-clock fallback on real bytes. The stable 16-hex
-  identifier appended to every source row is `0000000000000000` here.
+  transform and camera-clock fix rows kept on media time on real bytes. The
+  stable 16-hex identifier appended to every source row is
+  `0000000000000000` here.
 
 ## How to rebuild
 

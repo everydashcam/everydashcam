@@ -38,6 +38,7 @@ import {
     RX_FITCAMX_PATH_REAR,
     RX_FORD,
     RX_HPIM,
+    RX_HPIM_MP4,
     RX_GRMN_SEQUENCE,
     RX_HMS_CHANNEL_MODE,
     RX_IBOX,
@@ -422,6 +423,15 @@ const hpimChannel: FilenameChannelTechnique = {
     },
 };
 
+const hpimMp4Channel: FilenameChannelTechnique = {
+    id: "hpim-mp4-channel",
+    extract(file: VendorFile): ChannelMatch | null {
+        const m = file.file.name.match(RX_HPIM_MP4);
+        // F and R are corpus-confirmed; the card mirrors them in F/ and R/.
+        return m ? mnemonicChannel(m[7]!) : null;
+    },
+};
+
 const iboxChannel: FilenameChannelTechnique = {
     id: "ibox-channel",
     extract(file: VendorFile): ChannelMatch | null {
@@ -709,6 +719,7 @@ export const FILENAME_CHANNEL: readonly FilenameChannelTechnique[] = [
     ligoGpsTrailerTsChannel,
     fordChannel,
     hpimChannel,
+    hpimMp4Channel,
     iboxChannel,
     juscarChannel,
     movSeqFriChannel,

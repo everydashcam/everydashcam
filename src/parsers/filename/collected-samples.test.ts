@@ -171,6 +171,59 @@ describe("collected recording filenames", () => {
         },
     );
 
+    it.each(["HP", "\\"])("chains HP f491x loop and event clips into one paired trip under %s", (root) => {
+        // Names and layout from a reported card: one counter across HPIM and
+        // EMER, an event clip filed under Emergency/ in place of a loop segment.
+        const names = [
+            "Video/F/HPIM261127-191045-000095F.mp4",
+            "Video/R/HPIM261127-191045-000095R.mp4",
+            "Emergency/F/EMER261127-191145-000096F.mp4",
+            "Emergency/R/EMER261127-191145-000096R.mp4",
+            "Video/F/HPIM261127-191245-000097F.mp4",
+            "Video/R/HPIM261127-191245-000097R.mp4",
+        ];
+        const files = names.map((name) => vf(`${root}/${name}`));
+        expect(files.map((file) => classifyFilenameChannel(file))).toEqual(
+            files.map((_, i) => ({ channel: i % 2 === 0 ? "front" : "rear", confident: true })),
+        );
+        expect(files.map(classifyFilenameMode)).toEqual(["normal", "normal", "event", "event", "normal", "normal"]);
+        expect(files.map(classifyFilenameSequence)).toEqual([95, 95, 96, 96, 97, 97]);
+        expect(classifyFilenameTime(files[2]!)?.toISOString()).toBe("2026-11-27T19:11:45.000Z");
+        expect(classifyFilenameTime(vf("HPIM261327-191045-000095F.mp4"))).toBeNull();
+        expect(files.every((file) => shouldTryEmbeddedGps(file, false))).toBe(true);
+        expect(new Set(files.map(cameraFingerprint)).size).toBe(1);
+        expect(cameraFingerprint(files[0]!)).not.toBe(cameraFingerprint(vf(`other/${names[0]}`)));
+        // The f969x TS family keeps its own shape and fingerprint.
+        expect(cameraFingerprint(vf(`${root}/Normal/F/HPIM20261127-191045F.TS`))).not.toBe(
+            cameraFingerprint(files[0]!),
+        );
+
+        const candidates = files.map((file) =>
+            buildProvisionalCandidate({
+                file,
+                fingerprint: cameraFingerprint(file),
+                startUtc: classifyFilenameTime(file)!.getTime() / 1000,
+                startSource: "name",
+                cameraTzSec: null,
+                durationSec: 60,
+                records: [],
+                appliedExtractors: [],
+            }),
+        );
+        const trips = groupTrips(candidates);
+        expect(trips).toHaveLength(1);
+        expect(trips[0]!.frames).toHaveLength(3);
+        for (const frame of trips[0]!.frames) {
+            expect(Object.keys(frame.channels).sort()).toEqual(["front", "rear"]);
+        }
+        expect(trips[0]!.frames.map(frameRecordingMode)).toEqual(["normal", "event", "normal"]);
+
+        // A lower-cased copy of the card keeps one camera across both prefixes.
+        const lower = names.map((name) => vf(`${root}/${name.toLowerCase()}`));
+        expect(new Set(lower.map(cameraFingerprint)).size).toBe(1);
+        expect(lower.map(classifyFilenameMode)).toEqual(["normal", "normal", "event", "event", "normal", "normal"]);
+    });
+
     it.each(["GKU", "\\"])("pairs GKU Video_front and Video_rear clips under %s", (root) => {
         const names = [
             "Video_front/20261101_130759_F.TS",

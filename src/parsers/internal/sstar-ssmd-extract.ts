@@ -1,13 +1,13 @@
 // SigmaStar ("SStar") firmware `ssmd` meta-track GPS extraction - constant
 // samples at ~1 Hz. Coordinate encodings are selected by sample size and
-// content flags; byte layouts and validation: docs/format-sstar-ssmd.md.
+// content; byte layouts and validation: docs/format-sstar-ssmd.md.
 //
 // The 40-byte dialect was reverse-engineered and validated against 3 real
 // mirror-cam clips (528
 // samples total; an all-fix day drive, a cold-start clip with sparse fixes
 // and an unsynced-clock stretch, a night drive with sparse fixes) plus a
-// 4K-cam day-drive clip (301 samples; the 0x067E flags base). Byte layout
-// and the verification evidence: docs/format-sstar-ssmd.md.
+// 4K-cam day-drive clip (301 samples). Byte layout and the verification
+// evidence: docs/format-sstar-ssmd.md.
 //
 // The `ssmd` sample-description name is multi-vendor (LigoGPS 64..1024-byte
 // chunks, Chigee JPEG previews, Rove 32-byte GPS, Rove 12-byte accel). This
@@ -16,6 +16,7 @@
 // track (undeciphered - see the doc). Constant size plus the dialect-specific
 // content probe keep all other ssmd dwellers out. The 56-byte iZEEKER layout
 // has one ssmd track and is gated by its appended identifier/KTRX/clock tag.
+// The 32-byte DDmm layout (iBox RoadScan, HP f491x) reuses offsets 16..31.
 //
 // Sample layout (40 bytes, little-endian):
 //   +0   f64  latitude, decimal degrees (NOT NMEA DDmm); no-fix sentinel
@@ -30,15 +31,19 @@
 //        consecutive fixes: mean error 4.4 km/h over 179 pairs on the
 //        good-signal clip; /10 and knots candidates were off by 80+);
 //        0xFFFF on no-fix
-//   +22  u16  flags: a constant per-camera base plus a 0x0100 fix bit.
-//        Observed bases: 0x047E (mirror cam), 0x067E (4K front cam); the
-//        0x0200 delta is undeciphered. Agreement between the fix bit and
-//        the coordinate sentinel was exact across every observed sample
-//   +24  u8   day-of-month, +25 hour, +26 minute, +27 second. On FIX rows
-//        this is the GPS clock in UTC; on NO-FIX rows the firmware falls
-//        back to the camera RTC in LOCAL time (verified: +3 h vs fix rows
-//        on a UTC+3 camera, on all three clips). No year/month anywhere in
-//        the record - see the date-anchor logic below.
+//   +22  u8   year - 1900, +23 u8 month. The month base names the clock
+//        that stamped the row: rows stamped by the GPS receiver count from 1;
+//        rows stamped by the camera's own clock use the C `struct tm` base
+//        and count from 0. Every real sample of every dialect fits this
+//        (see the doc). Read as a 16-bit word it looks like constant
+//        per-camera flags, because a clip never spans two months; never
+//        match it as a constant.
+//   +24  u8   day-of-month, +25 hour, +26 minute, +27 second, in the clock
+//        named by the month base. GPS-clock rows carry UTC. Camera-clock rows
+//        carry whatever the camera clock holds: local time on no-fix rows
+//        (all dialects) and on HP fix rows, a stale UTC on iZEEKER fix rows.
+//        Only GPS-clock rows ever supply absolute time - see
+//        sstarRowTimeFromAnchor.
 //   +28  u8   course over ground / 2 (2-degree units, 0..179; verified
 //        against the movement bearing of consecutive fixes: mean circular
 //        error 1.8 deg over 142 clean moving pairs). 0 also shows up on
@@ -80,6 +85,7 @@
 // only the frame-0 clock hint survives.
 
 import { haversineKm } from "../../parser.js";
+import { originalDownloadName } from "../filename/download-copy.js";
 import { KMH_TO_MS, type GpsRecord, type ParsedRecords, type SkippedLine, type VendorFile } from "../types.js";
 import { isDashcamYear, utcMillisecondsFromParts } from "./calendar.js";
 import { ddmmToDegrees } from "./ddmm.js";
@@ -92,30 +98,33 @@ export const SSTAR_SSMD_SAMPLE_SIZE = 40;
 /** Obfuscated-coordinate SStar ssmd GPS sample size (iZEEKER iD300). */
 export const SSTAR_KTRX_SSMD_SAMPLE_SIZE = 56;
 
-/** DDmm-coordinate SStar ssmd GPS sample size (iBox RoadScan 2K). */
+/** DDmm-coordinate SStar ssmd GPS sample size (iBox RoadScan 2K, HP f491x). */
 export const SSTAR_DDMM_SSMD_SAMPLE_SIZE = 32;
 
 // The DDmm dialect shares offsets 16..31 with direct-coordinate SStar:
-// speed in km/h, flags, UTC day/time and course in 2-degree units. Its first
-// two doubles use degrees*100 + minutes and there is no appended tail.
-// This word occupies Rove's year/month slots, so its date probe rejects it.
-export const SSTAR_DDMM_FLAGS_FIX = 0x097e;
-// No-fix rows carry both coordinate sentinels and a camera-local RTC clock.
-export const SSTAR_DDMM_FLAGS_NO_FIX = 0x087e;
+// speed in km/h, year/month, day/time and course in 2-degree units. Its
+// first two doubles use degrees*100 + minutes and there is no appended tail.
+// Rove keeps a year since 2000 in the same slot, so a plausible year in one
+// convention is implausible in the other and the two 32-byte decoders stay
+// disjoint.
 
-/** Flags word at +22: a constant per-camera base plus the 0x0100 fix bit.
- *  Two bases observed across the firmware family: 0x047E (mirror cam) and
- *  0x067E (4K front cam). The 0x0200 delta between them is undeciphered;
- *  it never varied within a clip or a camera. */
-export const SSTAR_FLAGS_FIX_BIT = 0x0100;
-export const SSTAR_FLAGS_BASES: readonly number[] = [0x047e, 0x067e];
-// Mirror-cam words, kept as named constants for the fixture builders.
-export const SSTAR_FLAGS_FIX = 0x057e;
-export const SSTAR_FLAGS_NO_FIX = 0x047e;
+/**
+ * Clock that stamped a row, named by its month base: the GPS receiver counts
+ * months from 1, the camera clock from 0 (C `struct tm`).
+ */
+export type SstarRowClock = "gps" | "camera";
 
-// iZEEKER iD300 `KTRX` dialect. All 180 rows of the real sample carried
-// 0x087E; unlike the 40-byte dialect, no separate no-fix word was observed.
-export const SSTAR_KTRX_FLAGS_FIX = 0x087e;
+const SSTAR_YEAR_BASE = 1900;
+
+/**
+ * Builds the +22 year/month word of a row stamped by `clock` in calendar
+ * `month` (1..12). The TypeScript tests build their rows with it; the
+ * `.mjs` fixture builder and anonymizer cannot import it and mirror it.
+ */
+export function sstarDateWord(year: number, month: number, clock: SstarRowClock): number {
+    const monthByte = clock === "gps" ? month : month - 1;
+    return (monthByte << 8) | (year - SSTAR_YEAR_BASE);
+}
 
 // The first two doubles of the KTRX dialect are reversible obfuscated
 // coordinates rather than degrees. The same second-indexed factor table is
@@ -136,16 +145,6 @@ const SSTAR_KTRX_ID_LENGTH = 16;
 const SSTAR_KTRX_MARKER_OFFSET = 48;
 const SSTAR_KTRX_CLOCK_OFFSET = 52;
 
-/**
- * Classifies the +22 flags word: "fix"/"nofix" when the word is a known
- * base with/without the fix bit, null for a foreign word (alien track
- * content or a junk row).
- */
-export function classifySstarFlagsWord(word: number): "fix" | "nofix" | null {
-    if (!SSTAR_FLAGS_BASES.includes(word & ~SSTAR_FLAGS_FIX_BIT)) return null;
-    return (word & SSTAR_FLAGS_FIX_BIT) !== 0 ? "fix" : "nofix";
-}
-
 // No-fix coordinate sentinel: LE double 4294967295.0, written into BOTH the
 // lat and lon slots (unlike Rove, which ExifTool documents for lat only).
 const NO_FIX_COORD_SENTINEL = Uint8Array.of(0x00, 0x00, 0xe0, 0xff, 0xff, 0xff, 0xef, 0x41);
@@ -154,7 +153,8 @@ const OFF_LAT = 0;
 const OFF_LON = 8;
 // +16..19 unused (altitude-like) - intentionally not read.
 const OFF_SPEED = 20;
-const OFF_FLAGS = 22;
+const OFF_YEAR = 22;
+const OFF_MONTH = 23;
 const OFF_DAY = 24;
 const OFF_HOUR = 25;
 const OFF_MIN = 26;
@@ -216,18 +216,23 @@ const PHANTOM_MIN_VIOLATIONS = 2;
 const PHANTOM_MIN_VIOLATION_SHARE = 0.1;
 
 // Strict Neoline filename shape for the date anchor. Master regex:
-// RX_NEOLINE in ../filename/_patterns.ts - duplicated here (not imported) to
-// keep the parser layer decoupled from filename techniques, and relaxed to a
-// suffix match so a renamed copy that keeps the original name at the end
-// ("backup-... INF20260520-134803-14-F.mp4") still anchors on it.
+// RX_NEOLINE in ../filename/_patterns.ts, which matches the whole name. This
+// copy is a suffix match so a renamed copy that keeps the original name at
+// the end ("backup-... INF20260520-134803-14-F.mp4") still anchors on it.
 const RX_NEOLINE_SUFFIX = /INF(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})-\d+-[FR]\.mp4$/i;
 
-// Shared by the DDmm and KTRX dialects; local for the same parser-layer
-// decoupling reason as RX_NEOLINE_SUFFIX above.
+// Shared by the DDmm and KTRX dialects; a suffix match for the same reason
+// as RX_NEOLINE_SUFFIX above.
 const RX_REC_SUFFIX = /(?:REC|SOS|PAR)(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})-\d+\.mp4$/i;
 
-// Generic fallback: the first plausible YYYYMMDD run anywhere in the name.
-const RX_GENERIC_DATE_RUN = /(?:^|\D)(20\d{2})(\d{2})(\d{2})(?=\D|$)/;
+// HP f491x MP4 names carry a two-digit year. Master regex: RX_HPIM_MP4 in
+// ../filename/_patterns.ts; a suffix match for the same reason.
+const RX_HPIM_MP4_SUFFIX = /(?:HPIM|EMER)(\d{2})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})-\d{6}[A-Z]\.mp4$/i;
+
+// Strict camera name shapes, disjoint by prefix. A bare date run elsewhere in
+// a name is not an anchor: the anchor decides the month base, and a date one
+// month early would turn a camera-clock track into false UTC.
+const RX_STRICT_LOCAL_NAMES: readonly RegExp[] = [RX_NEOLINE_SUFFIX, RX_REC_SUFFIX, RX_HPIM_MP4_SUFFIX];
 
 /**
  * Returns the first SStar GPS track with uniform supported samples and a
@@ -272,6 +277,14 @@ function timeBytesValid(day: number, hour: number, minute: number, second: numbe
     return day >= 1 && day <= 31 && hour <= 23 && minute <= 59 && second <= 59;
 }
 
+/**
+ * Year/month sanity for the +22 word. Either month base is accepted here;
+ * only a date anchor can tell them apart (sstarRowTimeFromAnchor).
+ */
+function dateWordValid(dv: DataView): boolean {
+    return isDashcamYear(SSTAR_YEAR_BASE + dv.getUint8(OFF_YEAR)) && dv.getUint8(OFF_MONTH) <= 12;
+}
+
 function asciiDigit(dv: DataView, offset: number): number | null {
     const value = dv.getUint8(offset) - 0x30;
     return value >= 0 && value <= 9 ? value : null;
@@ -310,43 +323,48 @@ function decodeKtrxCoordinates(dv: DataView, minute: number, second: number): { 
 }
 
 /**
- * Content probe for the marker. A 40-byte meta/ssmd sample alone is a weak
- * signature, so the first sample must also carry the constant flags word AND
- * either be a coherent no-fix row (both coordinate sentinels) or decode as a
- * plausible fix (finite in-range degrees, valid time bytes).
+ * Content probe for the marker. A meta/ssmd sample of a supported size alone
+ * is a weak signature, so the first sample must also carry a plausible
+ * year/month word AND either be a coherent no-fix row (both coordinate
+ * sentinels) or decode as a plausible fix (finite in-range degrees, valid
+ * time bytes; the KTRX tag for the 56-byte dialect). An empty (0, 0)
+ * position still identifies the track: the parse skips that row only.
  */
 export function looksLikeSstarSsmdSample(dv: DataView): boolean {
-    if (dv.byteLength === SSTAR_KTRX_SSMD_SAMPLE_SIZE || dv.byteLength === SSTAR_DDMM_SSMD_SAMPLE_SIZE) {
-        return decodeSstarSsmdRow(dv) !== null;
-    }
-    if (dv.byteLength !== SSTAR_SSMD_SAMPLE_SIZE) return false;
-    const cls = classifySstarFlagsWord(dv.getUint16(OFF_FLAGS, true));
-    if (cls === "nofix") return hasSstarNoFixSentinel(dv);
-    if (cls !== "fix") return false;
-    const lat = dv.getFloat64(OFF_LAT, true);
-    const lon = dv.getFloat64(OFF_LON, true);
-    if (!Number.isFinite(lat) || Math.abs(lat) > 90) return false;
-    if (!Number.isFinite(lon) || Math.abs(lon) > 180) return false;
-    return timeBytesValid(dv.getUint8(OFF_DAY), dv.getUint8(OFF_HOUR), dv.getUint8(OFF_MIN), dv.getUint8(OFF_SEC));
+    return decodeRow(dv) !== null;
 }
 
 /**
- * Extracts the year/month anchor from a filename carrying a YYYYMMDD run
- * (Neoline: INF20260520-134803-14-F.mp4). The date is in CAMERA-LOCAL time -
- * that is fine, because it is only used as a +/-1-day anchor for the
- * records' UTC day-of-month, never as a TZ statement. The strict Neoline
- * shape wins over the generic scan: a user-renamed copy can carry a foreign
- * date run BEFORE the original name, and anchoring on it would either drop
- * every record (day-of-month never matches) or, worse, stamp them with a
- * wrong year/month as synced time. Returns the UTC midnight of that
- * calendar date in ms, or null when no plausible date run exists.
+ * Calendar fields of the first strict camera name shape in `name`, read
+ * without a browser's repeated-download suffix (`clip (1).mp4`), the way the
+ * filename techniques read it.
+ */
+function strictLocalNameParts(name: string): number[] | null {
+    const original = originalDownloadName(name);
+    for (const rx of RX_STRICT_LOCAL_NAMES) {
+        const m = rx.exec(original);
+        if (!m) continue;
+        const parts = m.slice(1, 7).map(Number);
+        // Two-digit years (HP) count from 2000, like every other YY dashcam name.
+        if (m[1]!.length === 2) parts[0]! += 2000;
+        return parts;
+    }
+    return null;
+}
+
+/**
+ * Extracts the date anchor from a camera filename (Neoline:
+ * INF20260520-134803-14-F.mp4), matched as a suffix so a renamed copy that
+ * keeps the original name at the end still anchors. The date is in
+ * CAMERA-LOCAL time - that is fine, because it is only used as a +/-1-day
+ * anchor for the records' own calendar fields, never as a TZ statement.
+ * Returns the UTC midnight of that calendar date in ms, or null when the
+ * name carries no camera shape; the track is then placed on media time.
  */
 export function localDateAnchorMsFromFilename(name: string): number | null {
-    const m = RX_NEOLINE_SUFFIX.exec(name) ?? RX_REC_SUFFIX.exec(name) ?? RX_GENERIC_DATE_RUN.exec(name);
-    if (!m) return null;
-    const year = Number(m[1]);
-    const month = Number(m[2]);
-    const day = Number(m[3]);
+    const parts = strictLocalNameParts(name);
+    if (!parts) return null;
+    const [year, month, day] = parts as [number, number, number];
     if (!isDashcamYear(year)) return null;
     return utcMillisecondsFromParts(year, month, day, 0, 0, 0);
 }
@@ -385,30 +403,39 @@ export function utcMsFromAnchoredDayTime(
 }
 
 /**
- * Full camera-local naive time from the strict Neoline filename shape, as
+ * Places a decoded row on the calendar around the date anchor and names the
+ * clock that stamped it. The day-of-month picks the date (see
+ * utcMsFromAnchoredDayTime); the row's year and month must then agree with
+ * that date, counted from 1 (GPS clock) or from 0 (camera clock). Calendar
+ * months are a month apart, so at most one base fits. Returns the row time
+ * read on the Date.UTC axis - true UTC only for the GPS clock - or null when
+ * the row disagrees with the anchor (corrupt row or a misleading name).
+ */
+export function sstarRowTimeFromAnchor(
+    anchorDayMs: number,
+    fix: SstarSsmdFix,
+): { ms: number; clock: SstarRowClock } | null {
+    const ms = utcMsFromAnchoredDayTime(anchorDayMs, fix.day, fix.hour, fix.minute, fix.second);
+    if (ms === null) return null;
+    const date = new Date(ms);
+    if (fix.year !== date.getUTCFullYear()) return null;
+    const month = date.getUTCMonth() + 1;
+    if (fix.monthByte === month) return { ms, clock: "gps" };
+    if (fix.monthByte === month - 1) return { ms, clock: "camera" };
+    return null;
+}
+
+/**
+ * Full camera-local naive time from a strict camera filename shape, as
  * seconds on the Date.UTC axis (a NAIVE value - the camera TZ is unknown; it
  * is only ever compared against GPS UTC modulo the 15-min TZ grid). null when
  * the name does not match, e.g. a renamed copy - the stale-clock gate is then
  * unavailable and the GPS clock is trusted as before.
  */
-export function localNaiveSecondsFromNeolineFilename(name: string): number | null {
-    return localNaiveSecondsFromMatch(RX_NEOLINE_SUFFIX.exec(name));
-}
-
-/** Camera-local naive time from the shared REC filename shape. */
-export function localNaiveSecondsFromRecFilename(name: string): number | null {
-    return localNaiveSecondsFromMatch(RX_REC_SUFFIX.exec(name));
-}
-
-function localNaiveSecondsFromMatch(m: RegExpExecArray | null): number | null {
-    if (!m) return null;
-    const [, y, mo, d, h, mi, s] = m;
-    const year = Number(y);
-    const month = Number(mo);
-    const day = Number(d);
-    const hour = Number(h);
-    const minute = Number(mi);
-    const second = Number(s);
+export function localNaiveSecondsFromFilename(name: string): number | null {
+    const parts = strictLocalNameParts(name);
+    if (!parts) return null;
+    const [year, month, day, hour, minute, second] = parts as [number, number, number, number, number, number];
     if (!isDashcamYear(year)) return null;
     const timestampMs = utcMillisecondsFromParts(year, month, day, hour, minute, second);
     return timestampMs === null ? null : timestampMs / 1000;
@@ -428,6 +455,10 @@ export interface SstarSsmdFix {
     /** Raw course reading; 0 doubles as "not updated" - the extractor
      *  forward-fills it from the previous emitted record. */
     bearingDeg: number;
+    /** Calendar year of the row's clock. */
+    year: number;
+    /** Raw month byte; its base names the clock (sstarRowTimeFromAnchor). */
+    monthByte: number;
     day: number;
     hour: number;
     minute: number;
@@ -436,32 +467,31 @@ export interface SstarSsmdFix {
 
 /**
  * Decodes one supported SStar sample. Returns:
- *   - "nofix" for a no-fix row (no-fix flags word or the coordinate
- *     sentinel) - routine satellite acquisition, skipped silently;
- *   - null for an implausible row (foreign flags word, non-finite or
- *     out-of-range degrees, bad time bytes) - alien content or corruption;
+ *   - "nofix" for a no-fix row (both coordinate sentinels under a plausible
+ *     year/month word) - routine satellite acquisition, skipped silently;
+ *   - null for an implausible row (implausible year/month word, missing
+ *     KTRX tag, non-finite or out-of-range degrees, bad time bytes) - alien
+ *     content or corruption;
  *   - the decoded fields otherwise. The caller assembles the GpsRecord -
  *     absolute-time resolution depends on per-file state.
+ * An empty (0, 0) position on an otherwise coherent row is null here too.
  */
 export function decodeSstarSsmdRow(dv: DataView): SstarSsmdFix | "nofix" | null {
+    const row = decodeRow(dv);
+    return row === "empty" ? null : row;
+}
+
+/** decodeSstarSsmdRow, keeping an empty position apart from corruption. */
+function decodeRow(dv: DataView): SstarSsmdFix | "nofix" | "empty" | null {
     const isKtrx = dv.byteLength === SSTAR_KTRX_SSMD_SAMPLE_SIZE;
     const isDdmm = dv.byteLength === SSTAR_DDMM_SSMD_SAMPLE_SIZE;
     if (!isSstarSampleSize(dv.byteLength)) return null;
+    if (isKtrx && !hasSstarKtrxTag(dv)) return null;
+    if (!dateWordValid(dv)) return null;
+    if (hasSstarNoFixSentinel(dv)) return "nofix";
 
-    if (isDdmm) {
-        const flags = dv.getUint16(OFF_FLAGS, true);
-        if (flags !== SSTAR_DDMM_FLAGS_FIX && flags !== SSTAR_DDMM_FLAGS_NO_FIX) return null;
-        if (hasSstarNoFixSentinel(dv)) return "nofix";
-        if (flags === SSTAR_DDMM_FLAGS_NO_FIX) return null;
-    } else if (isKtrx) {
-        if (!hasSstarKtrxTag(dv) || dv.getUint16(OFF_FLAGS, true) !== SSTAR_KTRX_FLAGS_FIX) return null;
-        if (hasSstarNoFixSentinel(dv)) return "nofix";
-    } else {
-        const cls = classifySstarFlagsWord(dv.getUint16(OFF_FLAGS, true));
-        if (cls === "nofix" || hasSstarNoFixSentinel(dv)) return "nofix";
-        if (cls !== "fix") return null;
-    }
-
+    const year = SSTAR_YEAR_BASE + dv.getUint8(OFF_YEAR);
+    const monthByte = dv.getUint8(OFF_MONTH);
     const day = dv.getUint8(OFF_DAY);
     const hour = dv.getUint8(OFF_HOUR);
     const minute = dv.getUint8(OFF_MIN);
@@ -475,7 +505,7 @@ export function decodeSstarSsmdRow(dv: DataView): SstarSsmdFix | "nofix" | null 
     const lon = isDdmm ? ddmmToDegrees(coords.lon) : coords.lon;
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
     // Zeros mean an empty fix - same convention as the other embedded decoders.
-    if (lat === 0 && lon === 0) return null;
+    if (lat === 0 && lon === 0) return "empty";
     if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
 
     // 0xFFFF is the no-fix filler; on a flagged fix row treat it as "speed
@@ -489,7 +519,7 @@ export function decodeSstarSsmdRow(dv: DataView): SstarSsmdFix | "nofix" | null 
     const courseRaw = dv.getUint8(OFF_COURSE);
     const bearingDeg = courseRaw > COURSE_RAW_MAX ? 0 : courseRaw * 2;
 
-    return { lat, lon, speedMs, bearingDeg, day, hour, minute, second };
+    return { lat, lon, speedMs, bearingDeg, year, monthByte, day, hour, minute, second };
 }
 
 /** A decoded fix awaiting emission, with its resolved time for the
@@ -506,17 +536,18 @@ interface ResolvedFix {
 /**
  * Extracts GPS from a supported SStar ssmd track. No-fix rows are skipped
  * silently (routine during satellite acquisition; their time bytes are the
- * local RTC, not UTC - never trusted). Fix rows resolve to absolute UTC via
- * the filename date anchor (falling back to mvhd creation when the filename
- * carries no date). With no anchor - or when an anchor exists but EVERY fix
- * fails its day-of-month match, i.e. the anchor is a foreign date run in a
- * renamed file and must not be trusted - the records are emitted as
- * timeUnsynced with relStartSeconds taken from the track's media time, so
- * the time layer can re-anchor them onto the video window.
+ * local RTC, not UTC - never trusted). GPS-clock fix rows resolve to absolute
+ * UTC via the filename date anchor (falling back to mvhd creation when the
+ * name has no camera shape). Camera-clock fix rows, a track with no anchor,
+ * or one where EVERY fix fails its date match (the file was renamed after
+ * another clip and its anchor must not be trusted) are emitted as timeUnsynced
+ * with relStartSeconds taken from the track's media time, so the time layer
+ * can re-anchor them onto the video window.
  *
  * Returns null when nothing in the track confirms the format (zero decoded
- * fixes AND zero no-fix rows); a no-fix-only track returns empty records
- * ("matches the format, carries no GPS"), per the Primitive contract. A file
+ * fixes, no-fix rows and empty positions); a track of only no-fix rows or
+ * empty positions returns empty records ("matches the format, carries no
+ * GPS"), per the Primitive contract. A file
  * caught by the phantom-track gate also returns empty records but KEEPS the
  * videoStartUtcHint - the registry treats that combination as a positive
  * claim, so the skip diagnostics and the frame-0 clock anchor survive while
@@ -540,13 +571,22 @@ export async function extractFromSstarSsmdTrack(
     const skipped: SkippedLine[] = [];
     const fixes: { sampleIndex: number; fix: SstarSsmdFix }[] = [];
     let noFixCount = 0;
+    // Empty positions confirm the format like the marker probe does, so a
+    // track of nothing but empty rows is a match without GPS, not a foreign
+    // track.
+    let emptyCount = 0;
 
     for (let i = 0; i < sampleBuffers.length; i++) {
         const buf = sampleBuffers[i];
         if (!buf) continue;
-        const row = decodeSstarSsmdRow(new DataView(buf));
+        const row = decodeRow(new DataView(buf));
         if (row === "nofix") {
             noFixCount++;
+            continue;
+        }
+        if (row === "empty") {
+            emptyCount++;
+            skipped.push({ line: i + 1, raw: `<sstar-ssmd sample ${i + 1}>`, reason: "empty sstar ssmd position" });
             continue;
         }
         if (row === null) {
@@ -562,29 +602,57 @@ export async function extractFromSstarSsmdTrack(
         fixes.push({ sampleIndex: i, fix: row });
     }
 
-    if (fixes.length === 0 && noFixCount === 0) return null;
+    if (fixes.length === 0 && noFixCount === 0 && emptyCount === 0) return null;
 
     // Anchored time resolution. When SOME rows resolve, the ones that do not
     // are corrupt rows - skipped individually. When NONE resolve, the anchor
-    // itself is wrong (a foreign date run in a renamed file) - fall through
+    // itself is wrong (a file renamed after another clip) - fall through
     // to the unsynced path instead of silently dropping the whole track.
     const anchorDayMs = localDateAnchorMsFromFilename(vf.file.name) ?? mvhdDateAnchorMs(index);
     let resolved: ResolvedFix[] | null = null;
+    // Set when the camera clock owns the track: its rows are emitted on media
+    // time only, so clock steps say nothing about the receiver.
+    let cameraClockTrack = false;
     if (anchorDayMs !== null && fixes.length > 0) {
-        const ok: ResolvedFix[] = [];
+        const gpsClock: ResolvedFix[] = [];
+        const cameraClock: ResolvedFix[] = [];
         const unmatched: typeof fixes = [];
         for (const f of fixes) {
-            const utcMs = utcMsFromAnchoredDayTime(anchorDayMs, f.fix.day, f.fix.hour, f.fix.minute, f.fix.second);
-            if (utcMs === null) unmatched.push(f);
-            else ok.push({ ...f, resolvedSeconds: utcMs / 1000, utcMs });
+            const time = sstarRowTimeFromAnchor(anchorDayMs, f.fix);
+            if (time === null) unmatched.push(f);
+            else if (time.clock === "gps") gpsClock.push({ ...f, resolvedSeconds: time.ms / 1000, utcMs: time.ms });
+            // The camera clock also named the file, so its rows add no
+            // independent time and their zone is unknown (local on HP, a stale
+            // UTC on iZEEKER). They are emitted on media time only.
+            else cameraClock.push({ ...f, resolvedSeconds: time.ms / 1000, utcMs: null });
         }
-        if (ok.length > 0) {
-            resolved = ok;
+        if (gpsClock.length > 0 || cameraClock.length > 0) {
+            // A mixed track was never observed; one corrupt month byte must not
+            // decide the clock of a whole track. The majority does, and a tie
+            // keeps the camera clock, which claims no absolute time. A
+            // camera-clock track keeps every matched row on media time. A
+            // GPS-clock track skips its camera-clock rows: their naive axis is
+            // offset by the camera zone, which the clock-step scan below would
+            // read as a sync step.
+            cameraClockTrack = cameraClock.length >= gpsClock.length;
+            resolved = cameraClockTrack
+                ? [...cameraClock, ...gpsClock.map((f) => ({ ...f, utcMs: null }))].sort(
+                      (a, b) => a.sampleIndex - b.sampleIndex,
+                  )
+                : gpsClock;
+            const dropped = cameraClockTrack ? [] : cameraClock;
+            for (const f of dropped) {
+                skipped.push({
+                    line: f.sampleIndex + 1,
+                    raw: `<sstar-ssmd sample ${f.sampleIndex + 1}>`,
+                    reason: "camera-clock record in a gps-clock track",
+                });
+            }
             for (const f of unmatched) {
                 skipped.push({
                     line: f.sampleIndex + 1,
                     raw: `<sstar-ssmd sample ${f.sampleIndex + 1}>`,
-                    reason: "record day-of-month does not match the date anchor",
+                    reason: "record date does not match the date anchor",
                 });
             }
         }
@@ -630,8 +698,14 @@ export async function extractFromSstarSsmdTrack(
     // pre-sync clock (and, on cold boots, positions tens of km off) and are
     // skipped rather than emitted. Without media times only the backward arm
     // is decidable (a forward excess is indistinguishable from a fix gap).
+    // A camera-clock track is exempt: its steps are the camera clock being
+    // set (a DST change, a resync), not the receiver locking, and its rows
+    // are placed by media time anyway. Only an anchored track can name its
+    // clock; on the unsynced path the scan runs for every track, so a renamed
+    // camera-clock clip still loses the fixes before a clock step. File mtime
+    // usually records the copy, not the recording, so it cannot stand in.
     let firstSyncedIdx = 0;
-    for (let i = 1; i < resolved.length; i++) {
+    for (let i = 1; i < resolved.length && !cameraClockTrack; i++) {
         const clockDelta = resolved[i]!.resolvedSeconds - resolved[i - 1]!.resolvedSeconds;
         const prevMedia = mediaStartSeconds?.[resolved[i - 1]!.sampleIndex];
         const curMedia = mediaStartSeconds?.[resolved[i]!.sampleIndex];
@@ -663,10 +737,7 @@ export async function extractFromSstarSsmdTrack(
     // before the last clock step - the tail is the most-synced stretch.
     let anchored = resolved.some((f) => f.utcMs !== null);
     if (anchored && mediaStartSeconds) {
-        const nameNaive =
-            sampleSize === SSTAR_SSMD_SAMPLE_SIZE
-                ? localNaiveSecondsFromNeolineFilename(vf.file.name)
-                : localNaiveSecondsFromRecFilename(vf.file.name);
+        const nameNaive = localNaiveSecondsFromFilename(vf.file.name);
         const lastFix = resolved[resolved.length - 1];
         const lastMedia = lastFix ? mediaStartSeconds[lastFix.sampleIndex] : undefined;
         if (nameNaive !== null && lastFix?.utcMs != null && lastMedia !== undefined) {

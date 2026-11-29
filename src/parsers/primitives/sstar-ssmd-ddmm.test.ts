@@ -8,9 +8,8 @@ import {
     decodeSstarSsmdRow,
     findSstarSsmdTrack,
     looksLikeSstarSsmdSample,
-    SSTAR_DDMM_FLAGS_FIX,
-    SSTAR_DDMM_FLAGS_NO_FIX,
     SSTAR_DDMM_SSMD_SAMPLE_SIZE,
+    sstarDateWord,
 } from "../internal/sstar-ssmd-extract.js";
 import { WrongFormatError } from "../types.js";
 import { roveSsmdPrimitive } from "./rove-ssmd.js";
@@ -20,6 +19,8 @@ const FIXTURES = resolve(dirname(fileURLToPath(import.meta.url)), "../__fixtures
 const NAME = "REC20260902-231922-661.mp4";
 const START_UTC = Date.UTC(2026, 8, 2, 21, 19, 22) / 1000;
 const NO_FIX_SENTINEL = 4294967295;
+const SEPTEMBER_GPS = sstarDateWord(2026, 9, "gps");
+const SEPTEMBER_CAMERA = sstarDateWord(2026, 9, "camera");
 
 function fixtureBytes(name = "synthetic-ddmm-happy.mp4"): Buffer {
     return readFileSync(resolve(FIXTURES, name));
@@ -88,10 +89,20 @@ describe("32-byte SStar DDmm row decoding", () => {
     it("decodes fractional minutes, integer km/h, two-degree course and UTC clock bytes", () => {
         const bytes = firstRow();
         expect(bytes).toHaveLength(32);
-        expect(bytes.readUInt16LE(22)).toBe(SSTAR_DDMM_FLAGS_FIX);
+        expect(bytes.readUInt16LE(22)).toBe(SEPTEMBER_GPS);
         expect(looksLikeSstarSsmdSample(dv(bytes))).toBe(true);
         const row = decodeSstarSsmdRow(dv(bytes));
-        expect(row).toMatchObject({ lat: 50.5, lon: 30.25, bearingDeg: 76, day: 2, hour: 21, minute: 19, second: 22 });
+        expect(row).toMatchObject({
+            lat: 50.5,
+            lon: 30.25,
+            bearingDeg: 76,
+            year: 2026,
+            monthByte: 9,
+            day: 2,
+            hour: 21,
+            minute: 19,
+            second: 22,
+        });
         if (!row || row === "nofix") throw new Error("expected a decoded fix");
         expect(row.speedMs).toBeCloseTo(40 / 3.6, 9);
     });
@@ -132,40 +143,47 @@ describe("32-byte SStar DDmm row decoding", () => {
         expect(decodeSstarSsmdRow(dv(bytes))).toBeNull();
     });
 
-    it.each([0, 0x047e, 0x057e, 0x067e, 0x077e, 0x087e, 0x0b7e])(
-        "rejects the unsupported fix flags word %i",
-        (flags) => {
-            const bytes = firstRow();
-            bytes.writeUInt16LE(flags, 22);
-            expect(looksLikeSstarSsmdSample(dv(bytes))).toBe(false);
-            expect(decodeSstarSsmdRow(dv(bytes))).toBeNull();
-        },
-    );
+    it.each([
+        { word: 0x0000, why: "year 1900" },
+        { word: 0x091a, why: "Rove's year since 2000" },
+        { word: 0x0963, why: "year 1999" },
+        { word: 0x0d7e, why: "month 13" },
+        { word: 0xffff, why: "filler" },
+    ])("rejects the implausible year/month word $word ($why)", ({ word }) => {
+        const bytes = firstRow();
+        bytes.writeUInt16LE(word, 22);
+        expect(looksLikeSstarSsmdSample(dv(bytes))).toBe(false);
+        expect(decodeSstarSsmdRow(dv(bytes))).toBeNull();
+    });
 
-    it.each([SSTAR_DDMM_FLAGS_FIX, SSTAR_DDMM_FLAGS_NO_FIX])(
-        "recognizes both sentinels under known flags %i",
-        (flags) => {
-            const bytes = firstRow();
-            bytes.writeUInt16LE(flags, 22);
-            bytes.writeDoubleLE(NO_FIX_SENTINEL, 0);
-            expect(looksLikeSstarSsmdSample(dv(bytes))).toBe(false);
-            expect(decodeSstarSsmdRow(dv(bytes))).toBeNull();
+    it.each([0x007e, 0x0a7e, 0x0b7e, 0x0c7e, 0x017f])("accepts the plausible year/month word %i", (word) => {
+        const bytes = firstRow();
+        bytes.writeUInt16LE(word, 22);
+        expect(looksLikeSstarSsmdSample(dv(bytes))).toBe(true);
+        expect(decodeSstarSsmdRow(dv(bytes))).toMatchObject({ lat: 50.5, monthByte: word >> 8 });
+    });
 
-            bytes.writeDoubleLE(NO_FIX_SENTINEL, 8);
-            expect(looksLikeSstarSsmdSample(dv(bytes))).toBe(true);
-            expect(decodeSstarSsmdRow(dv(bytes))).toBe("nofix");
+    it.each([SEPTEMBER_GPS, SEPTEMBER_CAMERA])("recognizes both sentinels under the date word %i", (word) => {
+        const bytes = firstRow();
+        bytes.writeUInt16LE(word, 22);
+        bytes.writeDoubleLE(NO_FIX_SENTINEL, 0);
+        expect(looksLikeSstarSsmdSample(dv(bytes))).toBe(false);
+        expect(decodeSstarSsmdRow(dv(bytes))).toBeNull();
 
-            bytes.writeDoubleLE(5030, 0);
-            expect(looksLikeSstarSsmdSample(dv(bytes))).toBe(false);
-            expect(decodeSstarSsmdRow(dv(bytes))).toBeNull();
-        },
-    );
+        bytes.writeDoubleLE(NO_FIX_SENTINEL, 8);
+        expect(looksLikeSstarSsmdSample(dv(bytes))).toBe(true);
+        expect(decodeSstarSsmdRow(dv(bytes))).toBe("nofix");
 
-    it("rejects both sentinels under an unknown flags word", () => {
+        bytes.writeDoubleLE(5030, 0);
+        expect(looksLikeSstarSsmdSample(dv(bytes))).toBe(false);
+        expect(decodeSstarSsmdRow(dv(bytes))).toBeNull();
+    });
+
+    it("rejects both sentinels under an implausible year/month word", () => {
         const bytes = firstRow();
         bytes.writeDoubleLE(NO_FIX_SENTINEL, 0);
         bytes.writeDoubleLE(NO_FIX_SENTINEL, 8);
-        bytes.writeUInt16LE(0x0b7e, 22);
+        bytes.writeUInt16LE(0x0d7e, 22);
         expect(looksLikeSstarSsmdSample(dv(bytes))).toBe(false);
         expect(decodeSstarSsmdRow(dv(bytes))).toBeNull();
     });
@@ -199,6 +217,7 @@ describe("sstar-ssmd primitive on 32-byte DDmm fixtures", () => {
         expect(result.records).toHaveLength(2);
         expect(result.skipped.map((row) => row.line)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14]);
         expect(result.skipped.find((row) => row.line === 12)?.reason).toContain("date anchor");
+        expect(result.skipped.find((row) => row.line === 7)?.reason).toBe("camera-clock record in a gps-clock track");
         expect(result.records[1]!.lat).toBeCloseTo(50.5015, 9);
         expect(result.records[1]!.lon).toBeCloseTo(30.2515, 9);
         expect(result.records[1]!.speedMs).toBe(0);
@@ -237,9 +256,29 @@ describe("sstar-ssmd primitive on 32-byte DDmm fixtures", () => {
         expect(result.videoStartUtcHint).toBe(START_UTC);
     });
 
+    it.each([`${NAME.slice(0, -4)} (1).mp4`, `${NAME.slice(0, -4)}(1).mp4`])(
+        "reads the REC name of the browser download copy %s",
+        async (name) => {
+            const { vf, index } = await loadBytes(fixtureBytes(), name);
+            const result = await sstarSsmdPrimitive.parse(vf, index);
+            expect(result.records.map((record) => record.unixSeconds)).toEqual(
+                [0, 1, 2, 3, 4].map((i) => START_UTC + i),
+            );
+            expect(result.videoStartUtcHint).toBe(START_UTC);
+            // The clock check reads the same name: two minutes off still demotes.
+            const stale = await loadBytes(fixtureBytes(), name.replace("231922", "232122"));
+            const demoted = await sstarSsmdPrimitive.parse(stale.vf, stale.index);
+            expect(demoted.records.every((record) => record.timeUnsynced)).toBe(true);
+            expect(demoted.videoStartUtcHint).toBeUndefined();
+        },
+    );
+
     it("anchors UTC to the preceding month when the local filename date crosses midnight", async () => {
         const bytes = fixtureBytes();
-        for (const row of sampleRows(bytes)) row.writeUInt8(28, 24);
+        for (const row of sampleRows(bytes)) {
+            row.writeUInt16LE(sstarDateWord(2026, 2, "gps"), 22);
+            row.writeUInt8(28, 24);
+        }
         const { vf, index } = await loadBytes(bytes, "REC20260301-001922-661.mp4");
         const result = await sstarSsmdPrimitive.parse(vf, index);
         expect(result.records).toHaveLength(5);
@@ -254,6 +293,25 @@ describe("sstar-ssmd primitive on 32-byte DDmm fixtures", () => {
         expect(result.records).toHaveLength(5);
         expect(result.records.every((record) => record.timeUnsynced)).toBe(true);
         expect(result.records.map((record) => record.relStartSeconds)).toEqual([0, 1, 2, 3, 4]);
+        expect(result.records[0]!.lat).toBeCloseTo(50.5, 9);
+        expect(result.videoStartUtcHint).toBeUndefined();
+    });
+
+    it("keeps HP f491x camera-clock fixes on media time without claiming UTC", async () => {
+        // The HP clock is local and equals the filename clock, so the rows
+        // would pass the TZ-grid check as UTC+0 if they were read as UTC.
+        const bytes = fixtureBytes();
+        for (const [i, row] of sampleRows(bytes).entries()) {
+            row.writeUInt16LE(sstarDateWord(2026, 11, "camera"), 22);
+            Buffer.from([28, 14, 22, 46 + i]).copy(row, 24);
+        }
+        const { vf, index } = await loadBytes(bytes, "HPIM261128-142246-000187F.mp4");
+        expect(await sstarSsmdPrimitive.marker(vf, index)).toBe(true);
+        const result = await sstarSsmdPrimitive.parse(vf, index);
+        expect(result.records).toHaveLength(5);
+        expect(result.skipped).toEqual([]);
+        expect(result.records.map((record) => record.relStartSeconds)).toEqual([0, 1, 2, 3, 4]);
+        expect(result.records.every((record) => record.timeUnsynced && record.unixSeconds === 0)).toBe(true);
         expect(result.records[0]!.lat).toBeCloseTo(50.5, 9);
         expect(result.videoStartUtcHint).toBeUndefined();
     });
@@ -277,7 +335,7 @@ describe("sstar-ssmd primitive on 32-byte DDmm fixtures", () => {
         const row = sampleRows(bytes)[2]!;
         row.writeDoubleLE(NO_FIX_SENTINEL, 0);
         row.writeDoubleLE(NO_FIX_SENTINEL, 8);
-        row.writeUInt16LE(SSTAR_DDMM_FLAGS_NO_FIX, 22);
+        row.writeUInt16LE(SEPTEMBER_CAMERA, 22);
         row.writeUInt8(23, 25);
         const { vf, index } = await loadBytes(bytes);
         const result = await sstarSsmdPrimitive.parse(vf, index);
@@ -296,7 +354,7 @@ describe("sstar-ssmd primitive on 32-byte DDmm fixtures", () => {
         for (const row of sampleRows(bytes)) {
             row.writeDoubleLE(NO_FIX_SENTINEL, 0);
             row.writeDoubleLE(NO_FIX_SENTINEL, 8);
-            row.writeUInt16LE(SSTAR_DDMM_FLAGS_NO_FIX, 22);
+            row.writeUInt16LE(SEPTEMBER_CAMERA, 22);
             row.writeUInt8(23, 25);
         }
         const { vf, index } = await loadBytes(bytes);
@@ -314,10 +372,11 @@ describe("sstar-ssmd primitive on 32-byte DDmm fixtures", () => {
     });
 
     it.each([
-        { fixture: "synthetic-ddmm-happy.mp4", name: NAME, lat: 50.5 },
-        { fixture: "synthetic-happy.mp4", name: "INF20260315-203950-7-F.mp4", lat: 50 },
-        { fixture: "synthetic-ktrx-happy.mp4", name: NAME, lat: 50 },
-    ])("finds $fixture after a foreign 32-byte ssmd sibling", async ({ fixture, name, lat }) => {
+        { fixture: "synthetic-ddmm-happy.mp4", name: NAME, lat: 50.5, unsynced: undefined },
+        { fixture: "synthetic-happy.mp4", name: "INF20260315-203950-7-F.mp4", lat: 50, unsynced: undefined },
+        // Camera-clock rows, like the real iD300.
+        { fixture: "synthetic-ktrx-happy.mp4", name: NAME, lat: 50, unsynced: true },
+    ])("finds $fixture after a foreign 32-byte ssmd sibling", async ({ fixture, name, lat, unsynced }) => {
         const bytes = combineTracks([fixtureBytes("synthetic-ddmm-wrong-format.mp4"), fixtureBytes(fixture)]);
         const { vf, index } = await loadBytes(bytes, name);
         expect(index.tracks).toHaveLength(2);
@@ -325,7 +384,7 @@ describe("sstar-ssmd primitive on 32-byte DDmm fixtures", () => {
         const result = await sstarSsmdPrimitive.parse(vf, index);
         expect(result.records).toHaveLength(5);
         expect(result.records[0]!.lat).toBeCloseTo(lat, 9);
-        expect(result.records[0]!.timeUnsynced).toBeUndefined();
+        expect(result.records[0]!.timeUnsynced).toBe(unsynced);
     });
 
     it("keeps valid 32-byte Rove and SStar DDmm samples disjoint", async () => {

@@ -32,6 +32,7 @@ import {
     RX_FITCAMX_PATH_NORMAL,
     RX_FORD,
     RX_HPIM,
+    RX_HPIM_MP4,
     RX_GRMN_SEQUENCE,
     RX_GRMN_MODE_PATH,
     RX_IBOX,
@@ -330,6 +331,17 @@ const mivueMode: FilenameModeTechnique = {
     },
 };
 
+const hpimMp4Mode: FilenameModeTechnique = {
+    id: "hpim-mp4-mode",
+    extract(file: VendorFile): RecordingMode | null {
+        // The prefix names the mode on its own; the card files EMER clips
+        // under Emergency/ and HPIM loop clips under Video/.
+        const m = file.file.name.match(RX_HPIM_MP4);
+        if (!m) return null;
+        return m[1]!.toUpperCase() === "EMER" ? "event" : "normal";
+    },
+};
+
 const hpimMode: FilenameModeTechnique = {
     id: "hpim-mode",
     extract(file: VendorFile): RecordingMode | null {
@@ -551,6 +563,7 @@ export const FILENAME_MODE: readonly FilenameModeTechnique[] = [
     mivueMode,
     vueroidMode,
     hpimMode,
+    hpimMp4Mode,
     mai70Mode,
     blackvueMode,
     carcamMode,

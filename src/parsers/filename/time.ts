@@ -26,6 +26,7 @@ import {
     RX_FORD,
     RX_GENERIC_DATETIME,
     RX_HMS_CHANNEL_MODE,
+    RX_HPIM_MP4,
     RX_IBOX,
     RX_JUSCAR,
     RX_LIGOGPS_TRAILER_TS,
@@ -262,6 +263,16 @@ const ligoGpsTrailerTsTime: FilenameTimeTechnique = {
     },
 };
 
+const hpimMp4Time: FilenameTimeTechnique = {
+    id: "hpim-mp4-time",
+    extract(file: VendorFile): Date | null {
+        const m = file.file.name.match(RX_HPIM_MP4);
+        if (!m) return null;
+        // Two-digit year: the firmware writes only 20xx dates.
+        return ymdHmsFromSplit(`20${m[2]}${m[3]}${m[4]}`, m[5]!);
+    },
+};
+
 const iboxTime: FilenameTimeTechnique = {
     id: "ibox-time",
     extract(file: VendorFile): Date | null {
@@ -438,6 +449,7 @@ export const FILENAME_TIME: readonly FilenameTimeTechnique[] = [
     eaceTime,
     escortTime,
     fitcamxTime,
+    hpimMp4Time,
     ligoGpsTrailerTsTime,
     iboxTime,
     juscarTime,

@@ -6,20 +6,23 @@ import { findFirstChild, readBoxBytes, box, fourCC, u32be, readBoxHeader } from 
 // Anonymization (mirrors scripts/anonymize-rvmi-mp4.mjs):
 //   1. Walk the MP4, find the meta trak whose stsd entry is 'ssmd' and whose
 //      stsz is constant 32, 40 or 56 bytes (sibling tracks are dropped entirely).
-//   2. Read all its samples from mdat. On 32-byte DDmm rows (flags 0x097E at
-//      +22), decode and round coordinates to WHOLE degrees, then re-encode.
-//      On 40-byte fix rows (flags base 0x047E or
-//      0x067E at +22 with the 0x0100 fix bit) round the lat/lon doubles to
+//   2. Read all its samples from mdat. Every supported row carries a
+//      year/month word at +22 (year - 1900, month counted from 1 or 0). On
+//      32-byte DDmm fix rows decode and round coordinates to WHOLE degrees,
+//      then re-encode. On 40-byte fix rows round the lat/lon doubles to
 //      WHOLE degrees (~110 km precision). On 56-byte KTRX rows decode, round,
 //      re-encode, and replace the appended 16-hex device/session identifier
-//      with zeroes. No-fix rows get the 0xFFFFFFFF sentinel in both slots.
-//      A row with invalid coordinates or a foreign
-//      flags word is zeroed except the flags word: content this script
+//      with zeroes. No-fix rows keep the 0xFFFFFFFF sentinel in both slots.
+//      A row with an empty (0, 0) position and a valid clock is rebuilt from
+//      its year/month word and clock alone, so the parser still recognizes
+//      a track that starts with one. Any other fix row the parser would not
+//      decode (invalid coordinates or clock) or a row with an implausible
+//      year/month word is zeroed except that word: content this script
 //      cannot classify must never reach the fixture verbatim, and the
 //      scrubbed row still fails decode the same way.
-//      Timestamps, speed, course and the altitude-like word are NOT shifted
-//      (not sensitive once coordinates are gone; the parse regression needs
-//      them real).
+//      Timestamps, the year/month word, speed, course and the altitude-like
+//      word are NOT shifted (not sensitive once coordinates are gone; the
+//      parse regression needs them real).
 //   3. Assemble a minimal MP4: ftyp + moov with a single meta/ssmd trak
 //      (real media timescale, real per-sample stts cadence, header-fixed
 //      fixed-size stsz like the real firmware writes) + mdat.
@@ -30,13 +33,6 @@ import { findFirstChild, readBoxBytes, box, fourCC, u32be, readBoxHeader } from 
 import { closeSync, openSync, readSync, statSync, writeFileSync } from "node:fs";
 
 const SUPPORTED_SAMPLE_SIZES = [32, 40, 56];
-// Per-camera flags base + fix bit; mirrors SSTAR_FLAGS_* in
-// src/parsers/internal/sstar-ssmd-extract.ts.
-const FLAGS_FIX_BIT = 0x0100;
-const FLAGS_BASES = [0x047e, 0x067e];
-const DDMM_FLAGS_FIX = 0x097e;
-const DDMM_FLAGS_NO_FIX = 0x087e;
-const KTRX_FLAGS_FIX = 0x087e;
 const NO_FIX_COORDINATE = 4294967295;
 const KTRX_FACTORS = [
     15, 25, 36, 63, 82, 13, 12, 15, 21, 31, 21, 57, 16, 29, 47, 26, 42, 26, 26, 12, 65, 28, 12, 26, 46, 24, 29, 25, 54,
@@ -61,9 +57,46 @@ function hasNoFixCoordinates(buf) {
     return buf.readDoubleLE(0) === NO_FIX_COORDINATE && buf.readDoubleLE(8) === NO_FIX_COORDINATE;
 }
 
-function scrubSample(buf, flags) {
+// Mirrors dateWordValid in src/parsers/internal/sstar-ssmd-extract.ts.
+function hasPlausibleDateWord(buf) {
+    const year = 1900 + buf.readUInt8(22);
+    return year >= 2000 && year <= 2099 && buf.readUInt8(23) <= 12;
+}
+
+function hasValidClock(buf) {
+    const day = buf.readUInt8(24);
+    return day >= 1 && day <= 31 && buf.readUInt8(25) <= 23 && buf.readUInt8(26) <= 59 && buf.readUInt8(27) <= 59;
+}
+
+// A fix row is kept only when decodeSstarSsmdRow would emit it; anything else
+// is content this script cannot vouch for.
+function isDecodableFix(buf, lat, lon) {
+    return hasValidClock(buf) && hasValidCoordinates(lat, lon) && !(lat === 0 && lon === 0);
+}
+
+// An empty (0, 0) position with a valid clock still identifies the track to
+// the parser's first-row probe, so such a row is kept as exactly that.
+function isEmptyFix(buf, lat, lon) {
+    return hasValidClock(buf) && lat === 0 && lon === 0;
+}
+
+// Rebuilds an empty row from its date word and clock alone. KTRX keeps the
+// encoded zero position and its tag with a scrubbed identifier.
+function writeEmptyRow(buf) {
+    const clock = Buffer.from(buf.subarray(22, 28));
     buf.fill(0);
-    buf.writeUInt16LE(flags, 22);
+    clock.copy(buf, 22);
+    if (buf.length === 56) {
+        buf.writeDoubleLE(114.712, 0);
+        buf.writeDoubleLE(224.222, 8);
+        const hhmm = `${String(clock[3]).padStart(2, "0")}${String(clock[4]).padStart(2, "0")}`;
+        buf.write(`0000000000000000KTRX${hhmm}`, 32, "ascii");
+    }
+}
+
+function scrubSample(buf, word) {
+    buf.fill(0);
+    buf.writeUInt16LE(word, 22);
 }
 
 const [, , inputPath, outputPath] = process.argv;
@@ -204,27 +237,31 @@ const sampleAbsOffsets = [];
 
 // Step 4: read + redact samples.
 let fixCount = 0;
+let emptyCount = 0;
 let junkCount = 0;
 const sampleBuffers = sampleAbsOffsets.map((off) => {
     const buf = Buffer.alloc(sampleSize);
     readSync(fd, buf, 0, sampleSize, off);
-    const flags = buf.readUInt16LE(22);
+    const word = buf.readUInt16LE(22);
+    const dateWordOk = hasPlausibleDateWord(buf);
     if (sampleSize === 32) {
         const lat = ddmmToDegrees(buf.readDoubleLE(0));
         const lon = ddmmToDegrees(buf.readDoubleLE(8));
-        const isNoFix = hasNoFixCoordinates(buf);
-        const hasKnownFlags = flags === DDMM_FLAGS_FIX || (flags === DDMM_FLAGS_NO_FIX && isNoFix);
-        if (!hasKnownFlags || (!isNoFix && !hasValidCoordinates(lat, lon))) {
-            scrubSample(buf, flags);
+        if (!dateWordOk) {
+            scrubSample(buf, word);
             junkCount++;
-        } else if (isNoFix) {
+        } else if (hasNoFixCoordinates(buf)) {
             // Keep the local-RTC clock and status without retaining any position.
-            buf.writeDoubleLE(NO_FIX_COORDINATE, 0);
-            buf.writeDoubleLE(NO_FIX_COORDINATE, 8);
-        } else {
+        } else if (isDecodableFix(buf, lat, lon)) {
             buf.writeDoubleLE(Math.round(lat) * 100, 0);
             buf.writeDoubleLE(Math.round(lon) * 100, 8);
             fixCount++;
+        } else if (isEmptyFix(buf, lat, lon)) {
+            writeEmptyRow(buf);
+            emptyCount++;
+        } else {
+            scrubSample(buf, word);
+            junkCount++;
         }
     } else if (sampleSize === 56) {
         const hour = buf.readUInt8(25);
@@ -237,8 +274,8 @@ const sampleBuffers = sampleAbsOffsets.map((off) => {
         // Always remove the appended stable identifier, including from rows
         // whose remaining content cannot be classified.
         buf.write("0000000000000000", 32, "ascii");
-        if (flags !== KTRX_FLAGS_FIX || !tagged || hour > 23 || minute > 59 || second > 59) {
-            scrubSample(buf, flags);
+        if (!dateWordOk || !tagged || hour > 23 || minute > 59 || second > 59) {
+            scrubSample(buf, word);
             junkCount++;
         } else if (hasNoFixCoordinates(buf)) {
             // Tagged no-fix convention is supported defensively by the parser;
@@ -248,42 +285,44 @@ const sampleBuffers = sampleAbsOffsets.map((off) => {
             const lonFactor = KTRX_FACTORS[minute] / 10;
             const lat = (buf.readDoubleLE(0) - 114.712) / latFactor;
             const lon = (buf.readDoubleLE(8) - 224.222) / lonFactor;
-            if (!hasValidCoordinates(lat, lon)) {
-                scrubSample(buf, flags);
-                junkCount++;
-            } else {
+            if (isDecodableFix(buf, lat, lon)) {
                 buf.writeDoubleLE(Math.round(lat) * latFactor + 114.712, 0);
                 buf.writeDoubleLE(Math.round(lon) * lonFactor + 224.222, 8);
                 fixCount++;
+            } else if (isEmptyFix(buf, lat, lon)) {
+                writeEmptyRow(buf);
+                emptyCount++;
+            } else {
+                scrubSample(buf, word);
+                junkCount++;
             }
         }
-    } else if (!FLAGS_BASES.includes(flags & ~FLAGS_FIX_BIT)) {
-        // Unclassifiable row: scrub everything but the flags word, so unknown
+    } else if (!dateWordOk) {
+        // Unclassifiable row: scrub everything but the date word, so unknown
         // content never reaches the fixture while the row still fails decode.
-        scrubSample(buf, flags);
+        scrubSample(buf, word);
         junkCount++;
-    } else if (flags & FLAGS_FIX_BIT) {
+    } else if (!hasNoFixCoordinates(buf)) {
         const lat = buf.readDoubleLE(0);
         const lon = buf.readDoubleLE(8);
-        if (!hasValidCoordinates(lat, lon)) {
-            scrubSample(buf, flags);
-            junkCount++;
-        } else {
+        if (isDecodableFix(buf, lat, lon)) {
             // Whole-degree rounding is the anonymization: ~110 km precision.
             buf.writeDoubleLE(Math.round(lat), 0);
             buf.writeDoubleLE(Math.round(lon), 8);
             fixCount++;
+        } else if (isEmptyFix(buf, lat, lon)) {
+            writeEmptyRow(buf);
+            emptyCount++;
+        } else {
+            scrubSample(buf, word);
+            junkCount++;
         }
-    } else {
-        // Do not trust unused coordinate slots to be empty on a no-fix row.
-        buf.writeDoubleLE(NO_FIX_COORDINATE, 0);
-        buf.writeDoubleLE(NO_FIX_COORDINATE, 8);
     }
     return buf;
 });
 closeSync(fd);
 console.error(
-    `kept ${sampleBuffers.length} samples (${fixCount} fix rows redacted, ${junkCount} foreign rows scrubbed, timescale=${mediaTimescale})`,
+    `kept ${sampleBuffers.length} samples (${fixCount} fix rows redacted, ${emptyCount} empty rows rebuilt, ${junkCount} foreign rows scrubbed, timescale=${mediaTimescale})`,
 );
 
 // Step 5: minimal MP4 with a single meta/ssmd trak.

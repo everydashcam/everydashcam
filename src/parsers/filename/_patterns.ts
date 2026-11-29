@@ -232,6 +232,15 @@ export const RX_FORD_PATH = /(?:^|\/)FordFootage\//i;
 // gps-source hint (rationale at the hint entry).
 export const RX_HPIM = /^HPIM(\d{8})-(\d{6})([A-Z])\.ts$/i;
 
+// HP f491x (SigmaStar SStar MP4): mode prefix + YYMMDD - HHMMSS - 6-digit
+// counter + channel letter + .mp4. HPIM = loop recording, EMER = event clip.
+// Card layout `Video|Emergency/<channel letter>/`; F and R are
+// corpus-confirmed. The counter runs across both prefixes and both channels
+// share it, so an EMER clip takes the place of a loop segment. GPS lives in a
+// 32-byte ssmd track (sstar-ssmd primitive). Picture/ holds HPIM .jpg stills.
+export const RX_HPIM_MP4 = /^(HPIM|EMER)(\d{2})(\d{2})(\d{2})-(\d{6})-(\d{6})([A-Z])\.mp4$/i;
+export const HPIM_MP4_MODE_FOLDERS = ["video", "emergency"] as const;
+
 // FILE + 2-digit-year YY MM DD - HHMMSS + channel letter + extension.
 // Shared by iBox iCON and dual-channel Mio MiVue firmware. The name alone
 // cannot distinguish their GPS carriers; the MiVue 955WD card adds top-level

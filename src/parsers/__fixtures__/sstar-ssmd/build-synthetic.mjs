@@ -31,12 +31,19 @@ function box(type, payload) {
 }
 function u32be(n) { const b = Buffer.alloc(4); b.writeUInt32BE(n, 0); return b; }
 
-const FLAGS_FIX = 0x057e;
-const FLAGS_NO_FIX = 0x047e;
+// +22 year - 1900 and +23 month: GPS-clock rows count months from 1, camera
+// clock rows from 0. Mirrors sstarDateWord in internal/sstar-ssmd-extract.ts.
+function dateWord(year, month, clock) {
+    return ((clock === "gps" ? month : month - 1) << 8) | (year - 1900);
+}
 const SENTINEL = Buffer.from([0x00, 0x00, 0xe0, 0xff, 0xff, 0xff, 0xef, 0x41]);
-const KTRX_FLAGS_FIX = 0x087e;
-const DDMM_FLAGS_FIX = 0x097e;
-const DDMM_FLAGS_NO_FIX = 0x087e;
+// The 40-byte fixtures are dated March 2026, the KTRX and DDmm ones
+// September 2026, like the filenames the tests load them under.
+const MARCH_GPS = dateWord(2026, 3, "gps");
+const MARCH_CAMERA = dateWord(2026, 3, "camera");
+const FEBRUARY_GPS = dateWord(2026, 2, "gps");
+const SEPTEMBER_GPS = dateWord(2026, 9, "gps");
+const SEPTEMBER_CAMERA = dateWord(2026, 9, "camera");
 const KTRX_FACTORS = [
     15, 25, 36, 63, 82, 13, 12, 15, 21, 31, 21, 57, 16, 29, 47,
     26, 42, 26, 26, 12, 65, 28, 12, 26, 46, 24, 29, 25, 54, 23,
@@ -47,13 +54,13 @@ const KTRX_FACTORS = [
 // One 40-byte fix row. Defaults mimic a real fix (alt-like word, constant
 // 01 01 00 at +29, tail flag 1). courseDeg is stored as deg/2 at +28 - keep
 // it even so the round-trip is exact.
-function fixSample({ lat, lon, speedKmh = 20, day, hour, min, sec, altRaw = 300, courseDeg = 128 }) {
+function fixSample({ lat, lon, speedKmh = 20, day, hour, min, sec, altRaw = 300, courseDeg = 128, word = MARCH_GPS }) {
     const b = Buffer.alloc(40);
     b.writeDoubleLE(lat, 0);
     b.writeDoubleLE(lon, 8);
     b.writeInt32LE(altRaw, 16);
     b.writeUInt16LE(speedKmh, 20);
-    b.writeUInt16LE(FLAGS_FIX, 22);
+    b.writeUInt16LE(word, 22);
     b.writeUInt8(day, 24);
     b.writeUInt8(hour, 25);
     b.writeUInt8(min, 26);
@@ -66,13 +73,13 @@ function fixSample({ lat, lon, speedKmh = 20, day, hour, min, sec, altRaw = 300,
 // One 40-byte no-fix row: coordinate sentinels, 0xFFFF fillers, local-RTC
 // time bytes (deliberately shifted +3 h from the fixes - the extractor must
 // never read them).
-function noFixSample({ day, hour, min, sec }) {
+function noFixSample({ day, hour, min, sec, word = MARCH_CAMERA }) {
     const b = Buffer.alloc(40);
     SENTINEL.copy(b, 0);
     SENTINEL.copy(b, 8);
     b.writeInt32LE(-1, 16);
     b.writeUInt16LE(0xffff, 20);
-    b.writeUInt16LE(FLAGS_NO_FIX, 22);
+    b.writeUInt16LE(word, 22);
     b.writeUInt8(day, 24);
     b.writeUInt8(hour, 25);
     b.writeUInt8(min, 26);
@@ -88,7 +95,8 @@ function ktrxFixSample({ lat, lon, speedKmh = 20, day, hour, min, sec, courseDeg
     b.writeDoubleLE(lon * KTRX_FACTORS[min] / 10 + 224.222, 8);
     b.writeInt32LE(300, 16);
     b.writeUInt16LE(speedKmh, 20);
-    b.writeUInt16LE(KTRX_FLAGS_FIX, 22);
+    // The real iD300 stamps fix rows with its camera clock.
+    b.writeUInt16LE(SEPTEMBER_CAMERA, 22);
     b.writeUInt8(day, 24);
     b.writeUInt8(hour, 25);
     b.writeUInt8(min, 26);
@@ -105,7 +113,7 @@ function ddmmFixSample({ latDdmm, lonDdmm, speedKmh = 40, day = 2, hour = 21, mi
     b.writeDoubleLE(lonDdmm, 8);
     b.writeInt32LE(300, 16);
     b.writeUInt16LE(speedKmh, 20);
-    b.writeUInt16LE(DDMM_FLAGS_FIX, 22);
+    b.writeUInt16LE(SEPTEMBER_GPS, 22);
     Buffer.from([day, hour, min, sec]).copy(b, 24);
     Buffer.from([courseDeg / 2, 0x01, 0x01, 0x00]).copy(b, 28);
     return b;
@@ -201,21 +209,21 @@ const happy = buildMp4([
 //   [5] fix with lat 95 - out of range -> skipped
 const edge = buildMp4([
     noFixSample({ day: 1, hour: 0, min: 10, sec: 4 }),
-    fixSample({ lat: 50.0, lon: 30.0, speedKmh: 20, day: 28, hour: 21, min: 10, sec: 5 }),
-    fixSample({ lat: 50.0001, lon: 30.0001, speedKmh: 21, day: 28, hour: 21, min: 10, sec: 6 }),
-    fixSample({ lat: 50.0002, lon: 30.0002, speedKmh: 22, day: 15, hour: 21, min: 10, sec: 7 }),
-    fixSample({ lat: 50.0003, lon: 30.0003, speedKmh: 0xffff, day: 28, hour: 21, min: 10, sec: 8 }),
-    fixSample({ lat: 95.0, lon: 30.0004, speedKmh: 24, day: 28, hour: 21, min: 10, sec: 9 }),
+    fixSample({ lat: 50.0, lon: 30.0, speedKmh: 20, day: 28, hour: 21, min: 10, sec: 5, word: FEBRUARY_GPS }),
+    fixSample({ lat: 50.0001, lon: 30.0001, speedKmh: 21, day: 28, hour: 21, min: 10, sec: 6, word: FEBRUARY_GPS }),
+    fixSample({ lat: 50.0002, lon: 30.0002, speedKmh: 22, day: 15, hour: 21, min: 10, sec: 7, word: FEBRUARY_GPS }),
+    fixSample({ lat: 50.0003, lon: 30.0003, speedKmh: 0xffff, day: 28, hour: 21, min: 10, sec: 8, word: FEBRUARY_GPS }),
+    fixSample({ lat: 95.0, lon: 30.0004, speedKmh: 24, day: 28, hour: 21, min: 10, sec: 9, word: FEBRUARY_GPS }),
 ]);
 
 // Wrong format: right structure (meta/ssmd, constant 40-byte samples), but
-// the content is ASCII junk - flags word never matches.
+// the content is ASCII junk - its year byte is implausible.
 const junkRow = Buffer.alloc(40);
 Buffer.from("LIGOGPSINFO 2026-03-15 17:39:51 junk....", "ascii").copy(junkRow, 0);
 const wrongFormat = buildMp4([junkRow, Buffer.from(junkRow), Buffer.from(junkRow)]);
 
-// KTRX happy path: filename-local 23:19:22, GPS UTC 21:19:22 -> exact UTC+2
-// grid. Five records exercise the changing second-indexed latitude factor.
+// KTRX happy path: filename-local 23:19:22, camera clock 21:19:22 (UTC+2).
+// Five records exercise the changing second-indexed latitude factor.
 const ktrxHappyRows = Array.from({ length: 5 }, (_, i) => ktrxFixSample({
     lat: 50 + i * 0.0001,
     lon: 30 + i * 0.0001,
@@ -229,15 +237,15 @@ const ktrxHappyRows = Array.from({ length: 5 }, (_, i) => ktrxFixSample({
 const ktrxHappy = buildMp4(ktrxHappyRows);
 
 // KTRX edge path: the first row keeps marker detection positive; later rows
-// cover a foreign flags word, a broken KTRX tag and an out-of-range decode.
-const ktrxBadFlags = ktrxFixSample({ lat: 50.0001, lon: 30.0001, day: 2, hour: 21, min: 19, sec: 23 });
-ktrxBadFlags.writeUInt16LE(0x0000, 22);
+// cover an implausible year, a broken KTRX tag and an out-of-range decode.
+const ktrxBadYear = ktrxFixSample({ lat: 50.0001, lon: 30.0001, day: 2, hour: 21, min: 19, sec: 23 });
+ktrxBadYear.writeUInt16LE(0x0000, 22);
 const ktrxBadTag = ktrxFixSample({ lat: 50.0002, lon: 30.0002, day: 2, hour: 21, min: 19, sec: 24 });
 Buffer.from("NOPE", "ascii").copy(ktrxBadTag, 48);
 const ktrxBadLat = ktrxFixSample({ lat: 95, lon: 30.0003, day: 2, hour: 21, min: 19, sec: 25 });
 const ktrxEdge = buildMp4([
     ktrxFixSample({ lat: 50, lon: 30, day: 2, hour: 21, min: 19, sec: 22 }),
-    ktrxBadFlags,
+    ktrxBadYear,
     ktrxBadTag,
     ktrxBadLat,
 ]);
@@ -265,7 +273,8 @@ ddmmEdgeRows[2].writeDoubleLE(3060, 8);
 ddmmEdgeRows[3].writeDoubleLE(Number.NaN, 0);
 ddmmEdgeRows[4].writeDoubleLE(9100, 0);
 ddmmEdgeRows[5].writeDoubleLE(18100, 8);
-ddmmEdgeRows[6].writeUInt16LE(KTRX_FLAGS_FIX, 22);
+// A camera-clock fix inside a GPS-clock track.
+ddmmEdgeRows[6].writeUInt16LE(SEPTEMBER_CAMERA, 22);
 ddmmEdgeRows[7].writeUInt8(0, 24);
 ddmmEdgeRows[8].writeUInt8(24, 25);
 ddmmEdgeRows[9].writeUInt8(60, 26);
@@ -277,7 +286,7 @@ SENTINEL.copy(ddmmEdgeRows[12], 8);
 SENTINEL.copy(ddmmEdgeRows[13], 0);
 SENTINEL.copy(ddmmEdgeRows[14], 0);
 SENTINEL.copy(ddmmEdgeRows[14], 8);
-ddmmEdgeRows[14].writeUInt16LE(DDMM_FLAGS_NO_FIX, 22);
+ddmmEdgeRows[14].writeUInt16LE(SEPTEMBER_CAMERA, 22);
 ddmmEdgeRows[15].writeUInt16LE(0xffff, 20);
 ddmmEdgeRows[15].writeUInt8(0xff, 28);
 const ddmmEdge = buildMp4(ddmmEdgeRows);

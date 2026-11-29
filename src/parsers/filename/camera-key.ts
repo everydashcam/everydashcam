@@ -45,6 +45,8 @@ import {
     RX_FITCAMX_MP4,
     RX_FORD,
     RX_HPIM,
+    RX_HPIM_MP4,
+    HPIM_MP4_MODE_FOLDERS,
     RX_IBOX,
     RX_JUSCAR,
     RX_LIGOGPS_TRAILER_TS,
@@ -446,6 +448,22 @@ const hpimCameraKey: FilenameCameraKeyTechnique = {
     },
 };
 
+const hpimMp4CameraKey: FilenameCameraKeyTechnique = {
+    id: "hpim-mp4-camera-key",
+    extract(file: VendorFile): string | null {
+        const m = file.file.name.match(RX_HPIM_MP4);
+        if (!m) return null;
+        // Channel letter at group [7], immediately before `.mp4`. EMER clips
+        // replace loop segments in the same counter run, so both prefixes fold
+        // to one spelling (in any letter case, so a lower-cased copy of the
+        // card still chains), and the Video/Emergency folder above the
+        // channel folder is a per-clip attribute too.
+        const masked = maskNameWithTrailingLetterStripped(file.file.name, m[7]!).replace(/^(?:HPIM|EMER)/i, "HPIM");
+        const dir = strippedParentDir(file.relativePath, HPIM_MP4_MODE_FOLDERS, [m[7]!]);
+        return `hpim-mp4|${dir}|${masked}`;
+    },
+};
+
 const iboxCameraKey: FilenameCameraKeyTechnique = {
     id: "ibox-camera-key",
     extract(file: VendorFile): string | null {
@@ -838,6 +856,7 @@ export const FILENAME_CAMERA_KEY: readonly FilenameCameraKeyTechnique[] = [
     fitcamxCameraKey,
     fordCameraKey,
     hpimCameraKey,
+    hpimMp4CameraKey,
     iboxCameraKey,
     juscarCameraKey,
     ligoGpsTrailerTsCameraKey,

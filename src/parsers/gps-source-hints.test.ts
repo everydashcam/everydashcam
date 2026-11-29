@@ -153,6 +153,17 @@ describe("classifyGpsSource", () => {
         expect(classifyGpsSource(vf("20210318153933_000188.ts"))).toBe("embedded");
     });
 
+    it.each([
+        ["HPIM261128-142246-000187F.mp4", "Video/F/HPIM261128-142246-000187F.mp4"],
+        ["HPIM261128-142246-000187R.mp4", "Video/R/HPIM261128-142246-000187R.mp4"],
+        ["EMER261127-184734-000075F.mp4", "Emergency/F/EMER261127-184734-000075F.mp4"],
+    ])("probes the HP f491x ssmd track in %s", (name, relativePath) => {
+        const file = vf(name, relativePath);
+        expect(classifyGpsSource(file)).toBe("embedded");
+        expect(shouldTryEmbeddedGps(file, false)).toBe(true);
+        expect(shouldTryEmbeddedGps(file, true)).toBe(false);
+    });
+
     it("seq-fri family: the .ts shape is embedded (LigoGPS trailer), the .mov trio stays unknown", () => {
         expect(classifyGpsSource(vf("20260813211138_0000002F.ts", "video/F/20260813211138_0000002F.ts"))).toBe(
             "embedded",

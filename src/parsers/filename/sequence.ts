@@ -13,6 +13,7 @@ import {
     RX_DDPAI_NORMAL,
     RX_DDPAI_TIMELAPSE,
     RX_FITCAMX_MP4,
+    RX_HPIM_MP4,
     RX_MAH_SEQUENCE,
     RX_GRMN_SEQUENCE,
     RX_MOV_SEQ_FRI,
@@ -104,6 +105,15 @@ const fitcamxSequence: FilenameSequenceTechnique = {
     extract(file: VendorFile): number | null {
         const match = file.file.name.match(RX_FITCAMX_MP4);
         return match ? Number(match[2]) : null;
+    },
+};
+
+// One counter across HPIM and EMER clips; both channels of a segment share it.
+const hpimMp4Sequence: FilenameSequenceTechnique = {
+    id: "hpim-mp4-sequence",
+    extract(file: VendorFile): number | null {
+        const match = file.file.name.match(RX_HPIM_MP4);
+        return match ? Number(match[6]) : null;
     },
 };
 
@@ -241,6 +251,7 @@ export const FILENAME_SEQUENCE: readonly FilenameSequenceTechnique[] = [
     ddpaiSequence,
     dateSequenceCamSequence,
     fitcamxSequence,
+    hpimMp4Sequence,
     sectionedNmeaSequence,
     movSeqFriSequence,
     mp4SeqAcSequence,

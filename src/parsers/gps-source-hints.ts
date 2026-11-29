@@ -34,6 +34,7 @@ import {
     RX_FORD,
     RX_FORD_PATH,
     RX_HPIM,
+    RX_HPIM_MP4,
     RX_IBOX,
     RX_JUSCAR,
     RX_LIGOGPS_TRAILER_TS,
@@ -238,6 +239,13 @@ const GPS_SOURCE_HINTS: readonly GpsSourceHint[] = [
         id: "hpim",
         matches: (f) => RX_HPIM.test(f.file.name),
         source: "none",
+    },
+    // HP f491x (SigmaStar MP4): GPS in a 32-byte ssmd meta track with DDmm
+    // coordinates (sstar-ssmd primitive). Both channels carry the same rows.
+    {
+        id: "hpim-mp4",
+        matches: (f) => RX_HPIM_MP4.test(f.file.name),
+        source: "embedded",
     },
     // iBox (iCON WiFi Signature Dual, ...): Ambarella tail-atoms - byte-identical
     // to the Navitel R-series layout (IDIT + gps0 + gsea + gsen after moov),

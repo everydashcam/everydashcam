@@ -22,7 +22,7 @@ export const VIDEO_EMBEDDED_PRIMITIVE_CACHE_REVISIONS = [
     { id: "vantrue-fmas", revision: "c6232c5b7ae3fb4d" },
     { id: "rove-gpmd", revision: "b27f994ae2ba5974" },
     { id: "rove-ssmd", revision: "04cd6479610c575f" },
-    { id: "sstar-ssmd", revision: "c5f748176fb16d62" },
+    { id: "sstar-ssmd", revision: "4344482010b616d6" },
     { id: "vueroid-txet", revision: "0c32cdbb22423554" },
     { id: "pndm", revision: "135e0568662da6db" },
     { id: "nextbase-subtitle", revision: "ee40e8357793fa73" },
@@ -34,5 +34,5 @@ export const VIDEO_EMBEDDED_PRIMITIVE_CACHE_REVISIONS = [
     { id: "novatek-ts", revision: "c17fa6ca94975d0d" },
     { id: "ts-pes-gps", revision: "9254ba6de9bf0210" },
     { id: "freegps-70mai", revision: "b3b80f716963440b" },
-    { id: "freegps", revision: "a6432e9389f75bdd" },
+    { id: "freegps", revision: "4edbda522d055943" },
 ] as const;
