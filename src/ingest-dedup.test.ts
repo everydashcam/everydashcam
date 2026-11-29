@@ -916,4 +916,56 @@ describe("dropDuplicateFiles", () => {
         expect(kept).toEqual([]);
         expect(dropped).toEqual([]);
     });
+
+    describe("BlackVue S and L variants", () => {
+        // A variant shares moment and channel with its original but neither
+        // its size nor its bytes, so only its name ties it to the original.
+        const original = () => vf("BlackVue/Record/20250722_110221_NF.mp4", makeContent(LARGE_SIZE, 1));
+        const reduced = () => vf("BlackVue/Record/20250722_110221_NFS.mp4", makeContent(LARGE_SIZE / 4, 2));
+        const live = () => vf("BlackVue/Record/20250722_110221_NFL.mp4", makeContent(LARGE_SIZE / 2, 3));
+
+        it("keeps the original over its low-resolution and Live Event copies", async () => {
+            const [nf, nfs, nfl] = [original(), reduced(), live()];
+            const result = await dropDuplicateFiles([nfs, nf, nfl], []);
+            expect(result.kept).toEqual([nf]);
+            expect(result.copies).toEqual([
+                { kept: nf, duplicate: nfs },
+                { kept: nf, duplicate: nfl },
+            ]);
+            expect(result.dropped.map((drop) => drop.keptPath)).toEqual([nf.relativePath, nf.relativePath]);
+            expect(result.sourceMatches).toEqual([]);
+        });
+
+        it("plays a variant whose original is absent, the full-quality one first", async () => {
+            const [nfs, nfl] = [reduced(), live()];
+            expect((await dropDuplicateFiles([nfs], [])).kept).toEqual([nfs]);
+            const result = await dropDuplicateFiles([nfs, nfl], []);
+            expect(result.kept).toEqual([nfl]);
+            expect(result.copies).toEqual([{ kept: nfl, duplicate: nfs }]);
+        });
+
+        it("keeps an already-loaded file, which cannot be replaced", async () => {
+            const [nf, nfs] = [original(), reduced()];
+            const later = await dropDuplicateFiles([nfs], [nf]);
+            expect(later.kept).toEqual([]);
+            expect(later.copies).toEqual([{ kept: nf, duplicate: nfs }]);
+            expect(later.sourceMatches, "different bytes do not identify the loaded source").toEqual([]);
+            const reverse = await dropDuplicateFiles([nf], [nfs]);
+            expect(reverse.kept).toEqual([]);
+            expect(reverse.copies).toEqual([{ kept: nfs, duplicate: nf }]);
+        });
+
+        it("leaves variants of another camera, source or channel alone", async () => {
+            const nf = original();
+            // Distinct bytes: the probe must not be what keeps them apart.
+            const elsewhere = vf("Phone/Downloads/20250722_110221_NFS.mp4", makeContent(LARGE_SIZE / 4, 5));
+            const otherSource = vf("BlackVue/Record/20250722_110221_NFS.mp4", makeContent(LARGE_SIZE / 4, 6), {
+                sourceKey: "other",
+            });
+            const rear = vf("BlackVue/Record/20250722_110221_NRS.mp4", makeContent(LARGE_SIZE / 4, 4));
+            const result = await dropDuplicateFiles([nf, elsewhere, otherSource, rear], []);
+            expect(result.kept).toEqual([nf, elsewhere, otherSource, rear]);
+            expect(result.copies).toEqual([]);
+        });
+    });
 });

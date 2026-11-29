@@ -27,6 +27,7 @@
 import { throwIfCancelled } from "./abort-signals.js";
 import { cameraFingerprint } from "./parsers/camera-fingerprint.js";
 import {
+    classifyFilenameRecordingVariant,
     classifyFilenameTimelapse,
     matchFilenameChannel,
     matchFilenameMode,
@@ -403,5 +404,67 @@ export async function dropDuplicateFiles(
         }
     }
 
+    dropRecordingVariants(
+        incoming.filter((vf) => keep.has(vf) && isVideoFile(vf)),
+        alreadyLoaded,
+        fingerprintOf,
+        (variant, survivor) => {
+            keep.delete(variant);
+            dropped.push({ droppedPath: variant.relativePath, keptPath: survivor.relativePath });
+            copies.push({ kept: survivor, duplicate: variant });
+        },
+    );
+
     return { kept: incoming.filter((vf) => keep.has(vf)), dropped, sourceMatches, copies };
+}
+
+/**
+ * Keeps one file per original among recording variants (a BlackVue S
+ * low-resolution copy or L Live Event upload, classifyFilenameRecordingVariant)
+ * and the original they were made from. A variant shares moment and channel
+ * with its original, so within one source and camera, where both would land in
+ * one trip, they would play the same minute twice; its bytes and size differ,
+ * so the probe in dropDuplicateFiles cannot match it. The survivor is an
+ * already-loaded file (it cannot be replaced), else the original, else a
+ * full-quality variant. A variant found without its original simply plays.
+ * Not a source match: the bytes differ, so a variant does not identify the
+ * loaded source the way a byte copy does. Costs nothing when no variant name
+ * is present.
+ */
+function dropRecordingVariants(
+    keptIncoming: readonly VendorFile[],
+    alreadyLoaded: readonly VendorFile[],
+    fingerprintOf: (vf: VendorFile) => string,
+    drop: (variant: VendorFile, survivor: VendorFile) => void,
+): void {
+    const variantOf = new Map<VendorFile, ReturnType<typeof classifyFilenameRecordingVariant>>();
+    for (const vf of [...keptIncoming, ...alreadyLoaded]) variantOf.set(vf, classifyFilenameRecordingVariant(vf));
+    if (![...variantOf.values()].some((variant) => variant !== null)) return;
+
+    const groupKey = (vf: VendorFile): string => {
+        const originalName = variantOf.get(vf)?.originalName ?? originalDownloadName(vf.file.name);
+        return JSON.stringify([vf.sourceKey ?? null, fingerprintOf(vf), originalName.toLowerCase()]);
+    };
+    const variantKeys = new Set([...variantOf].filter(([, variant]) => variant !== null).map(([vf]) => groupKey(vf)));
+    const loaded = new Set(alreadyLoaded);
+    const groups = new Map<string, VendorFile[]>();
+    for (const vf of variantOf.keys()) {
+        const key = groupKey(vf);
+        if (!variantKeys.has(key)) continue;
+        const group = groups.get(key);
+        if (group) group.push(vf);
+        else groups.set(key, [vf]);
+    }
+    const rank = (vf: VendorFile): number => {
+        const variant = variantOf.get(vf);
+        const quality = variant === null || variant === undefined ? 0 : variant.isReducedQuality ? 2 : 1;
+        return (loaded.has(vf) ? 0 : 3) + quality;
+    };
+    for (const group of groups.values()) {
+        if (group.length < 2) continue;
+        const survivor = [...group].sort((a, b) => rank(a) - rank(b))[0]!;
+        for (const vf of group) {
+            if (vf !== survivor && !loaded.has(vf)) drop(vf, survivor);
+        }
+    }
 }

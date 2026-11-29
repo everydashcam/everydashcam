@@ -62,23 +62,21 @@ export function mai70NameCore(name: string): string | null {
 // digit), so callers apply it unconditionally after a match.
 export const RX_70MAI_CHANNEL_STRIP = /[A-Z]((?:-\d{14})?\.mp4)$/i;
 
-// BlackVue DR-series: YYYYMMDD_HHMMSS_<Mode><Channel>.mp4.
+// BlackVue DR-series: YYYYMMDD_HHMMSS_<Mode><Channel>[<Variant>].mp4.
 // Modes from BlackVue's file-naming table: N normal, E driving impact, P
 // parking motion or time-lapse, M manual, I parking impact, O overspeed,
 // A hard acceleration, T hard cornering, B hard braking, R/X geofence enter and
 // exit (Fleet). Older manuals list only N/E/P/M; the event letters come with
-// newer firmware. F/R/I are known channel letters.
-// Not accepted yet: a third letter after the channel, S for a low-resolution
-// copy and L for a Live Event upload (`..._IFL.mp4`). An S copy shares channel
-// and moment with its original, so it needs a sample to decide whether it is
-// a duplicate or a separate view before these names classify as BlackVue.
+// newer firmware. F/R/I are known channel letters. An optional third letter
+// marks another file of the same recording and channel: S a low-resolution
+// copy, L a Live Event upload (`..._IFL.mp4`); see blackvueVariantOf.
 // Beferich (J18, ...): `2026-08-03_11_34_53_f.mp4`. Same datetime core as
 // RX_FORD but `.mp4` and no FordFootage/ gate - the trailing channel letter
 // keeps the two disjoint via the extension. Front-only corpus: `f` is
 // confirmed, other letters map by mnemonic (see beferich-channel).
 export const RX_BEFERICH = /^(\d{4})-(\d{2})-(\d{2})_(\d{2})_(\d{2})_(\d{2})_([a-z])\.mp4$/i;
 
-export const RX_BLACKVUE = /^(\d{8})_(\d{6})_([NEPMIOATBRX])([A-Z])\.mp4$/i;
+export const RX_BLACKVUE = /^(\d{8})_(\d{6})_([NEPMIOATBRX])([A-Z])([SL])?\.mp4$/i;
 
 /**
  * Channel-independent recording key for a BlackVue clip: `date_time_mode`
@@ -91,6 +89,21 @@ export const RX_BLACKVUE = /^(\d{8})_(\d{6})_([NEPMIOATBRX])([A-Z])\.mp4$/i;
 export function blackvueChannelGroupKey(name: string): string | null {
     const m = name.match(RX_BLACKVUE);
     return m ? `${m[1]}_${m[2]}_${m[3]}`.toLowerCase() : null;
+}
+
+/**
+ * The original a BlackVue S (low-resolution) or L (Live Event upload) file
+ * was made from: the same name without the variant letter. null for a name
+ * without one.
+ */
+export function blackvueVariantOf(name: string): { originalName: string; isReducedQuality: boolean } | null {
+    const m = name.match(RX_BLACKVUE);
+    const variant = m?.[5];
+    if (!variant) return null;
+    return {
+        originalName: name.replace(/[SL](\.mp4)$/i, "$1"),
+        isReducedQuality: variant.toUpperCase() === "S",
+    };
 }
 
 // CarCam 4CH 360-WiFi: REC + date - time - sequence - channel letter.

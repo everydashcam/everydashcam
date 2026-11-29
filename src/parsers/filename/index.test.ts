@@ -35,6 +35,7 @@ import {
     classifyFilenameMtimeClosesClip,
     classifyFilenameNamesTrigger,
     classifyFilenameRecordingKey,
+    classifyFilenameRecordingVariant,
     classifyFilenameSequence,
     classifyFilenameTime,
     classifyFilenameTimelapse,
@@ -239,6 +240,34 @@ describe("matchFilenameMode", () => {
 
     it("blackvue P letter -> parking", () => {
         expect(matchFilenameMode(vf("20211011_141314_PF.mp4")).value).toBe("parking");
+    });
+
+    it.each([
+        [
+            "20210510_162559_IFL.mp4",
+            "event",
+            "front",
+            { originalName: "20210510_162559_IF.mp4", isReducedQuality: false },
+        ],
+        [
+            "20250722_110221_NRS.mp4",
+            "normal",
+            "rear",
+            { originalName: "20250722_110221_NR.mp4", isReducedQuality: true },
+        ],
+        [
+            "20250722_110221_nfs.mp4",
+            "normal",
+            "front",
+            { originalName: "20250722_110221_nf.mp4", isReducedQuality: true },
+        ],
+        ["20250722_110221_NF.mp4", "normal", "front", null],
+    ] as const)("reads the blackvue variant name %s", (name, mode, channel, variant) => {
+        const file = vf(name);
+        expect(matchFilenameMode(file)).toEqual({ matchedId: "blackvue-mode", value: mode });
+        expect(matchFilenameChannel(file).value).toEqual({ channel, confident: true });
+        expect(matchFilenameTime(file).matchedId).toBe("blackvue-time");
+        expect(classifyFilenameRecordingVariant(file)).toEqual(variant);
     });
 
     it.each(["I", "O", "A", "T", "B", "R", "X"])("reads the newer blackvue %s event letter as a whole name", (mode) => {

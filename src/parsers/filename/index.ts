@@ -24,6 +24,7 @@ import { FILENAME_PARKED_INCIDENT } from "./parked-incident.js";
 import { FILENAME_SEQUENCE } from "./sequence.js";
 import { FILENAME_NAMES_TRIGGER } from "./trigger-name.js";
 import { FILENAME_RECORDING_KEY } from "./recording-key.js";
+import { FILENAME_RECORDING_VARIANT, type RecordingVariant } from "./recording-variant.js";
 import { FILENAME_TIME } from "./time.js";
 import { FILENAME_CLOCK_TIMELAPSE, FILENAME_TIMELAPSE } from "./timelapse.js";
 import type { ChannelMatch, FilenameMatch, FilenameTechnique } from "./types.js";
@@ -113,6 +114,12 @@ export function classifyFilenameRecordingKey(file: VendorFile): string | null {
  *  assumed to be cut together unless the filename family says otherwise. */
 export function classifyFilenameIndependentCut(file: VendorFile): boolean {
     return walk(FILENAME_INDEPENDENT_CUT, file).value ?? false;
+}
+
+/** The original this file is a variant of (see FILENAME_RECORDING_VARIANT),
+ *  or null when the file is an original or its family names no variants. */
+export function classifyFilenameRecordingVariant(file: VendorFile): RecordingVariant | null {
+    return walk(FILENAME_RECORDING_VARIANT, file).value;
 }
 
 /** Name stamp every channel of the file's recording repeats exactly (see
