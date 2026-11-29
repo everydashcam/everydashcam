@@ -28,6 +28,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     {
+        id: "2026-11-29.1",
+        category: "support",
+        text: {
+            en: "Added support for HP f491x.",
+            ru: "Добавлена поддержка HP f491x.",
+            de: "Unterstützung für HP f491x hinzugefügt.",
+            es: "Añadida compatibilidad con HP f491x.",
+            fr: "Ajout de la prise en charge de HP f491x.",
+            pl: "Dodano obsługę HP f491x.",
+            pt: "Adicionado suporte a HP f491x.",
+            zh: "新增对 HP f491x 的支持。",
+            ja: "HP f491xに対応しました。",
+            ko: "HP f491x 지원이 추가됐어요.",
+        },
+    },
+    {
         id: "2026-11-27.2",
         category: "fix",
         text: {

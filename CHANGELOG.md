@@ -7,6 +7,10 @@ User-facing changes, newest first. Dates are when the change landed on
 [beta](https://beta.everydashcam.app); production picks it up with the next
 release tag. Localized texts ship inside the app (the "What's new" panel).
 
+## 2026-11-29
+
+- **New camera support:** Added support for HP f491x.
+
 ## 2026-11-27
 
 - **Fixed:** Space toggles playback in fullscreen again.
