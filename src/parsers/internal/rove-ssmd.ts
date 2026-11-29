@@ -9,7 +9,8 @@
 // (64..1024-byte encrypted chunks, internal/ligogps.ts), Chigee AIO-5 JPEG
 // previews (start ff d8 ff), and the Rove R2-4K accelerometer (12-byte float
 // triples, ExifTool QuickTimeStream.pl:339-343). The Rove GPS variant is the
-// same size as SStar's DDmm dialect, whose flags fail the Rove date probe.
+// same size as SStar's DDmm dialect, whose year byte (year - 1900) fails the
+// Rove date probe (year - 2000).
 // The size gate plus the content probe keep the other dialects out.
 //
 // Sample layout (32 bytes, little-endian), per ExifTool QuickTimeStream.pl:367-403
