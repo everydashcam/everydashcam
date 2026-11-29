@@ -1127,8 +1127,21 @@ function hasNormalChannelOverlap(frame: TripFrame, latest: ReadonlyMap<Channel, 
 
 /** Realtime channels share playable intervals while files retain ownership of
  *  their bytes and GPS. Paired channels play from the same media origin despite
- *  clock-anchor jitter; independent cuts retain their measured wall offsets. */
+ *  clock-anchor jitter; independent cuts retain their measured wall offsets.
+ *  Only loop clips own the channel timeline: event, manual and parking frames
+ *  overlap it by design (protected copies) or replace a loop segment, so they
+ *  keep their own frames and the loop frames around them are normalized alone. */
 function normalizeChannelIntervals(frames: TripFrame[]): TripFrame[] {
+    const isLoopFrame = (frame: TripFrame): boolean =>
+        frameChannels(frame).every((channel) => isLoopCandidate(frame.channels[channel]!));
+    if (frames.every(isLoopFrame)) return normalizeLoopIntervals(frames);
+    const others = frames.filter((frame) => !isLoopFrame(frame));
+    // Stable: at an equal start the loop interval stays ahead of the event,
+    // as the trip walk ordered them.
+    return [...normalizeLoopIntervals(frames.filter(isLoopFrame)), ...others].sort((a, b) => a.startUtc - b.startUtc);
+}
+
+function normalizeLoopIntervals(frames: TripFrame[]): TripFrame[] {
     let furthestEnd = Number.NEGATIVE_INFINITY;
     let hasOverlappingCuts = false;
     let hasPairedTimingSkew = false;
@@ -1153,7 +1166,6 @@ function normalizeChannelIntervals(frames: TripFrame[]): TripFrame[] {
     if (
         candidates.some(
             (candidate) =>
-                !isLoopCandidate(candidate) ||
                 candidate.isTimelapse ||
                 (candidate.driftLeadSec ?? 0) !== 0 ||
                 candidate.metadataReady === false ||

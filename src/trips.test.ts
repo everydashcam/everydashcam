@@ -1073,6 +1073,41 @@ describe("groupTrips: independent channel cuts", () => {
         expect(groupTrips([rear, front])[0]!.frames).toEqual(trip.frames);
     });
 
+    it("keeps a paired media tail playable when the trip also holds an event clip", () => {
+        const front = makeCandidate({ name: "front.mp4", startUtc: 1000, durationSec: 45, channel: "front" });
+        const rear = makeCandidate({ name: "rear.mp4", startUtc: 1000, durationSec: 46, channel: "rear" });
+        const eventFront = makeCandidate({
+            name: "event-front.mp4",
+            startUtc: 1046,
+            durationSec: 30,
+            channel: "front",
+            recordingMode: "event",
+        });
+        const eventRear = makeCandidate({
+            name: "event-rear.mp4",
+            startUtc: 1046,
+            durationSec: 30,
+            channel: "rear",
+            recordingMode: "event",
+        });
+        const trips = groupTrips([front, rear, eventFront, eventRear]);
+        expect(trips).toHaveLength(1);
+        const trip = trips[0]!;
+        expect(trip.frames.map((frame) => [frame.startUtc, frame.durationSec])).toEqual([
+            [1000, 45],
+            [1045, 1],
+            [1046, 30],
+        ]);
+        expect(trip.frames[1]!.channels).toEqual({ rear });
+        expect(trip.frames[1]!.pairedTail).toEqual({ pairOffsetSec: 45, endedChannels: { front } });
+        expect(trip.frames[2]!.channels, "the event keeps its own frame").toEqual({
+            front: eventFront,
+            rear: eventRear,
+        });
+        expect(trip.frames[2]!.mediaOffsetSec).toBeUndefined();
+        expect(trip.timeline.contentDurationSec).toBe(76);
+    });
+
     it("does not turn a paired GPS clock offset into extra footage", () => {
         const front = makeCandidate({ name: "front.mp4", startUtc: 1000, durationSec: 45, channel: "front" });
         const rear = makeCandidate({ name: "rear.mp4", startUtc: 1006, durationSec: 45, channel: "rear" });
