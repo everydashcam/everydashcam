@@ -190,7 +190,8 @@ export interface VideoWithRecordingCopies extends VendorFile {
 export type Channel = "front" | "rear" | "interior" | "side";
 
 // Recording mode - meaningful for some formats (BlackVue encodes it in the
-// filename as N/E/P/M). Stored in VideoCandidate; not displayed in UI yet.
+// filename as a mode letter, see RX_BLACKVUE). Stored in VideoCandidate; not
+// displayed in UI yet.
 export type RecordingMode = "normal" | "event" | "parking" | "manual";
 
 // Thrown by extractor.parse() and SidecarHandler.parse() when the marker

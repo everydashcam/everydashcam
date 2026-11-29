@@ -241,6 +241,20 @@ describe("matchFilenameMode", () => {
         expect(matchFilenameMode(vf("20211011_141314_PF.mp4")).value).toBe("parking");
     });
 
+    it.each(["I", "O", "A", "T"])("reads the newer blackvue %s event letter as a whole name", (mode) => {
+        // Parking impact, overspeed, hard acceleration, hard cornering.
+        for (const channel of ["F", "R"]) {
+            const name = `20250722_110221_${mode}${channel}.mp4`;
+            expect(matchFilenameMode(vf(name)), name).toEqual({ matchedId: "blackvue-mode", value: "event" });
+            expect(matchFilenameChannel(vf(name)).matchedId, name).toBe("blackvue-channel");
+            expect(matchFilenameTime(vf(name)).matchedId, name).toBe("blackvue-time");
+        }
+        expect(matchFilenameChannel(vf(`20250722_110221_${mode}R.mp4`)).value).toEqual({
+            channel: "rear",
+            confident: true,
+        });
+    });
+
     it("70mai mode from folder", () => {
         const r = matchFilenameMode(vf("NO20240429-182640F.MP4", "Movie/Lapse/Front/NO20240429-182640F.MP4"));
         expect(r.matchedId).toBe("70mai-mode");
