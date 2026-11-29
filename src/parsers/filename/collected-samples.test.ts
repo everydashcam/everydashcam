@@ -243,6 +243,12 @@ describe("collected recording filenames", () => {
             });
             return groupTrips(candidates);
         }
+        const frameNames = (trip: ReturnType<typeof blackvueTrips>[number]) =>
+            trip.frames.map((frame) =>
+                Object.values(frame.channels)
+                    .map((candidate) => candidate.file.name)
+                    .sort(),
+            );
 
         it.each(["E", "O", "A", "T", "B", "R", "X"])("keeps a %s event clip inside its drive", (mode) => {
             // The event clip takes the place of a loop segment.
@@ -277,6 +283,29 @@ describe("collected recording filenames", () => {
             expect(trips[1]!.frames.map(frameRecordingMode)).toEqual(["event", "parking"]);
             // With no parked loop clip at all the impact is still a parking session.
             expect(blackvueTrips(["20250722_110321_IF.mp4", "20250722_110321_IR.mp4"])[0]!.isParking).toBe(true);
+        });
+
+        it("never plays two recordings of one snap window as a synchronized pair", () => {
+            // Only the loop front and the rear of an event cut 10 s later.
+            const partial = blackvueTrips(["20250722_120000_NF.mp4", "20250722_120010_ER.mp4"]);
+            expect(partial).toHaveLength(1);
+            expect(frameNames(partial[0]!)).toEqual([["20250722_120000_NF.mp4"], ["20250722_120010_ER.mp4"]]);
+            // Every channel of both recordings: each pairs with its own sibling.
+            const full = blackvueTrips([
+                "20250722_120000_NF.mp4",
+                "20250722_120000_NR.mp4",
+                "20250722_120010_EF.mp4",
+                "20250722_120010_ER.mp4",
+            ]);
+            expect(frameNames(full[0]!)).toEqual([
+                ["20250722_120000_NF.mp4", "20250722_120000_NR.mp4"],
+                ["20250722_120010_EF.mp4", "20250722_120010_ER.mp4"],
+            ]);
+            // A protected event copy carries the loop clip's stamp and pairs
+            // with that moment's other channel.
+            expect(frameNames(blackvueTrips(["20250722_120000_EF.mp4", "20250722_120000_NR.mp4"])[0]!)).toEqual([
+                ["20250722_120000_EF.mp4", "20250722_120000_NR.mp4"],
+            ]);
         });
 
         it("keys one camera across modes and letter case", () => {

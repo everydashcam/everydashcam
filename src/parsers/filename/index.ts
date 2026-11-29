@@ -19,6 +19,7 @@ import { FILENAME_IGNORED_CONTAINER_CLOCK } from "./container-clock.js";
 import { FILENAME_INDEPENDENT_CUT } from "./independent-cut.js";
 import { FILENAME_MODE } from "./mode.js";
 import { FILENAME_MTIME_CLOSES_CLIP } from "./mtime-close.js";
+import { FILENAME_PAIR_STAMP } from "./pair-stamp.js";
 import { FILENAME_PARKED_INCIDENT } from "./parked-incident.js";
 import { FILENAME_SEQUENCE } from "./sequence.js";
 import { FILENAME_NAMES_TRIGGER } from "./trigger-name.js";
@@ -112,6 +113,12 @@ export function classifyFilenameRecordingKey(file: VendorFile): string | null {
  *  assumed to be cut together unless the filename family says otherwise. */
 export function classifyFilenameIndependentCut(file: VendorFile): boolean {
     return walk(FILENAME_INDEPENDENT_CUT, file).value ?? false;
+}
+
+/** Name stamp every channel of the file's recording repeats exactly (see
+ *  FILENAME_PAIR_STAMP), or null when the family does not guarantee one. */
+export function classifyFilenamePairStamp(file: VendorFile): string | null {
+    return walk(FILENAME_PAIR_STAMP, file).value;
 }
 
 /** Whether the file is an incident recorded while the camera was parked (see

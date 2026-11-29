@@ -24,6 +24,7 @@ import { createLogger } from "./log.js";
 import { knownFileMtime } from "./file-mtime.js";
 import {
     classifyFilenameIndependentCut,
+    classifyFilenamePairStamp,
     classifyFilenameParkedIncident,
     classifyFilenameRecordingKey,
     classifyFilenameTime,
@@ -783,6 +784,24 @@ export function groupTrips(videos: VideoCandidate[], gapSec: number = getTripGap
     //  - Single-channel (70mai x800): adjacent clips 60+ sec apart exceed
     //    the 30s snap boundary, so each file gets its own frame.
     const framesByKey = new Map<string, TripFrame>();
+    // Families whose channels repeat one name stamp (classifyFilenamePairStamp)
+    // tell a sibling channel from another recording that starts inside the same
+    // snap window - a BlackVue event clip cut 10 s into a loop clip - which must
+    // not play as one synchronized moment even when its channel slot is free.
+    const pairStamps = new Map<VideoCandidate, string | null>();
+    const pairStampOf = (candidate: VideoCandidate): string | null => {
+        if (!pairStamps.has(candidate)) pairStamps.set(candidate, classifyFilenamePairStamp(candidate));
+        return pairStamps.get(candidate)!;
+    };
+    const frameAccepts = (frame: TripFrame, video: VideoCandidate, channel: Channel): boolean => {
+        if (frame.channels[channel]) return false;
+        const stamp = pairStampOf(video);
+        if (stamp === null) return true;
+        return Object.values(frame.channels).every((other) => {
+            const otherStamp = pairStampOf(other);
+            return otherStamp === null || otherStamp === stamp;
+        });
+    };
     for (const video of sorted) {
         const channel: Channel = video.channel ?? DEFAULT_CHANNEL;
         const owner = collisionOwners.get(video) ?? candidateGroupingKey(video);
@@ -810,7 +829,7 @@ export function groupTrips(videos: VideoCandidate[], gapSec: number = getTripGap
                 const neighbor = framesByKey.get(neighborKey);
                 if (
                     neighbor &&
-                    !neighbor.channels[channel] &&
+                    frameAccepts(neighbor, video, channel) &&
                     Math.abs(video.startUtc - neighbor.startUtc) <= FRAME_TIMESTAMP_SNAP_SEC / 2
                 ) {
                     key = neighborKey;
@@ -823,11 +842,15 @@ export function groupTrips(videos: VideoCandidate[], gapSec: number = getTripGap
         // If a frame exists for this key and the channel is taken, create a new
         // frame. This is an anomaly (two F files with the same timestamp+sequence)
         // but shouldn't be fatal.
-        if (existing?.channels[channel]) {
+        if (existing && !frameAccepts(existing, video, channel)) {
             let suffix = 1;
-            while (framesByKey.get(`${key}|dup${suffix}`)?.channels[channel]) suffix++;
+            let dup = framesByKey.get(`${key}|dup${suffix}`);
+            while (dup && !frameAccepts(dup, video, channel)) {
+                suffix++;
+                dup = framesByKey.get(`${key}|dup${suffix}`);
+            }
             key = `${key}|dup${suffix}`;
-            existing = framesByKey.get(key);
+            existing = dup;
         }
         if (!existing) {
             existing = {
