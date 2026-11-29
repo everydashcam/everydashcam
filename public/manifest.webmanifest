@@ -2,7 +2,7 @@
   "id": "/",
   "name": "everydashcam",
   "short_name": "everydashcam",
-  "description": "View dashcam recordings with synchronized GPS and speed graphs. Local in your browser.",
+  "description": "Browser dashcam player and editor: watch recordings with GPS maps and charts, blur plates and export clips locally.",
   "lang": "en",
   "dir": "ltr",
   "start_url": "/?source=pwa",
