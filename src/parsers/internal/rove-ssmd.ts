@@ -10,7 +10,10 @@
 // previews (start ff d8 ff), and the Rove R2-4K accelerometer (12-byte float
 // triples, ExifTool QuickTimeStream.pl:339-343). The Rove GPS variant is the
 // same size as SStar's DDmm dialect, whose year byte (year - 1900) fails the
-// Rove date probe (year - 2000).
+// Rove date probe (year - 2000). A no-fix row is the exception: both formats
+// write the same coordinate sentinel and the probe accepts it before reading
+// the year, so an SStar track that opens without a fix passes the Rove marker.
+// The Rove parse then yields no records and the dispatcher moves on to SStar.
 // The size gate plus the content probe keep the other dialects out.
 //
 // Sample layout (32 bytes, little-endian), per ExifTool QuickTimeStream.pl:367-403
