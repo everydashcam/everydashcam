@@ -917,18 +917,6 @@
              removing body.no-trips reveals that geometry without laying it out again.
              Literals in HTML are the English baseline for crawlers and unfurl
              bots; data-i18n swaps them for the active locale. -->
-        <!-- web-only:start -->
-        <aside class="sticky-banner" id="migration-banner" aria-labelledby="migration-banner-title" hidden>
-            <div class="sticky-banner-body">
-                <div class="sticky-banner-title" id="migration-banner-title" data-i18n="migration.title">dashcamigo is now everydashcam</div>
-                <p class="sticky-banner-lead" data-i18n="migration.body">You're at the new address — you can use the site as before. If you added notes and haven't saved them to a file, you can bring them here from the old address.</p>
-            </div>
-            <div class="sticky-banner-actions">
-                <a class="dc-btn dc-btn--primary" id="migration-banner-transfer" target="_blank" rel="noopener" data-i18n="migration.transfer">Bring my notes</a>
-                <button class="dc-btn dc-btn--ghost" id="migration-banner-dismiss" type="button" data-i18n="migration.dismiss">Got it</button>
-            </div>
-        </aside>
-        <!-- web-only:end -->
         <div class="landing" id="landing">
                 <div class="landing-inner">
                     <!-- The primary action precedes the product preview on narrow screens. -->
@@ -2663,19 +2651,6 @@
          section); initially it only contains a Privacy tab with the anonymous-
          analytics toggle - other preferences will move here later. JS lazily
          manages the hidden flag via openSettings()/closeSettings(). -->
-    <!-- web-only:start -->
-    <div data-nosnippet id="migration-restore-modal" class="export-modal modal-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="migration-restore-title">
-        <div class="export-modal-card modal-card">
-            <div class="export-modal-title" id="migration-restore-title" data-i18n="settings.migration.section">Notes from dashcamigo</div>
-            <p class="export-modal-body" data-i18n="migration.restoreFile">Choose the notes file you saved from dashcamigo.</p>
-            <div class="export-modal-actions">
-                <button id="migration-restore-choose" class="dc-btn dc-btn--primary" type="button" data-i18n="settings.notes.import">Restore notes backup…</button>
-                <button id="migration-restore-close" class="dc-btn dc-btn--secondary" type="button" data-i18n="export.close">Close</button>
-            </div>
-            <input id="migration-restore-input" type="file" accept=".everydashcam,.dashcamigo,application/json" hidden>
-        </div>
-    </div>
-    <!-- web-only:end -->
     <div data-nosnippet id="settings-modal" class="export-modal modal-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
         <div class="export-modal-card modal-card">
             <header class="settings-modal-header">
@@ -2690,23 +2665,6 @@
                 <div class="settings-nav__links"></div>
             </nav>
             <div class="settings-content">
-                <!-- web-only:start -->
-                <div class="export-modal-section" id="settings-migration-section" hidden>
-                    <h3 class="settings-section-title" id="settings-migration-heading" tabindex="-1" data-i18n="settings.migration.section">Notes from dashcamigo</h3>
-                    <div class="settings-row" id="settings-migration-old" hidden>
-                        <p class="settings-toggle-desc" data-i18n="settings.migration.announcement">dashcamigo will move to everydashcam.app. Save your trip notes here before the move.</p>
-                        <a href="/migrate/" class="dc-btn dc-btn--secondary" data-i18n="settings.migration.export">Save notes for the move</a>
-                    </div>
-                    <div class="settings-row" id="settings-migration-new" hidden>
-                        <p class="settings-toggle-desc" data-i18n="settings.migration.restore">Open the old site to save your notes. If you already have the file, choose it here.</p>
-                        <a id="settings-migration-recover" href="https://dashcamigo.app/migrate/" target="_blank" rel="noopener" class="dc-btn dc-btn--secondary" data-i18n="settings.migration.recover">Save notes from the old site</a>
-                        <button id="settings-migration-import" class="dc-btn dc-btn--secondary" type="button" data-i18n="settings.notes.import">Restore notes backup…</button>
-                    </div>
-                    <div class="settings-row">
-                        <p class="settings-toggle-desc" data-i18n="settings.migration.installed">If you use an installed app, save your notes from that app before removing it.</p>
-                    </div>
-                </div>
-                <!-- web-only:end -->
                 <!-- Playback: unit preference, date format + arrow-key seek step.
                      Units drive chart axis label, map popup speed, trip distance display
                      (see src/units-pref.ts). The date format applies to every date

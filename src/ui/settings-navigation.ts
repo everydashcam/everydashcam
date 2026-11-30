@@ -1,5 +1,5 @@
-// Build the contents from the sections shipped by this edition. Migration and
-// privacy visibility are resolved before the navigation is initialized.
+// Build the contents from the sections shipped by this edition. Privacy
+// visibility is resolved before the navigation is initialized.
 export function initSettingsNavigation(modal: HTMLElement): () => void {
     const content = modal.querySelector<HTMLElement>(".settings-content")!;
     const links = modal.querySelector<HTMLElement>(".settings-nav__links")!;

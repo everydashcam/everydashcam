@@ -43,11 +43,6 @@
 /sw.js
   Cache-Control: public, max-age=0, must-revalidate
 
-# Keep intermediary transforms off. Recovery's own CSP blocks Pages analytics.
-/migrate/*
-  Cache-Control: public, max-age=0, must-revalidate, no-transform
-  X-Robots-Tag: noindex, nofollow
-
 # HTML - revalidate every time. Long-cached hash assets are on the CDN anyway, so
 # the overhead is minimal and users get new builds without an F5.
 /

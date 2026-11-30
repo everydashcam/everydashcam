@@ -371,7 +371,7 @@ function forwardLogToSentry(entry: LogSinkEntry): void {
     const data: Record<string, unknown> = {};
     // Annotation storage/restore errors can quote arbitrary note text. Their
     // messages are static; retain that trail while keeping payloads local.
-    const isNotesLog = /^(?:annotations(?:-sidecar)?|notes-storage-choice|migration-restore)(?::|$)/.test(entry.ns);
+    const isNotesLog = /^(?:annotations(?:-sidecar)?|notes-storage-choice)(?::|$)/.test(entry.ns);
     if (entry.ctx && !isNotesLog) Object.assign(data, entry.ctx);
     // Unknown extensions are arbitrary filename suffixes, including user text.
     delete data.byExtension;

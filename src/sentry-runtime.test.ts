@@ -361,7 +361,7 @@ describe("errors-only reporting", () => {
         });
     });
 
-    it.each(["annotations", "annotations-sidecar", "notes-storage-choice", "migration-restore"])(
+    it.each(["annotations", "annotations-sidecar", "notes-storage-choice"])(
         "keeps %s note details in the local ring while sending the static diagnostic trail",
         async (namespace) => {
             initSentry();

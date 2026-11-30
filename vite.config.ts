@@ -19,7 +19,6 @@ import { indexnowKeyPlugin } from "./vite-plugins/indexnow-key.js";
 import { llmsTxtPlugin } from "./vite-plugins/llms-txt.js";
 import { lazyBoundariesPlugin } from "./vite-plugins/lazy-boundaries.js";
 import { computeMapStyles, mapStylesPlugin } from "./vite-plugins/map-styles.js";
-import { migrationPagePlugin } from "./vite-plugins/migration-page.js";
 import { redirectsPlugin } from "./vite-plugins/redirects.js";
 import { rootStubPlugin } from "./vite-plugins/root-stub.js";
 import { portableDownloadsPlugin } from "./vite-plugins/portable-downloads.js";
@@ -157,7 +156,6 @@ export default defineConfig(({ command }) => {
     },
     plugins: [
         devServiceWorkerPlugin(),
-        migrationPagePlugin(),
         editionMarkupPlugin(),
         // Legal/support source templates emit localized documents and legacy stubs.
         documentPagesPlugin({ noIndex: NO_INDEX }),
@@ -392,7 +390,7 @@ export default defineConfig(({ command }) => {
     optimizeDeps: {
         // Scan source entry points only: generated portable HTML can contain
         // large inline bundles and must not enter the dev dependency crawl.
-        entries: ["index.html", "migrate/index.html"],
+        entries: ["index.html"],
         include: ["onnxruntime-web/wasm", "onnxruntime-web/webgpu"],
     },
     server: {

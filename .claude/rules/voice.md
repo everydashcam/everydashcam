@@ -8,7 +8,6 @@ paths:
   - "CONTRIBUTING.md"
   - "SECURITY.md"
   - ".github/ISSUE_TEMPLATE/**/*"
-  - "src/migrate/i18n.ts"
   - "src/ui/feedback.ts"
 ---
 

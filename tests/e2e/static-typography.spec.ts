@@ -23,7 +23,6 @@ test.describe("standalone page typography", () => {
                 `/${lang}/terms/`,
                 `/${lang}/add-my-camera/`,
                 `/404.html?lang=${lang}`,
-                `/migrate/?lang=${lang}`,
             ];
             for (const path of paths) {
                 await page.goto(path);

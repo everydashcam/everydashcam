@@ -74,8 +74,6 @@ import {
 } from "./trip-map-pref.js";
 import { activateModal, deactivateModal, wireBackdropDismiss } from "./modal-helper.js";
 import { notify } from "./notifications.js";
-import { initMigrationBanner, migrationAddress, migrationRecoveryUrl } from "./migration-banner.js";
-import { initMigrationRestore } from "./migration-restore.js";
 import { resetOnboarding } from "./onboarding.js";
 import { clearServiceWorkerAndCaches, resetAllAppState } from "./reset.js";
 import {
@@ -111,20 +109,6 @@ function syncCrashToggleFromState(): void {
     const toggle = crashToggleEl();
     if (!toggle) return;
     toggle.checked = crashReportingEnabled();
-}
-
-function initMigrationSection(): void {
-    const section = document.getElementById("settings-migration-section");
-    if (!section) return;
-    const address = migrationAddress(window.location.hostname);
-    const isNewAddress = address === "new";
-    const isOldAddress = address === "old";
-    section.hidden = !isOldAddress && !isNewAddress;
-    const oldAddress = document.getElementById("settings-migration-old");
-    const newAddress = document.getElementById("settings-migration-new");
-    if (oldAddress) oldAddress.hidden = !isOldAddress;
-    if (newAddress) newAddress.hidden = !isNewAddress;
-    document.getElementById("settings-migration-recover")?.setAttribute("href", migrationRecoveryUrl());
 }
 
 function isOpen(el: HTMLElement | null): boolean {
@@ -418,16 +402,6 @@ export function initSettingsModal(): void {
     if (!m) {
         log.warn("settings modal element not found");
         return;
-    }
-
-    if (!__PORTABLE__) {
-        initMigrationSection();
-        initMigrationBanner();
-        initMigrationRestore();
-        document.getElementById("settings-migration-import")?.addEventListener("click", () => {
-            closeSettings();
-            location.hash = "restore-notes";
-        });
     }
 
     // Privacy section holds the crash-reports toggle (Sentry build flag).

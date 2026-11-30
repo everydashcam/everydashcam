@@ -444,7 +444,7 @@ describe("paired regional SEO artifacts", () => {
 
     it("allows noindex headers scoped to technical pages", () => {
         const pair = makePair();
-        pair[1]._headers += "/migrate/*\n  X-Robots-Tag: noindex\n";
+        pair[1]._headers += "/seo-fingerprints.json\n  X-Robots-Tag: noindex\n";
         const result = validate(...pair);
         expect(result.status, result.output).toBe(0);
     });
@@ -470,7 +470,6 @@ describe("paired regional SEO artifacts", () => {
     it("excludes same-host legacy redirects and technical pages from the graph", () => {
         const pair = makePair();
         pair[1]["privacy.html"] = `<html><head><link rel="canonical" href="${MIRROR_ORIGIN}/en/"><meta http-equiv="refresh" content="0; url=/en/"></head></html>`;
-        pair[1]["migrate/index.html"] = '<html><head><meta name="robots" content="noindex"></head></html>';
         pair[1]["404.html"] = '<html><head><meta name="robots" content="noindex"></head></html>';
         const result = validate(...pair);
         expect(result.status, result.output).toBe(0);

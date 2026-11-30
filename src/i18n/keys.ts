@@ -1355,17 +1355,6 @@ export type I18nKey =
     | "settings.ingest.gap.description"
     | "settings.ingest.gap.unit"
     | "settings.ingest.gap.never"
-    | "migration.title"
-    | "migration.body"
-    | "migration.transfer"
-    | "migration.restoreFile"
-    | "migration.dismiss"
-    | "settings.migration.section"
-    | "settings.migration.announcement"
-    | "settings.migration.export"
-    | "settings.migration.restore"
-    | "settings.migration.recover"
-    | "settings.migration.installed"
 
     // Settings -> portable trip-notes backup.
     | "settings.notes.section"

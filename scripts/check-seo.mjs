@@ -351,7 +351,7 @@ function readBuild(directory) {
         const doc = parseDocument(file, "text/html");
         const head = elements(doc, "head")[0];
         requireCondition(head, `${actual.href}: missing head`);
-        if (route === "/migrate/" || route === "/404") {
+        if (route === "/404") {
             requireCondition(isNoIndex(doc), `${route}: technical page must stay noindex`);
             requireCondition(!entries.has(actual.href), `${route}: technical page must not appear in the sitemap`);
             continue;
