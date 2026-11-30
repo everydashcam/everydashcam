@@ -1,5 +1,6 @@
 import type { GpsRecord, VendorFile } from "./parsers/types.js";
 import type { VideoCandidate } from "./trips.js";
+import { withoutSpoofedRecords } from "./gps-spoof.js";
 
 const MIN_RECORDINGS = 3;
 const CLOCK_TOLERANCE_SEC = 3;
@@ -28,14 +29,16 @@ export interface StaleGpsAnalysis {
 /** A session verdict, separate from parser-owned records and their cache.
  *  Withholds either the entire embedded track (hasStaleGps) or only the
  *  carried-over frozen leading fix (staleLeadingFix), always preserving
- *  external tracks and leaving candidate.records untouched for diagnostics. */
+ *  external tracks and leaving candidate.records untouched for diagnostics.
+ *  A spoofed clock loses its spoofed fixes first (gps-spoof.ts). */
 export function usableCandidateRecords(
-    candidate: Pick<VideoCandidate, "records" | "hasStaleGps" | "staleLeadingFix">,
+    candidate: Pick<VideoCandidate, "records" | "hasStaleGps" | "staleLeadingFix" | "gpsSpoof">,
 ): GpsRecord[] {
-    if (candidate.hasStaleGps) return candidate.records.filter((record) => record.externalTrack);
+    const records = withoutSpoofedRecords(candidate);
+    if (candidate.hasStaleGps) return records.filter((record) => record.externalTrack);
     const leading = candidate.staleLeadingFix;
-    if (!leading) return candidate.records;
-    return candidate.records.filter(
+    if (!leading) return records;
+    return records.filter(
         (record) =>
             record.externalTrack ||
             record.timeAssociation ||

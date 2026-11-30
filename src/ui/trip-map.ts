@@ -24,6 +24,7 @@ import { FOLLOW_FIT_DURATION_MS, FOLLOW_FIT_PADDING_PX, shouldReframe, type Scre
 import { placeRadiusWorld, trackPositionAt, type PlaceCircle } from "../trip-map/queries.js";
 import type { TripMapTrack } from "../trip-map/track-geometry.js";
 import { tripNeedsRecordingMetadata, type Trip } from "../trips.js";
+import { isTripFullySpoofed } from "../gps-spoof-trip.js";
 import {
     emptyBounds,
     extendBounds,
@@ -1449,6 +1450,14 @@ export function syncTripMapStatus(): void {
         if (hasRoute || (trip && !tripNeedsRecordingMetadata(trip))) read++;
     }
     const total = scope.length;
+    // With the GPS spoofing repair on, trips without any real fix stay off the
+    // map on purpose; the map says so over itself, not only in the counter.
+    const spoofedOff = scope.filter((index) => {
+        const trip = state.trips[index];
+        return trip !== undefined && isTripFullySpoofed(trip);
+    }).length;
+    dom.tripMapSpoofNote.hidden = spoofedOff === 0;
+    if (spoofedOff > 0) dom.tripMapSpoofNote.textContent = t("tripMap.gpsSpoofed", { n: spoofedOff });
     const isReadingRecordings = state.recordingAnalysisProgress !== null && read < total;
     const readNow = isReadingRecordings ? null : trackReadProgress();
     const isReading = isReadingRecordings || readNow !== null;

@@ -76,7 +76,8 @@ import { initMapSettingsPopover } from "./ui/map-settings-popover.js";
 import { initGpsSyncModal, openGpsSync } from "./ui/gps-sync-modal.js";
 import { notifyUnmatchedDirectoryGps } from "./ui/gps-sync-nudge.js";
 import { registerCameraTimezoneHandler } from "./ui/camera-timezone.js";
-import { applyRecordingCameraTimezone } from "./ui/ingest-regroup.js";
+import { applyRecordingCameraTimezone, reanchorAllRecordingTrips } from "./ui/ingest-regroup.js";
+import { initGpsSpoofUi } from "./ui/gps-spoof-ui.js";
 import { initSettingsModal } from "./ui/settings-modal.js";
 import { initNoRecordingsModal } from "./ui/no-recordings-modal.js";
 import { isIntentionalNavigation } from "./ui/nav-intent.js";
@@ -474,6 +475,13 @@ initGpsSyncModal({ getTripCurrentTime });
 registerCameraTimezoneHandler((trip, offsetSec) => {
     applyRecordingCameraTimezone(trip, offsetSec);
     renderTrips();
+});
+// GPS spoofing repair: the user's choice re-anchors every loaded recording.
+initGpsSpoofUi({
+    rebuildTrips: () => {
+        reanchorAllRecordingTrips();
+        renderTrips();
+    },
 });
 initSettingsModal();
 initMapSettingsPopover();

@@ -1,0 +1,259 @@
+import { afterEach, describe, expect, it } from "vitest";
+import {
+    CLIP_SEC,
+    NOW_MS,
+    REAL_T0,
+    SPOOF_T0,
+    clip,
+    realSeconds,
+    reportedTime,
+    spoofSeconds,
+} from "./__fixtures__/gps-spoof.js";
+import {
+    _resetForTests,
+    markGpsSpoofCandidates,
+    placeGpsSpoofCandidates,
+    setGpsSpoofRepair,
+    spoofCutoffUnix,
+} from "./gps-spoof.js";
+import {
+    type FrameContinuity,
+    frameSignatureFromRgba,
+    frameSignatureSimilarity,
+    planGpsSpoofRepair,
+} from "./gps-spoof-plan.js";
+import { groupTrips, tripAllCandidates, type VideoCandidate } from "./trips.js";
+import { vendorFileKey } from "./vendor-file-key.js";
+
+const CUTOFF = spoofCutoffUnix(NOW_MS);
+
+afterEach(() => _resetForTests());
+
+/** Runs the parts of a clock pass the repair owns, with the given placements. */
+function clockPass(candidates: VideoCandidate[], placements = new Map()): void {
+    setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements });
+    for (const candidate of candidates) {
+        if (candidate.gpsSpoof) candidate.startUtc = candidate.gpsSpoof.reportedStartUtc;
+    }
+    markGpsSpoofCandidates(candidates, reportedTime);
+    placeGpsSpoofCandidates(candidates);
+}
+
+async function repair(candidates: VideoCandidate[], continuity: FrameContinuity = async () => null) {
+    clockPass(candidates);
+    const plan = await planGpsSpoofRepair(candidates, { cutoffUnix: CUTOFF, continuity });
+    clockPass(candidates, plan.placements);
+    return plan;
+}
+
+/** Pictures that continue only along the real recording order. */
+function trueOrder(order: readonly VideoCandidate[], match = 0.97, other = 0.6): FrameContinuity {
+    return async (previous, next) => (order[order.indexOf(previous) + 1] === next ? match : other);
+}
+
+const at = (realOffsetSec: number) => REAL_T0 + realOffsetSec;
+
+describe("planGpsSpoofRepair", () => {
+    it("returns a drive spoofed mid-file into its trip by the advancing fake clock", async () => {
+        const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
+        // Spoofing starts half-way through A2: its last fixes carry the fake clock.
+        const a2 = clip({
+            name: "A2.MP4",
+            startUtc: at(60),
+            seconds: [...realSeconds(at(60), 30), ...spoofSeconds(SPOOF_T0 + 570, 30)],
+        });
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0 + 600, seconds: spoofSeconds(SPOOF_T0 + 600) });
+        const s2 = clip({ name: "S2.MP4", startUtc: SPOOF_T0 + 660, seconds: spoofSeconds(SPOOF_T0 + 660) });
+        const b1 = clip({ name: "B1.MP4", startUtc: at(240), seconds: realSeconds(at(240)) });
+        const candidates = [a1, a2, s1, s2, b1];
+        expect(groupTrips(candidates), "before the repair").toHaveLength(3);
+
+        const plan = await repair(candidates, async () => {
+            throw new Error("the clock alone links these files");
+        });
+
+        expect(plan.unplaced).toBe(0);
+        expect(s1.startUtc).toBe(at(120));
+        expect(s2.startUtc).toBe(at(180));
+        expect(s1.gpsSpoof).toMatchObject({ reportedStartUtc: SPOOF_T0 + 600, isEstimated: true });
+        const trips = groupTrips(candidates);
+        expect(trips).toHaveLength(1);
+        expect(tripAllCandidates(trips[0]!).map((c) => c.file.name)).toEqual([
+            "A1.MP4",
+            "A2.MP4",
+            "S1.MP4",
+            "S2.MP4",
+            "B1.MP4",
+        ]);
+        expect(
+            trips[0]!.records.every((record) => record.unixSeconds < CUTOFF),
+            "no spoofed fix in the trip",
+        ).toBe(true);
+    });
+
+    it("links a fake clock that jumps back by the pictures", async () => {
+        // Real 18:30..18:37; the fake clock runs 14:00, 14:01, 14:02, then 13:10, 13:11.
+        const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
+        const a2 = clip({ name: "A2.MP4", startUtc: at(60), seconds: realSeconds(at(60)) });
+        const spoofed = [0, 60, 120, -3000, -2940].map((offset, i) =>
+            clip({ name: `S${i + 1}.MP4`, startUtc: SPOOF_T0 + offset, seconds: spoofSeconds(SPOOF_T0 + offset) }),
+        );
+        const b1 = clip({ name: "B1.MP4", startUtc: at(420), seconds: realSeconds(at(420)) });
+        const order = [a1, a2, ...spoofed, b1];
+
+        const plan = await repair([...order].reverse(), trueOrder(order));
+
+        expect(plan.unplaced).toBe(0);
+        expect(spoofed.map((c) => c.startUtc)).toEqual([120, 180, 240, 300, 360].map(at));
+        expect(groupTrips(order)).toHaveLength(1);
+    });
+
+    it("follows the file counter across a clock jump", async () => {
+        const a1 = clip({ name: "2026_1020_100000_000100F.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
+        const s1 = clip({ name: "2028_0308_140000_000101F.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        const s2 = clip({
+            name: "2028_0308_131000_000102F.MP4",
+            startUtc: SPOOF_T0 - 3000,
+            seconds: spoofSeconds(SPOOF_T0 - 3000),
+        });
+
+        const plan = await repair([a1, s1, s2]);
+
+        expect(plan.unplaced).toBe(0);
+        expect([s1.startUtc, s2.startUtc]).toEqual([at(60), at(120)]);
+    });
+
+    it("continues a trip that ends spoofed and places the clips after it", async () => {
+        const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        const s2 = clip({ name: "S2.MP4", startUtc: SPOOF_T0 + 60, seconds: spoofSeconds(SPOOF_T0 + 60) });
+
+        await repair([a1, s1, s2], trueOrder([a1, s1, s2]));
+
+        expect([s1.startUtc, s2.startUtc]).toEqual([at(60), at(120)]);
+        expect(groupTrips([a1, s1, s2])).toHaveLength(1);
+    });
+
+    it("places clips before a trip that starts spoofed", async () => {
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        const s2 = clip({ name: "S2.MP4", startUtc: SPOOF_T0 + 60, seconds: spoofSeconds(SPOOF_T0 + 60) });
+        const b1 = clip({ name: "B1.MP4", startUtc: at(120), seconds: realSeconds(at(120)) });
+
+        const plan = await repair([s1, s2, b1], trueOrder([s1, s2, b1]));
+
+        expect(plan.placements.get(vendorFileKey(s2))).toEqual({
+            anchorKey: vendorFileKey(b1),
+            anchorEdge: "start",
+            offsetSec: -CLIP_SEC,
+        });
+        expect([s1.startUtc, s2.startUtc]).toEqual([at(0), at(60)]);
+        expect(groupTrips([s1, s2, b1])).toHaveLength(1);
+    });
+
+    it("leaves a trip spoofed from start to end on its own clock", async () => {
+        const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        const s2 = clip({ name: "S2.MP4", startUtc: SPOOF_T0 + 60, seconds: spoofSeconds(SPOOF_T0 + 60) });
+
+        const plan = await repair([a1, s1, s2], async () => 0.6);
+
+        expect(plan).toEqual({ placements: new Map(), unplaced: 2 });
+        expect(s1.startUtc).toBe(SPOOF_T0);
+        expect(s1.gpsSpoof?.isEstimated).toBe(false);
+    });
+
+    it("refuses a picture match without a clear winner", async () => {
+        const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        const s2 = clip({ name: "S2.MP4", startUtc: SPOOF_T0 + 7200, seconds: spoofSeconds(SPOOF_T0 + 7200) });
+
+        const plan = await repair([a1, s1, s2], async (_previous, next) => (next === s1 ? 0.95 : 0.93));
+
+        expect(plan.placements.size).toBe(0);
+    });
+
+    it("moves another camera's clip with the front clip it was recorded alongside", async () => {
+        const a1 = clip({ name: "A1F.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
+        const s1 = clip({ name: "S1F.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        const rear = clip({ name: "S1R.MP4", startUtc: SPOOF_T0 + 1, seconds: [], channel: "rear" });
+        // A camera without GPS is spoofed through its file name only.
+        await repair([a1, s1, rear], trueOrder([a1, s1]));
+
+        expect(rear.startUtc).toBe(at(61));
+        const trips = groupTrips([a1, s1, rear]);
+        expect(trips).toHaveLength(1);
+        expect(Object.keys(trips[0]!.frames[1]!.channels).sort()).toEqual(["front", "rear"]);
+    });
+
+    it("forgets every placement when the repair is off", async () => {
+        const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        await repair([a1, s1], trueOrder([a1, s1]));
+        expect(s1.startUtc).toBe(at(60));
+
+        const reported = s1.gpsSpoof!.reportedStartUtc;
+        setGpsSpoofRepair(null);
+        s1.startUtc = reported;
+        markGpsSpoofCandidates([a1, s1], reportedTime);
+
+        expect(s1.gpsSpoof).toBeUndefined();
+        expect(groupTrips([a1, s1])).toHaveLength(2);
+    });
+});
+
+describe("frame signatures", () => {
+    const W = 16;
+    const H = 9;
+    function frame(pixel: (x: number, y: number) => number): Uint8ClampedArray {
+        const data = new Uint8ClampedArray(W * H * 4);
+        for (let y = 0; y < H; y++) {
+            for (let x = 0; x < W; x++) {
+                const value = pixel(x, y);
+                data.set([value, value, value, 255], (y * W + x) * 4);
+            }
+        }
+        return data;
+    }
+    const scene = (x: number, y: number) => (x * 37 + y * 91) % 200;
+
+    it("scores the same picture 1 regardless of exposure", () => {
+        const a = frameSignatureFromRgba(frame(scene), W, H)!;
+        const b = frameSignatureFromRgba(
+            frame((x, y) => scene(x, y) * 0.5 + 30),
+            W,
+            H,
+        )!;
+        // Halving 8-bit values rounds a little.
+        expect(frameSignatureSimilarity(a, b)).toBeCloseTo(1, 3);
+    });
+
+    it("ignores the bonnet and the burned-in caption at the bottom", () => {
+        const a = frameSignatureFromRgba(frame(scene), W, H)!;
+        const b = frameSignatureFromRgba(
+            frame((x, y) => (y >= 7 ? 255 - scene(x, y) : scene(x, y))),
+            W,
+            H,
+        )!;
+        expect(frameSignatureSimilarity(a, b)).toBeCloseTo(1, 5);
+    });
+
+    it("scores a different picture low", () => {
+        const a = frameSignatureFromRgba(frame(scene), W, H)!;
+        const b = frameSignatureFromRgba(
+            frame((x, y) => (x * 53 + y * 17) % 200),
+            W,
+            H,
+        )!;
+        expect(frameSignatureSimilarity(a, b)!).toBeLessThan(0.5);
+    });
+
+    it("has no signature for a flat frame", () => {
+        expect(
+            frameSignatureFromRgba(
+                frame(() => 12),
+                W,
+                H,
+            ),
+        ).toBeNull();
+    });
+});

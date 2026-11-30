@@ -4,6 +4,7 @@
 import type { EventKind, TripEvent } from "../events.js";
 import { getDateLocale, t } from "../i18n/index.js";
 import { dropTeleportOutliers, isValidGpsFix, totalDistanceKm } from "../parser.js";
+import { usableCandidateRecords } from "../stale-gps.js";
 import type { Channel, RecordingMode } from "../parsers/types.js";
 import {
     displayClockDate,
@@ -201,13 +202,15 @@ export function formatFileMeta(
     const dur = formatDuration(video.durationSec);
     // Match finalizeTrip: drop transient teleport glitches before summing so a
     // single bogus fix does not show a 1,500 km file row inside a 30 km trip.
+    // Fixes a session verdict set aside (stale or spoofed GPS) are not distance.
+    const usable = usableCandidateRecords(video);
     const recordsForDistance = tripFixes
-        ? video.records.filter(
+        ? usable.filter(
               (r) =>
                   !isValidGpsFix(r) ||
                   tripFixes.keys.has(`${r.unixSeconds + tripFixes.gpsOffsetSec}:${r.lat}:${r.lon}`),
           )
-        : dropTeleportOutliers(video.records);
+        : dropTeleportOutliers(usable);
     const distKm = totalDistanceKm(recordsForDistance);
     let distStr = "";
     if (distKm > 0) {

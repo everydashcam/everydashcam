@@ -63,6 +63,20 @@ export function applyRecordingCameraTimezone(trip: Trip, offsetSec: number | nul
     }
 }
 
+/** A session-wide clock decision (the GPS spoofing repair) re-anchors every
+ *  loaded recording and rebuilds the trip list around the viewer. */
+export function reanchorAllRecordingTrips(): void {
+    const coordinator = workCoordinator;
+    const paused = coordinator?.pauseForRegroup() ?? false;
+    try {
+        const candidates = state.trips.flatMap(tripAllCandidates);
+        reanchorRecordingCandidates(candidates);
+        commitRecordingTrips(candidates);
+    } finally {
+        if (paused) coordinator?.resumeAfterRegroup();
+    }
+}
+
 /** Groups already-anchored candidates and atomically replaces the trip list. */
 export function commitRecordingTrips(candidates: VideoCandidate[]): void {
     applyRegroup(candidates);

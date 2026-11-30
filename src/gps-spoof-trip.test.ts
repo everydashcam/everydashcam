@@ -1,0 +1,103 @@
+import { afterEach, describe, expect, it } from "vitest";
+import {
+    NOW_MS,
+    REAL_T0,
+    SPEED_MS,
+    SPOOF_T0,
+    clip,
+    realPosition,
+    realSeconds,
+    reportedTime,
+    spoofSeconds,
+} from "./__fixtures__/gps-spoof.js";
+import {
+    _resetForTests,
+    markGpsSpoofCandidates,
+    placeGpsSpoofCandidates,
+    setGpsSpoofRepair,
+    spoofCutoffUnix,
+} from "./gps-spoof.js";
+import { planGpsSpoofRepair, type FrameContinuity } from "./gps-spoof-plan.js";
+import { isTripFullySpoofed, spoofSpanAt, tripGpsSpoofInfo } from "./gps-spoof-trip.js";
+import { groupTrips, type VideoCandidate } from "./trips.js";
+
+const CUTOFF = spoofCutoffUnix(NOW_MS);
+const at = (realOffsetSec: number) => REAL_T0 + realOffsetSec;
+
+afterEach(() => _resetForTests());
+
+async function repairedTrips(candidates: VideoCandidate[], order: readonly VideoCandidate[]) {
+    const continuity: FrameContinuity = async (previous, next) =>
+        order[order.indexOf(previous) + 1] === next ? 0.97 : 0.6;
+    setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+    markGpsSpoofCandidates(candidates, reportedTime);
+    placeGpsSpoofCandidates(candidates);
+    const plan = await planGpsSpoofRepair(candidates, { cutoffUnix: CUTOFF, continuity });
+    setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: plan.placements });
+    placeGpsSpoofCandidates(candidates);
+    return groupTrips(candidates);
+}
+
+describe("tripGpsSpoofInfo", () => {
+    it("estimates the average speed across a spoofed middle", async () => {
+        const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        const s2 = clip({ name: "S2.MP4", startUtc: SPOOF_T0 + 60, seconds: spoofSeconds(SPOOF_T0 + 60) });
+        const b1 = clip({ name: "B1.MP4", startUtc: at(180), seconds: realSeconds(at(180)) });
+        const [trip, ...rest] = await repairedTrips([a1, s1, s2, b1], [a1, s1, s2, b1]);
+        expect(rest).toHaveLength(0);
+
+        const info = tripGpsSpoofInfo(trip!)!;
+        expect(info.isFullySpoofed).toBe(false);
+        expect(info.spans).toHaveLength(1);
+        const span = info.spans[0]!;
+        expect(span.kind).toBe("middle");
+        expect([span.startUnix, span.endUnix]).toEqual([at(59), at(180)]);
+        expect(span.speedMs!).toBeCloseTo(SPEED_MS, 1);
+        expect(info.continuations).toEqual([]);
+        expect(spoofSpanAt(info, at(120))).toBe(span);
+        expect(spoofSpanAt(info, at(30))).toBeNull();
+    });
+
+    it("has no speed and continues the route forward past a spoofed end", async () => {
+        const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        const [trip] = await repairedTrips([a1, s1], [a1, s1]);
+
+        const info = tripGpsSpoofInfo(trip!)!;
+        expect(info.spans.map((span) => [span.kind, span.speedMs])).toEqual([["end", null]]);
+        const [line] = info.continuations;
+        const last = realPosition(at(59));
+        expect(line!.edge).toBe("end");
+        expect(line!.from[0]).toBeCloseTo(last.lon, 9);
+        // Due east, at the last speed for the spoofed minute.
+        expect(line!.to[1]).toBeCloseTo(last.lat, 3);
+        expect(line!.to[0]).toBeCloseTo(realPosition(at(120)).lon, 3);
+    });
+
+    it("continues the route backward before a spoofed start", async () => {
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        const b1 = clip({ name: "B1.MP4", startUtc: at(60), seconds: realSeconds(at(60)) });
+        const [trip] = await repairedTrips([s1, b1], [s1, b1]);
+
+        const info = tripGpsSpoofInfo(trip!)!;
+        expect(info.spans.map((span) => span.kind)).toEqual(["start"]);
+        expect(info.continuations[0]!.edge).toBe("start");
+        expect(info.continuations[0]!.to[0]).toBeLessThan(realPosition(at(60)).lon);
+    });
+
+    it("marks a trip without any real fix as fully spoofed", async () => {
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        const s2 = clip({ name: "S2.MP4", startUtc: SPOOF_T0 + 60, seconds: spoofSeconds(SPOOF_T0 + 60) });
+        const trips = await repairedTrips([s1, s2], []);
+
+        expect(trips).toHaveLength(1);
+        expect(isTripFullySpoofed(trips[0]!)).toBe(true);
+        expect(trips[0]!.records).toEqual([]);
+    });
+
+    it("says nothing about a trip without spoofed recordings", () => {
+        const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
+        expect(tripGpsSpoofInfo(groupTrips([a1])[0]!)).toBeNull();
+    });
+});

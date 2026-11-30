@@ -304,3 +304,30 @@
         forced-color-adjust: none;
     }
 }
+
+/* ----- GPS spoofing repair -----
+   Footage whose fixes were dropped: the label says why, the estimated clock
+   and speed stay in the estimate color, and the place steps aside. */
+.player-readout.is-gps-estimate .readout-fix__dot {
+    background: transparent;
+    border: 1px solid var(--info-ink);
+}
+.player-readout.is-gps-estimate .readout-fix__label {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    color: var(--info-ink);
+}
+.player-readout.is-gps-estimate .pm-speed .pm-value,
+.player-readout.is-gps-estimate .pm-time,
+.pm-speed-toggle.is-gps-estimate .pm-value {
+    color: var(--info-ink);
+}
+.player-readout.is-gps-estimate .pm-coords,
+.player-readout.is-gps-estimate .pm-distance,
+.player-readout.is-gps-estimate .pm-coords + .pm-sep,
+.player-readout.is-gps-estimate .pm-time + .pm-sep {
+    display: none;
+}
