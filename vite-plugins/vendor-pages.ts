@@ -520,7 +520,7 @@ export function renderVendorPage(vendor: VendorContent, lang: Lang, options: Seo
     const url = canonicalLocaleUrl(seoLocale, `cameras/${vendor.slug}/`);
     const homeUrl = canonicalLocaleUrl(seoLocale);
     const camerasUrl = canonicalLocaleUrl(seoLocale, "cameras/");
-    const ctaHref = `${pathPrefix}/?vendor=${vendor.slug}`;
+    const ctaHref = localHome;
     const vendorLocales = getVendorSeoLocales(vendor);
     const ogImageUrl = `${canonicalOriginForLocale(seoLocale)}/${seoLocale.ogImage}`;
 

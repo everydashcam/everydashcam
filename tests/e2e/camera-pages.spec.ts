@@ -8,7 +8,7 @@ for (const locale of ["en", "ru"] as const) {
         for (const name of ["Movie", "Front", "Rear"]) {
             await expect(page.locator("article")).toContainText(name);
         }
-        await expect(page.locator("a.vp-cta").first()).toHaveAttribute("href", `/${locale}/?vendor=comtec`);
+        await expect(page.locator("a.vp-cta").first()).toHaveAttribute("href", `/${locale}/`);
         for (const width of [390, 1440]) {
             await page.setViewportSize({ width, height: 900 });
             await page.evaluate(() => document.fonts.ready);
@@ -30,9 +30,9 @@ for (const locale of ["en", "ru"] as const) {
             expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
             await shot(page, `camera-avylet-${locale}-${width}`);
             const cta = page.locator("a.vp-cta").first();
-            await expect(cta).toHaveAttribute("href", `/${locale}/?vendor=avylet`);
+            await expect(cta).toHaveAttribute("href", `/${locale}/`);
             await cta.click();
-            await expect(page).toHaveURL(new RegExp(`/${locale}/\\?vendor=avylet$`));
+            await expect(page).toHaveURL(new RegExp(`/${locale}/$`));
             await expect(page.locator("#landing-cta")).toBeVisible();
             await expect(page.locator("#landing-cta")).toBeEnabled();
         });
@@ -68,7 +68,7 @@ for (const locale of ["en", "ru", "de", "es", "fr", "pl", "pt", "zh", "ja", "ko"
         await expect(page.locator("article")).toContainText("GPSData*.txt");
         await expect(page.locator("article")).toContainText("A510");
         await expect(page.locator(".vp-models")).not.toContainText("A810S");
-        await expect(page.locator("a.vp-cta").first()).toHaveAttribute("href", `/${locale}/?vendor=70mai`);
+        await expect(page.locator("a.vp-cta").first()).toHaveAttribute("href", `/${locale}/`);
         await page.evaluate(() => document.fonts.ready);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         await page.screenshot({ path: `tests/e2e/screenshots/camera-70mai-${locale}-390.png`, fullPage: true });

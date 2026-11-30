@@ -90,7 +90,8 @@ describe("supported camera catalog", () => {
             const catalog = renderCamerasIndexPage(route.lang, {});
             expect(catalog, path).toContain(`href="${path}"`);
             expect(html, path).toContain(`href="/${route.lang}/cameras/"`);
-            expect(html, path).toContain(`href="/${route.lang}/?vendor=${route.vendor.slug}"`);
+            expect(html, path).toContain(`<a href="/${route.lang}/" class="vp-cta">`);
+            expect(html, path).not.toContain(`?vendor=`);
             expect(html, path).not.toContain('class="vp-facts"');
             expect(html, path).not.toMatch(/\{(?:vendor|layout|filename|codec|container)\}/);
             const relatedBrands = [...html.matchAll(/href="\/[^/]+\/cameras\/[^/]+\/"/g)];
