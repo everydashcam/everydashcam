@@ -27,7 +27,7 @@ export const koDict = {
     "export.progress.checkingEncoder": "내보내기 화질 확인 중…",
     "export.notify.softwareEncoder": "소프트웨어 인코딩으로 자동 전환했어요. 기본 인코더의 비트레이트가 너무 낮아 세부 묘사가 손실됐어요. 설정에서 모드를 변경할 수 있어요.",
     "export.error.encoderUnavailable": "선택한 내보내기에서는 이 인코딩 모드를 사용할 수 없어요. 설정에서 자동을 선택하거나 해상도를 낮추세요.",
-    "page.title": "무료 온라인 블랙박스 플레이어·편집기 — GPS 지도, 자르기·내보내기 | everydashcam",
+    "page.title": "무료 블랙박스 플레이어 — GPS 지도·편집 | everydashcam",
     "meta.description": "브라우저에서 쓰는 무료 블랙박스 플레이어 및 편집기. GPS 지도와 함께 영상을 보고 여러 카메라 화면을 합치거나 필요한 구간을 저장할 수 있어요. 파일은 기기에 남아요. 오픈소스예요.",
     "noscript.continue": "everydashcam로 이동",
 

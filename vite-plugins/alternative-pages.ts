@@ -168,7 +168,7 @@ const ALTERNATIVES: Competitor[] = [
                 ctaPrimary: "Open your recordings",
             },
             ru: {
-                title: "Альтернатива Dashcam Viewer — бесплатно в браузере | everydashcam",
+                title: "Альтернатива Dashcam Viewer — в браузере | everydashcam",
                 metaDescription:
                     "Бесплатная альтернатива Dashcam Viewer в браузере: карта GPS, график скорости, синхронные камеры и локальная обработка без установки.",
                 ogTitle: "Бесплатная альтернатива Dashcam Viewer — в браузере",
@@ -548,9 +548,9 @@ export interface AltIndexLocale {
 
 const INDEX_LOCALES: Partial<Record<Lang, AltIndexLocale>> = {
     en: {
-        title: "Free alternatives to dashcam viewers — in your browser | everydashcam",
+        title: "Free Dashcam Viewer Alternatives — In Browser | everydashcam",
         metaDescription:
-            "Compare everydashcam with Dashcam Viewer, CamGeoPlayer and Telemetry Overlay — GPS map, speed chart, no install.",
+            "Compare everydashcam with Dashcam Viewer, CamGeoPlayer and Telemetry Overlay — free browser player with GPS map, speed chart and no install.",
         ogTitle: "Free in-browser alternative to dashcam viewers",
         ogDescription:
             "See how everydashcam compares with Dashcam Viewer, CamGeoPlayer and Telemetry Overlay — free and in your browser.",

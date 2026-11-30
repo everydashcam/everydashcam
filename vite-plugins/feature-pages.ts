@@ -102,7 +102,7 @@ const FEATURE_PAGES: FeaturePage[] = [
             en: {
                 title: "Combine Dashcam Cameras Into One Video — Free | everydashcam",
                 metaDescription:
-                    "Combine front, rear and cabin dashcam cameras into one video — side by side, grid or picture-in-picture. Free, in your browser, nothing uploaded. Works with 70mai, BlackVue, Viofo and more.",
+                    "Combine front, rear and cabin dashcam footage into one video — side by side, grid or PiP. Free in your browser, no upload. 70mai, Viofo & more.",
                 ogTitle: "Combine dashcam cameras into one video — free",
                 ogDescription:
                     "Lay front, rear and cabin into one video — side by side, grid or picture-in-picture. Free, in your browser, nothing uploaded.",
@@ -173,9 +173,9 @@ const FEATURE_PAGES: FeaturePage[] = [
                 ctaPrimary: "Open your recordings",
             },
             ru: {
-                title: "Склеить камеры регистратора в одно видео — бесплатно | everydashcam",
+                title: "Склеить видео с камер регистратора — бесплатно | everydashcam",
                 metaDescription:
-                    "Склей переднюю, заднюю и салонную камеры регистратора в одно видео — рядом, сеткой или в режиме «картинка в картинке». Бесплатно, в браузере, ничего не загружается. 70mai, BlackVue, Viofo и другие.",
+                    "Склей переднюю, заднюю и салонную камеры регистратора в одно видео: рядом, сеткой или картинка в картинке. Бесплатно в браузере, без загрузки.",
                 ogTitle: "Склеить камеры регистратора в одно видео — бесплатно",
                 ogDescription:
                     "Объедини видео с передней, задней и салонной камер — рядом, сеткой или в режиме «картинка в картинке». Бесплатно, в браузере, ничего не загружается.",
@@ -254,9 +254,9 @@ const FEATURE_PAGES: FeaturePage[] = [
         slug: "add-data-overlay-to-dashcam-video",
         locales: {
             en: {
-                title: "Add a Data Overlay to Dashcam Video — Speed, GPS & Map | everydashcam",
+                title: "Add Speed, GPS & Map Overlay to Dashcam Video | everydashcam",
                 metaDescription:
-                    "Burn speed, GPS coordinates and a moving map onto your dashcam video — free, in your browser, nothing uploaded. Uses your dashcam's GPS or a GPX track you add. 70mai, BlackVue, Viofo and more.",
+                    "Burn speed, GPS coordinates and a moving map onto dashcam video — free in your browser, no upload. Uses camera GPS or a GPX track.",
                 ogTitle: "Add speed, GPS & map overlay to dashcam video",
                 ogDescription:
                     "Burn speed, coordinates and a moving map onto the exported video — free, in your browser, nothing uploaded.",
@@ -317,9 +317,9 @@ const FEATURE_PAGES: FeaturePage[] = [
                 ctaPrimary: "Open your recordings",
             },
             ru: {
-                title: "Наложить скорость, GPS и карту на видео регистратора | everydashcam",
+                title: "Наложить скорость, GPS и карту на видео | everydashcam",
                 metaDescription:
-                    "Наложи скорость, GPS-координаты и движущуюся карту на видео с регистратора — бесплатно, в браузере, ничего не загружается. Берёт GPS из записи регистратора или из добавленного GPX-трека. 70mai, BlackVue, Viofo и другие.",
+                    "Наложи скорость, координаты GPS и движущуюся карту на видео с регистратора — бесплатно, в браузере, без загрузки. Из GPS камеры или GPX-трека.",
                 ogTitle: "Наложить скорость, GPS и карту на видео регистратора",
                 ogDescription:
                     "Впиши скорость, координаты и движущуюся карту прямо в экспортируемое видео — бесплатно, в браузере, ничего не загружается.",
@@ -385,9 +385,9 @@ const FEATURE_PAGES: FeaturePage[] = [
         slug: "blur-license-plate-in-dashcam-video",
         locales: {
             en: {
-                title: "Blur License Plates & Faces in Dashcam Video — Free | everydashcam",
+                title: "Blur License Plates in Dashcam Video — Free | everydashcam",
                 metaDescription:
-                    "Blur or pixelate license plates and faces in dashcam video before sharing — free, in your browser, nothing uploaded. The cover follows the object automatically and is burned into the saved file.",
+                    "Blur or pixelate license plates and faces in dashcam video — free in your browser, no upload. Auto-tracks moving cars and burns into the export.",
                 ogTitle: "Blur plates & faces in dashcam video — free",
                 ogDescription:
                     "Pixelate a plate or a face, let the cover follow it automatically, save the clip — free, in your browser, nothing uploaded.",
@@ -458,9 +458,9 @@ const FEATURE_PAGES: FeaturePage[] = [
                 ctaPrimary: "Open your recordings",
             },
             ru: {
-                title: "Замазать номер на видео с регистратора — бесплатно | everydashcam",
+                title: "Замазать номер авто на видео — в браузере | everydashcam",
                 metaDescription:
-                    "Замажь или запиксели номера машин и лица на видео с регистратора онлайн, перед отправкой — бесплатно, в браузере, ничего не загружается. Плашка сама следит за объектом в движении и впечатывается в файл.",
+                    "Замажь или запиксели номера машин и лица на видео с регистратора — бесплатно в браузере, без загрузки. Плашка сама следит за авто и впечатывается в файл.",
                 ogTitle: "Замазать номер машины на видео — онлайн, бесплатно",
                 ogDescription:
                     "Запиксели номер или лицо, плашка сама проследит за ним, сохрани ролик — бесплатно, в браузере, ничего не загружается.",

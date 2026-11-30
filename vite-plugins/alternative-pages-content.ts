@@ -330,7 +330,7 @@ export const COMMUNITY_ALT_CONTENT: Record<AltSlug, Partial<Record<Lang, AltLoca
             "ctaPrimary": "Ouvrir tes enregistrements",
         },
         "ja": {
-            "title": "Dashcam Viewerの代替 — 無料、インストール不要、ブラウザで | everydashcam",
+            "title": "Dashcam Viewer の無料代替 — ブラウザ版 | everydashcam",
             "metaDescription": "Dashcam Viewer の無料ブラウザ代替。GPS 地図、グラフ、複数カメラの同期、ローカル処理。インストール不要。",
             "ogTitle": "無料のDashcam Viewer代替 — ブラウザで",
             "ogDescription": "Dashcam Viewer には Free・Plus・Pro があります。everydashcam はブラウザでの素早いローカル確認を無料で行えます。",
@@ -434,7 +434,7 @@ export const COMMUNITY_ALT_CONTENT: Record<AltSlug, Partial<Record<Lang, AltLoca
             "ctaPrimary": "録画を開く",
         },
         "ko": {
-            "title": "Dashcam Viewer 대안 — 무료, 설치 없이, 브라우저에서 | everydashcam",
+            "title": "Dashcam Viewer 무료 대안 — 브라우저 | everydashcam",
             "metaDescription": "Dashcam Viewer의 무료 브라우저 대안. GPS 지도, 차트, 카메라 동기화와 로컬 처리. 설치가 필요 없습니다.",
             "ogTitle": "무료 Dashcam Viewer 대안 — 브라우저에서",
             "ogDescription": "Dashcam Viewer에는 Free, Plus, Pro 플랜이 있습니다. everydashcam는 브라우저에서 빠른 로컬 확인을 무료로 처리합니다.",
@@ -746,7 +746,7 @@ export const COMMUNITY_ALT_CONTENT: Record<AltSlug, Partial<Record<Lang, AltLoca
             "ctaPrimary": "Abra suas gravações",
         },
         "zh": {
-            "title": "Dashcam Viewer 替代方案——免费、无需安装、在浏览器里 | everydashcam",
+            "title": "Dashcam Viewer 免费替代 — 浏览器本地运行 | everydashcam",
             "metaDescription": "免费的 Dashcam Viewer 浏览器替代方案：GPS 地图、图表、多路摄像头同步和本地处理，无需安装。",
             "ogTitle": "免费的 Dashcam Viewer 替代方案——在浏览器里",
             "ogDescription": "Dashcam Viewer 提供 Free、Plus 和 Pro 方案。everydashcam 免费覆盖浏览器里的快速本地查看。",
@@ -972,7 +972,7 @@ export const COMMUNITY_ALT_CONTENT: Record<AltSlug, Partial<Record<Lang, AltLoca
             "ctaPrimary": "Abre tus grabaciones",
         },
         "fr": {
-            "title": "Alternative à Telemetry Overlay dans le navigateur | everydashcam",
+            "title": "Alternative gratuite à Telemetry Overlay | everydashcam",
             "metaDescription": "Alternative gratuite à Telemetry Overlay : lit le GPS de la dashcam, affiche carte et vitesse, puis exporte des incrustations simples.",
             "ogTitle": "Alternative gratuite à Telemetry Overlay pour dashcam",
             "ogDescription": "Telemetry Overlay est un outil d'overlay payant pour le bureau. Pour les vidéos de dashcam, everydashcam lit le GPS et incruste un overlay vitesse/carte gratuitement, dans ton navigateur.",
@@ -1032,7 +1032,7 @@ export const COMMUNITY_ALT_CONTENT: Record<AltSlug, Partial<Record<Lang, AltLoca
             "ctaPrimary": "Ouvrir tes enregistrements",
         },
         "ja": {
-            "title": "Telemetry Overlay の代替 — ブラウザで動く無料のドラレコGPSオーバーレイ | everydashcam",
+            "title": "Telemetry Overlay の無料代替 | everydashcam",
             "metaDescription": "ドラレコ映像向けの、ブラウザで動く無料のTelemetry Overlay代替。カードからGPSを読み取り、ライブマップを表示し、速度＆ミニマップのオーバーレイを焼き込みます。インストール不要、ライセンス料不要。",
             "ogTitle": "ドラレコ映像向け無料のTelemetry Overlay代替",
             "ogDescription": "Telemetry Overlay は有料のデスクトップ用オーバーレイツール。ドラレコ映像なら、everydashcam がGPSを読み取り、速度／マップのオーバーレイをブラウザで無料で焼き込みます。",
@@ -1092,7 +1092,7 @@ export const COMMUNITY_ALT_CONTENT: Record<AltSlug, Partial<Record<Lang, AltLoca
             "ctaPrimary": "録画を開く",
         },
         "ko": {
-            "title": "Telemetry Overlay 대안 — 브라우저에서 쓰는 무료 블랙박스 GPS 오버레이 | everydashcam",
+            "title": "Telemetry Overlay 무료 대안 | everydashcam",
             "metaDescription": "블랙박스 영상을 위한 무료 브라우저 기반 Telemetry Overlay 대안 — 카드에서 GPS를 읽어 실시간 지도를 보여주고 속도·미니맵 오버레이를 입힙니다. 설치 불필요, 라이선스 비용 없음.",
             "ogTitle": "블랙박스 영상을 위한 무료 Telemetry Overlay 대안",
             "ogDescription": "Telemetry Overlay는 유료 데스크톱 오버레이 도구입니다. 블랙박스 영상이라면, everydashcam가 GPS를 읽어 속도/지도 오버레이를 무료로, 브라우저에서 입혀 줍니다.",
@@ -1272,7 +1272,7 @@ export const COMMUNITY_ALT_CONTENT: Record<AltSlug, Partial<Record<Lang, AltLoca
             "ctaPrimary": "Abra suas gravações",
         },
         "zh": {
-            "title": "Telemetry Overlay 替代方案 — 浏览器里免费的行车记录仪 GPS 叠加 | everydashcam",
+            "title": "Telemetry Overlay 免费浏览器替代 | everydashcam",
             "metaDescription": "面向行车记录仪素材、在浏览器里运行的免费 Telemetry Overlay 替代方案 — 从存储卡读取 GPS，显示实时地图，并烧录速度与小地图叠加。无需安装，无需授权费。",
             "ogTitle": "面向行车记录仪素材的免费 Telemetry Overlay 替代方案",
             "ogDescription": "Telemetry Overlay 是一款付费的桌面叠加工具。针对行车记录仪素材，everydashcam 在浏览器里免费读取 GPS 并烧录速度/地图叠加。",
@@ -1646,7 +1646,7 @@ export const COMMUNITY_ALT_CONTENT: Record<AltSlug, Partial<Record<Lang, AltLoca
         "ctaPrimary": "Ouvrir tes enregistrements",
     },
     "ja": {
-        "title": "CamGeoPlayerの代替 — 無料、ダウンロード不要、ブラウザで | everydashcam",
+        "title": "CamGeoPlayer の無料代替 — ブラウザ版 | everydashcam",
         "metaDescription": "ブラウザで動くCamGeoPlayerの無料代替。.NETもインストールも不要。GPSマップ、速度グラフ、複数カメラの同時再生、クリップのエクスポート。",
         "ogTitle": "CamGeoPlayerの無料代替 — ブラウザで",
         "ogDescription": "CamGeoPlayerはドラレコのGPSをマップに表示する無料のインディーWindowsビューア。everydashcamはそれをブラウザで実現 — さらに速度グラフとクリップのエクスポートも。",
@@ -1750,7 +1750,7 @@ export const COMMUNITY_ALT_CONTENT: Record<AltSlug, Partial<Record<Lang, AltLoca
         "ctaPrimary": "録画を開く",
     },
     "ko": {
-        "title": "CamGeoPlayer 대안 — 무료, 다운로드 없이 브라우저에서 | everydashcam",
+        "title": "CamGeoPlayer 무료 대안 — 브라우저 | everydashcam",
         "metaDescription": "브라우저에서 돌아가는 무료 CamGeoPlayer 대안. .NET이나 설치 없이 GPS 지도, 속도 차트, 여러 카메라 동시 재생, 클립 내보내기를 제공합니다.",
         "ogTitle": "무료 CamGeoPlayer 대안 — 브라우저에서",
         "ogDescription": "CamGeoPlayer는 블랙박스 GPS를 지도에 보여주는 무료 인디 Windows 뷰어입니다. everydashcam는 이를 브라우저에서 — 게다가 속도 차트와 클립 내보내기까지 — 해냅니다.",
@@ -2062,7 +2062,7 @@ export const COMMUNITY_ALT_CONTENT: Record<AltSlug, Partial<Record<Lang, AltLoca
         "ctaPrimary": "Abra suas gravações",
     },
     "zh": {
-        "title": "CamGeoPlayer 替代方案——免费、无需下载，在浏览器里运行 | everydashcam",
+        "title": "CamGeoPlayer 免费替代 — 浏览器本地运行 | everydashcam",
         "metaDescription": "免费的 CamGeoPlayer 浏览器替代方案：无需 .NET 或安装，提供 GPS 地图、速度图表、多摄像头同步播放和片段导出。",
         "ogTitle": "免费 CamGeoPlayer 替代方案——在浏览器里",
         "ogDescription": "CamGeoPlayer 是一款免费的独立 Windows 播放器，把你的行车记录仪 GPS 显示在地图上。everydashcam 在浏览器里做到这一点——还多了速度图表和片段导出。",
@@ -2341,7 +2341,7 @@ export const COMMUNITY_ALT_LABELS: Partial<Record<Lang, AltSharedLabels>> = {
 
 export const COMMUNITY_ALT_INDEX: Partial<Record<Lang, AltIndexLocale>> = {
     "de": {
-        "title": "Kostenlose Alternativen zu Dashcam-Playern — im Browser | everydashcam",
+        "title": "Kostenlose Dashcam-Player-Alternativen | everydashcam",
         "metaDescription": "Vergleiche everydashcam mit Dashcam Viewer, CamGeoPlayer und Telemetry Overlay: GPS-Karte, Tempo-Diagramm und lokale Wiedergabe im Browser.",
         "ogTitle": "Kostenlose Dashcam-Player-Alternative im Browser",
         "ogDescription": "Vergleiche everydashcam mit Dashcam Viewer, CamGeoPlayer und Telemetry Overlay — kostenlos und direkt im Browser.",

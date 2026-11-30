@@ -17,7 +17,7 @@ export const zhDict = {
     "export.progress.checkingEncoder": "正在检查导出画质…",
     "export.notify.softwareEncoder": "已自动切换到软件编码：默认编码器输出的码率过低，导致细节丢失。你可以在设置中更改模式。",
     "export.error.encoderUnavailable": "所选导出无法使用此编码模式。请在设置中选择“自动”，或降低分辨率。",
-    "page.title": "免费在线行车记录仪播放器和编辑器 — GPS 地图、剪辑与导出 | everydashcam",
+    "page.title": "免费行车记录仪播放器 — 浏览器 GPS 地图与剪辑 | everydashcam",
     "meta.description": "免费开源的浏览器行车记录仪播放器和编辑器。对照 GPS 地图看录像，合并多路摄像头画面，保存需要的片段。文件留在你的设备上。",
     "noscript.continue": "前往 everydashcam",
 

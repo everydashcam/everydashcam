@@ -28,7 +28,7 @@ export const jaDict = {
     "export.progress.checkingEncoder": "エクスポートの画質を確認中…",
     "export.notify.softwareEncoder": "ソフトウェアエンコードに自動で切り替えました。通常のエンコーダーではビットレートが極端に低くなり、細部が失われました。設定でモードを変更できます。",
     "export.error.encoderUnavailable": "選択したエクスポートではこのエンコードモードを利用できません。設定で「自動」を選ぶか、解像度を下げてください。",
-    "page.title": "無料のドライブレコーダー再生・編集（オンライン）— GPSマップ、カット＆書き出し | everydashcam",
+    "page.title": "無料のドライブレコーダー再生ソフト — GPS地図 | everydashcam",
     "meta.description": "ブラウザで使える無料のドラレコ再生・編集ツール。GPS 地図と一緒に録画を見たり、複数のカメラ映像をまとめたり、必要な区間を保存したりできます。ファイルは端末内に残ります。オープンソースです。",
     "noscript.continue": "everydashcam を開く",
 

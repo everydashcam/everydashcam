@@ -16,7 +16,7 @@ export const enDict = {
     "export.progress.checkingEncoder": "Checking export quality…",
     "export.notify.softwareEncoder": "Automatically switched to software encoding: the default encoder produced a very low bitrate and lost detail. You can change this in Settings.",
     "export.error.encoderUnavailable": "This encoding mode is unavailable for the selected export. Choose Automatic in Settings or lower the resolution.",
-    "page.title": "Free Dashcam Player & Editor — GPS map, trim & export | everydashcam",
+    "page.title": "Free Dashcam Player & Editor — GPS Map & Export | everydashcam",
     "meta.description": "Free dashcam player and editor in your browser. Watch recordings with a GPS map, combine cameras and save clips. Files stay on your device. Open source.",
     "noscript.continue": "Continue to everydashcam",
 

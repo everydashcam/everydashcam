@@ -16,17 +16,67 @@ interface EstablishedCamera {
     locales: Record<"en", RecordingCopy> & Partial<Record<Lang, RecordingCopy>>;
 }
 
-const LABELS: Record<Lang, { title: string; cta: string }> = {
-    en: { title: "{vendor} recording player", cta: "Open {vendor} recordings" },
-    ru: { title: "Плеер записей {vendor}", cta: "Открыть записи {vendor}" },
-    de: { title: "Player für {vendor}-Aufnahmen", cta: "{vendor}-Aufnahmen öffnen" },
-    es: { title: "Reproductor de grabaciones {vendor}", cta: "Abrir grabaciones {vendor}" },
-    fr: { title: "Lecteur de vidéos {vendor}", cta: "Ouvrir les vidéos {vendor}" },
-    pl: { title: "Odtwarzacz nagrań {vendor}", cta: "Otwórz nagrania {vendor}" },
-    pt: { title: "Player de gravações {vendor}", cta: "Abrir gravações {vendor}" },
-    zh: { title: "{vendor} 录像播放器", cta: "打开 {vendor} 录像" },
-    ja: { title: "{vendor} 録画プレーヤー", cta: "{vendor} の録画を開く" },
-    ko: { title: "{vendor} 녹화 플레이어", cta: "{vendor} 녹화 열기" },
+const LABELS: Record<Lang, { title: string; seoTitleGps: string; seoTitleVideo: string; cta: string }> = {
+    en: {
+        title: "{vendor} recording player",
+        seoTitleGps: "{vendor} Player — Free, GPS Map in Browser",
+        seoTitleVideo: "{vendor} Player — Free in Your Browser",
+        cta: "Open {vendor} recordings",
+    },
+    ru: {
+        title: "Плеер записей {vendor}",
+        seoTitleGps: "Плеер {vendor} — бесплатно, GPS в браузере",
+        seoTitleVideo: "Плеер {vendor} — бесплатно в браузере",
+        cta: "Открыть записи {vendor}",
+    },
+    de: {
+        title: "Player für {vendor}-Aufnahmen",
+        seoTitleGps: "{vendor} Player — kostenlos, GPS im Browser",
+        seoTitleVideo: "{vendor} Player — kostenlos im Browser",
+        cta: "{vendor}-Aufnahmen öffnen",
+    },
+    es: {
+        title: "Reproductor de grabaciones {vendor}",
+        seoTitleGps: "Reproductor {vendor} gratis — GPS en navegador",
+        seoTitleVideo: "Reproductor {vendor} gratis — en tu navegador",
+        cta: "Abrir grabaciones {vendor}",
+    },
+    fr: {
+        title: "Lecteur de vidéos {vendor}",
+        seoTitleGps: "Lecteur {vendor} gratuit — GPS, navigateur",
+        seoTitleVideo: "Lecteur {vendor} gratuit — navigateur",
+        cta: "Ouvrir les vidéos {vendor}",
+    },
+    pl: {
+        title: "Odtwarzacz nagrań {vendor}",
+        seoTitleGps: "Odtwarzacz {vendor} — za darmo, GPS lokalnie",
+        seoTitleVideo: "Odtwarzacz {vendor} za darmo — w przeglądarce",
+        cta: "Otwórz nagrania {vendor}",
+    },
+    pt: {
+        title: "Player de gravações {vendor}",
+        seoTitleGps: "Player {vendor} grátis — GPS no navegador",
+        seoTitleVideo: "Player {vendor} grátis — no navegador",
+        cta: "Abrir gravações {vendor}",
+    },
+    zh: {
+        title: "{vendor} 录像播放器",
+        seoTitleGps: "{vendor} 录像播放器 — 免费本地 GPS",
+        seoTitleVideo: "{vendor} 录像播放器 — 免费本地播放",
+        cta: "打开 {vendor} 录像",
+    },
+    ja: {
+        title: "{vendor} 録画プレーヤー",
+        seoTitleGps: "{vendor} 無料プレーヤー — ブラウザでGPS再生",
+        seoTitleVideo: "{vendor} 無料プレーヤー — ブラウザで再生",
+        cta: "{vendor} の録画を開く",
+    },
+    ko: {
+        title: "{vendor} 녹화 플레이어",
+        seoTitleGps: "{vendor} 무료 플레이어 — 브라우저 GPS 재생",
+        seoTitleVideo: "{vendor} 무료 플레이어 — 브라우저 재생",
+        cta: "{vendor} 녹화 열기",
+    },
 };
 
 const VIDEO_FEATURES = ["blur-license-plate-in-dashcam-video"] as const;
@@ -802,15 +852,17 @@ const PAGES: EstablishedCamera[] = [
 ];
 
 export const establishedCameraPages: VendorContent[] = PAGES.map(({ locales, ...page }) => {
+    const hasGps = page.features.includes("add-data-overlay-to-dashcam-video");
     const translated: Partial<Record<Lang, VendorLocaleContent>> = {};
     for (const lang of Object.keys(locales) as Lang[]) {
         const copy = locales[lang]!;
         const label = LABELS[lang];
-        const title = label.title.replace("{vendor}", page.displayName);
+        const h1 = label.title.replace("{vendor}", page.displayName);
+        const seoTitle = (hasGps ? label.seoTitleGps : label.seoTitleVideo).replace("{vendor}", page.displayName);
         translated[lang] = {
-            title: `${title} | everydashcam`,
-            h1: title,
-            ogTitle: title,
+            title: `${seoTitle} | everydashcam`,
+            h1,
+            ogTitle: seoTitle,
             metaDescription: copy.lead,
             ogDescription: copy.lead,
             lead: copy.lead,

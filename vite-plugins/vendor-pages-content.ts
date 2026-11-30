@@ -423,7 +423,7 @@ const PAGES: CameraPage[] = [
                 "Скопируй файлы .LOG камеры вместе с исходными MP4 и открой их общую родительскую папку. Один LOG может содержать маршрут для нескольких роликов.",
         },
         de: {
-            title: "Video- und GPS-Player für Sony HDR-AS30V Action Cam",
+            title: "Sony HDR-AS30V Video- und GPS-Player",
             description:
                 "Sieh dir Sony HDR-AS30V-Aufnahmen mit GPS aus passenden LOG-Dateien an. Bewahre Videos und Routenaufzeichnungen für die lokale Wiedergabe zusammen auf.",
             lead: "Sieh dir Aufnahmen der Sony HDR-AS30V Action Cam zusammen mit ihrer Route an. Öffne die Videos gemeinsam mit den GPS-Aufzeichnungen der Kamera, um die Fahrt auf der Karte zu sehen.",
@@ -443,7 +443,7 @@ const PAGES: CameraPage[] = [
                 "Copia los archivos .LOG de la cámara junto con sus MP4 originales y abre la carpeta que los contiene a todos. Un registro puede incluir información de ruta de más de un clip.",
         },
         fr: {
-            title: "Lecteur vidéo et GPS pour Sony HDR-AS30V Action Cam",
+            title: "Lecteur vidéo et GPS Sony HDR-AS30V",
             description:
                 "Regarde les vidéos Sony HDR-AS30V avec le GPS des fichiers LOG associés. Garde vidéos et journaux de trajet ensemble pour une lecture locale.",
             lead: "Regarde les enregistrements de Sony HDR-AS30V Action Cam tout en suivant leur parcours. Ouvre les vidéos avec les journaux GPS de la caméra pour voir le trajet sur la carte.",
@@ -453,7 +453,7 @@ const PAGES: CameraPage[] = [
                 "Copie les fichiers .LOG de la caméra avec ses MP4 d’origine, puis ouvre leur dossier parent commun. Un journal peut contenir les informations de parcours de plusieurs clips.",
         },
         pl: {
-            title: "Odtwarzacz wideo i GPS dla Sony HDR-AS30V Action Cam",
+            title: "Odtwarzacz wideo i GPS Sony HDR-AS30V",
             description:
                 "Oglądaj nagrania Sony HDR-AS30V z GPS z pasujących plików LOG. Zachowaj razem filmy i zapisy tras, aby odtwarzać je lokalnie.",
             lead: "Oglądaj nagrania z Sony HDR-AS30V Action Cam wraz z trasą. Otwórz filmy razem z zapisami GPS kamery, aby zobaczyć podróż na mapie.",
@@ -463,7 +463,7 @@ const PAGES: CameraPage[] = [
                 "Skopiuj pliki .LOG z kamery razem z oryginalnymi plikami MP4 i otwórz ich wspólny folder nadrzędny. Jeden plik dziennika może zawierać dane trasy dla kilku klipów.",
         },
         pt: {
-            title: "Player de vídeo e GPS para Sony HDR-AS30V Action Cam",
+            title: "Player de vídeo e GPS Sony HDR-AS30V",
             description:
                 "Veja gravações Sony HDR-AS30V com GPS dos arquivos LOG correspondentes. Mantenha vídeos e registros de rota juntos para reproduzi-los localmente.",
             lead: "Veja as gravações da Sony HDR-AS30V Action Cam junto com a rota. Abra os vídeos com os registros GPS da câmera para ver a viagem no mapa.",
@@ -596,7 +596,7 @@ const PAGES: CameraPage[] = [
         models: ["iCON", "RoadScan 2K WiFi GPS Dual"],
         features: MULTI_CAMERA_FEATURES,
         en: {
-            title: "iBOX iCON and RoadScan 2K recording player with GPS",
+            title: "iBOX iCON & RoadScan 2K player with GPS",
             description:
                 "Play iBOX iCON and RoadScan 2K recordings with a GPS route and speed chart. Keep RoadScan 2K front and rear folders together.",
             lead: "Watch iBOX iCON and RoadScan 2K recordings with the route and speed saved by the camera. Open the original files locally and save a clip without installing a manufacturer player.",
@@ -622,7 +622,7 @@ const PAGES: CameraPage[] = [
         models: ["MOLA N3", "Z50", "Z60 Pro"],
         features: MULTI_CAMERA_FEATURES,
         en: {
-            title: "DDPAI video and GPS player for MOLA N3, Z50 and Z60 Pro",
+            title: "DDPAI video & GPS player — MOLA N3, Z50, Z60 Pro",
             description:
                 "Open DDPAI MOLA N3 and Z50 videos locally. Z60 Pro GPS files are supported too; keep matching route files with the original recordings.",
             lead: "Review DDPAI MOLA N3 and Z50 videos in your browser. Z60 Pro stores readable GPS in separate files, which may need copying from the camera itself.",
@@ -642,7 +642,7 @@ const PAGES: CameraPage[] = [
                 "Открой общую родительскую папку для 200video и 203gps, сохранив файлы .gpx и .git и подпапки. Если на SD-карте Z60 Pro нет GPS-файлов, подключи камеру по USB и проверь DCIM/203gps во внутренней памяти; расположение зависит от прошивки.",
         },
         pl: {
-            title: "Odtwarzacz wideo i GPS DDPAI MOLA N3, Z50 i Z60 Pro",
+            title: "Odtwarzacz DDPAI MOLA N3, Z50 i Z60 Pro (GPS)",
             description:
                 "Otwórz lokalnie filmy DDPAI MOLA N3 i Z50 oraz pliki GPS Z60 Pro. Zachowaj pliki trasy razem z oryginalnymi nagraniami.",
             lead: "Oglądaj filmy DDPAI MOLA N3 i Z50 w przeglądarce. Z60 Pro zapisuje odczytywane dane GPS w osobnych plikach, które czasem trzeba skopiować bezpośrednio z kamery.",
@@ -854,7 +854,7 @@ const PAGES: CameraPage[] = [
         models: ["comma four"],
         features: MULTI_CAMERA_FEATURES,
         en: {
-            title: "comma.ai openpilot route player with video and GPS",
+            title: "comma.ai openpilot video & GPS route player",
             description:
                 "Watch comma four drives downloaded from comma connect, with the GPS route, speed and every recorded camera. Segments join into one trip on your device.",
             lead: "Review an openpilot drive from your comma four: road, wide and driver cameras next to the route and speed. One-minute segments join into a single trip, and your files stay on your device.",
