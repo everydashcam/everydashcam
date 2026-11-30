@@ -284,18 +284,24 @@ describe("paired regional SEO artifacts", () => {
         replaceArtifact(bodyYandex[1], "en/index.html", "<body>", '<body><meta name="yandex" content="noindex">');
         expectPairRejected(bodyYandex, "unpaired mirror page must carry Yandex noindex");
 
-        for (const header of ["noindex", "googlebot: none", "max-image-preview:large, noindex"]) {
+        for (const header of ["noindex", "googlebot: none", "max-image-preview:large, noindex", "yandex: noindex, googlebot: none"]) {
             const blockedHeader = makePartialPair();
             blockedHeader[1]._headers += `/en/*\n  X-Robots-Tag: ${header}\n`;
             expectPairRejected(blockedHeader, "unpaired mirror page has a Google-blocking X-Robots-Tag noindex header");
         }
-        const yandexHeader = makePartialPair();
-        yandexHeader[1]._headers += "/en/*\n  X-Robots-Tag: yandex: noindex\n";
-        const yandexHeaderResult = validate(...yandexHeader);
-        expect(yandexHeaderResult.status, yandexHeaderResult.output).toBe(0);
+        for (const header of ["yandex: noindex", "max-image-preview:none", "googlebot: max-image-preview:none"]) {
+            const allowedHeader = makePartialPair();
+            allowedHeader[1]._headers += `/en/*\n  X-Robots-Tag: ${header}\n`;
+            const allowedResult = validate(...allowedHeader);
+            expect(allowedResult.status, allowedResult.output).toBe(0);
+        }
 
-        const matchingConfig = validateWithEnv({ SEO_MIRROR_CONFIG: JSON.stringify({ origin: MIRROR_ORIGIN, localeSegments: ["ru"] }) }, ...makePartialPair());
+        const matchingConfig = validateWithEnv({ SEO_MIRROR_CONFIG: JSON.stringify({ origin: `${MIRROR_ORIGIN.toUpperCase()}/`, localeSegments: ["ru"], regionalHreflangs: { ru: "ru-CA" } }) }, ...makePartialPair());
         expect(matchingConfig.status, matchingConfig.output).toBe(0);
+
+        const wrongRegionalCode = validateWithEnv({ SEO_MIRROR_CONFIG: JSON.stringify({ origin: MIRROR_ORIGIN, localeSegments: ["ru"], regionalHreflangs: { ru: "ru-RU" } }) }, ...makePartialPair());
+        expect(wrongRegionalCode.status, wrongRegionalCode.output).toBe(1);
+        expect(wrongRegionalCode.output).toContain(`hreflang ru-ru must target ${MIRROR_ORIGIN}/ru/`);
 
         const missingConfiguredLocale = validateWithEnv({ SEO_MIRROR_CONFIG: JSON.stringify({ origin: MIRROR_ORIGIN, localeSegments: ["en", "ru"] }) }, ...makePartialPair());
         expect(missingConfiguredLocale.status, missingConfiguredLocale.output).toBe(1);

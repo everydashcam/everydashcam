@@ -11,7 +11,6 @@ const SITEMAP_NS = "http://www.sitemaps.org/schemas/sitemap/0.9";
 const XHTML_NS = "http://www.w3.org/1999/xhtml";
 const LEGACY_DOCUMENTS = new Set(["/privacy", "/terms", "/add-my-camera"]);
 const MAX_TITLE_LENGTH = 70;
-const NOINDEX = /(?:^|[\s,:])(?:noindex|none)(?:$|[\s,])/i;
 
 function requireCondition(condition, message) {
     if (!condition) throw new Error(message);
@@ -35,8 +34,36 @@ function metaValues(doc, name) {
         .map((node) => node.getAttribute("content") ?? "");
 }
 
+const PARAMETERIZED_DIRECTIVES = /^(?:max-snippet|max-image-preview|max-video-preview|unavailable_after)$/i;
+
+function parseRobotsDirectives(value) {
+    const directives = [];
+    let bot = null;
+    for (const rawPart of value.split(",")) {
+        let token = rawPart.trim();
+        if (!token) continue;
+        const prefixed = /^([a-z0-9_-]+)\s*:\s*(.*)$/i.exec(token);
+        if (prefixed && !PARAMETERIZED_DIRECTIVES.test(prefixed[1])) {
+            bot = prefixed[1].toLowerCase();
+            token = prefixed[2].trim();
+        }
+        if (!token) continue;
+        const directive = token.split(/[\s:]/, 1)[0].toLowerCase();
+        directives.push({ bot, directive });
+    }
+    return directives;
+}
+
+function isNoIndexDirective(directive) {
+    return directive === "noindex" || directive === "none";
+}
+
+function metaHasNoIndex(value) {
+    return value.split(",").some((part) => isNoIndexDirective(part.trim().split(/[\s:]/, 1)[0].toLowerCase()));
+}
+
 function isNoIndex(doc) {
-    return [...metaValues(doc, "robots"), ...metaValues(doc, "googlebot")].some((value) => NOINDEX.test(value));
+    return [...metaValues(doc, "robots"), ...metaValues(doc, "googlebot")].some(metaHasNoIndex);
 }
 
 function hasYandexNoIndex(doc) {
@@ -44,7 +71,7 @@ function hasYandexNoIndex(doc) {
     if (!head) return false;
     return elements(head, "meta").some(
         (node) =>
-            node.getAttribute("name")?.toLowerCase() === "yandex" && NOINDEX.test(node.getAttribute("content") ?? ""),
+            node.getAttribute("name")?.toLowerCase() === "yandex" && metaHasNoIndex(node.getAttribute("content") ?? ""),
     );
 }
 
@@ -59,7 +86,7 @@ function hasSearchNoIndex(doc) {
         (node) =>
             /^(?:robots|googlebot(?:-news)?|bingbot|yandex(?:bot)?|baiduspider|naver|yeti|slurp|duckduckbot)$/i.test(
                 node.getAttribute("name") ?? "",
-            ) && NOINDEX.test(node.getAttribute("content") ?? ""),
+            ) && metaHasNoIndex(node.getAttribute("content") ?? ""),
     );
 }
 
@@ -163,16 +190,6 @@ function pathPattern(source) {
     );
 }
 
-const DIRECTIVE_WITH_VALUE = /^(?:max-snippet|max-image-preview|max-video-preview|unavailable_after)$/i;
-
-function headerNoIndexTargetsGoogle(value) {
-    const trimmed = value.trim();
-    const botPrefix = /^([a-z0-9_-]+)\s*:\s*(.*)$/i.exec(trimmed);
-    if (!botPrefix || DIRECTIVE_WITH_VALUE.test(botPrefix[1])) return NOINDEX.test(trimmed);
-    const [, bot, directives] = botPrefix;
-    return /^googlebot(?:-news)?$/i.test(bot) && NOINDEX.test(directives);
-}
-
 function noIndexHeaderRules(directory) {
     const rules = [];
     let source;
@@ -180,10 +197,14 @@ function noIndexHeaderRules(directory) {
         if (!line.trim() || line.trim().startsWith("#")) continue;
         if (!/^\s/.test(line)) source = line.trim();
         else if (/^\s*X-Robots-Tag\s*:/i.test(line)) {
-            const value = line.replace(/^\s*X-Robots-Tag\s*:/i, "");
-            if (!NOINDEX.test(value)) continue;
+            const directives = parseRobotsDirectives(line.replace(/^\s*X-Robots-Tag\s*:/i, ""));
+            const noIndexDirectives = directives.filter(({ directive }) => isNoIndexDirective(directive));
+            if (noIndexDirectives.length === 0) continue;
             requireCondition(source, "X-Robots-Tag has no matching header rule");
-            rules.push({ pattern: pathPattern(source), targetsGoogle: headerNoIndexTargetsGoogle(value) });
+            const targetsGoogle = noIndexDirectives.some(
+                ({ bot }) => bot === null || /^googlebot(?:-news)?$/i.test(bot),
+            );
+            rules.push({ pattern: pathPattern(source), targetsGoogle });
         }
     }
     return rules;
@@ -431,6 +452,7 @@ function check() {
     const byOrigin = new Map(builds.map((build) => [build.origin, build]));
     requireCondition(byOrigin.size === builds.length, "paired builds must have distinct origins");
     let ownedMirrorLocales = null;
+    let configuredRegionalHreflangs = null;
     if (builds.length === 2) {
         const [primaryBuild, mirrorBuild] = builds;
         for (const build of builds) {
@@ -456,8 +478,12 @@ function check() {
             } catch {
                 throw new Error("SEO_MIRROR_CONFIG must be valid JSON");
             }
+            const configuredOrigin =
+                typeof mirrorConfig?.origin === "string"
+                    ? absoluteUrl(mirrorConfig.origin, "SEO_MIRROR_CONFIG.origin").origin
+                    : null;
             requireCondition(
-                mirrorConfig?.origin === mirrorBuild.origin,
+                configuredOrigin === mirrorBuild.origin,
                 `${mirrorBuild.origin}: mirror origin differs from SEO_MIRROR_CONFIG (${mirrorConfig?.origin})`,
             );
             requireCondition(
@@ -470,6 +496,9 @@ function check() {
                 configured.length === actual.length && configured.every((segment, index) => segment === actual[index]),
                 `${mirrorBuild.origin}: mirror owned locales (${actual.join(", ")}) differ from SEO_MIRROR_CONFIG (${configured.join(", ")})`,
             );
+            if (mirrorConfig.regionalHreflangs && typeof mirrorConfig.regionalHreflangs === "object") {
+                configuredRegionalHreflangs = mirrorConfig.regionalHreflangs;
+            }
         }
         for (const [href, page] of mirrorBuild.pages) {
             const segment = localeSegment(page.actual.pathname);
@@ -517,6 +546,14 @@ function check() {
                             [...alternates.values()].includes(counterpart),
                             `${href}: hreflang omits its regional counterpart ${counterpart}`,
                         );
+                        const expectedRegionalCode = configuredRegionalHreflangs?.[segment]?.toLowerCase();
+                        if (expectedRegionalCode) {
+                            const mirrorHref = build === builds[1] ? href : counterpart;
+                            requireCondition(
+                                alternates.get(expectedRegionalCode) === mirrorHref,
+                                `${href}: hreflang ${expectedRegionalCode} must target ${mirrorHref}`,
+                            );
+                        }
                     }
                     const englishPath = actual.pathname.replace(/^\/[^/]+\//, "/en/");
                     requireCondition(
