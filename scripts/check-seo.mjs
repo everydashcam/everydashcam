@@ -40,7 +40,12 @@ function isNoIndex(doc) {
 }
 
 function hasYandexNoIndex(doc) {
-    return metaValues(doc, "yandex").some((value) => NOINDEX.test(value));
+    const head = elements(doc, "head")[0];
+    if (!head) return false;
+    return elements(head, "meta").some(
+        (node) =>
+            node.getAttribute("name")?.toLowerCase() === "yandex" && NOINDEX.test(node.getAttribute("content") ?? ""),
+    );
 }
 
 function localeSegment(pathname) {
@@ -158,15 +163,27 @@ function pathPattern(source) {
     );
 }
 
+const DIRECTIVE_WITH_VALUE = /^(?:max-snippet|max-image-preview|max-video-preview|unavailable_after)$/i;
+
+function headerNoIndexTargetsGoogle(value) {
+    const trimmed = value.trim();
+    const botPrefix = /^([a-z0-9_-]+)\s*:\s*(.*)$/i.exec(trimmed);
+    if (!botPrefix || DIRECTIVE_WITH_VALUE.test(botPrefix[1])) return NOINDEX.test(trimmed);
+    const [, bot, directives] = botPrefix;
+    return /^googlebot(?:-news)?$/i.test(bot) && NOINDEX.test(directives);
+}
+
 function noIndexHeaderRules(directory) {
     const rules = [];
     let source;
     for (const line of readFileSync(join(directory, "_headers"), "utf8").split(/\r?\n/)) {
         if (!line.trim() || line.trim().startsWith("#")) continue;
         if (!/^\s/.test(line)) source = line.trim();
-        else if (/^\s*X-Robots-Tag\s*:/i.test(line) && NOINDEX.test(line.replace(/^\s*X-Robots-Tag\s*:/i, ""))) {
+        else if (/^\s*X-Robots-Tag\s*:/i.test(line)) {
+            const value = line.replace(/^\s*X-Robots-Tag\s*:/i, "");
+            if (!NOINDEX.test(value)) continue;
             requireCondition(source, "X-Robots-Tag has no matching header rule");
-            rules.push(pathPattern(source));
+            rules.push({ pattern: pathPattern(source), targetsGoogle: headerNoIndexTargetsGoogle(value) });
         }
     }
     return rules;
@@ -369,7 +386,7 @@ function readBuild(directory) {
         if (!globalNoIndex && canonical.href === actual.href) {
             requireCondition(!hasSearchNoIndex(doc), `${actual.href}: indexable page has a search-engine noindex meta`);
             requireCondition(
-                !headerRules.some((pattern) => pattern.test(route) || pattern.test(actual.href)),
+                !headerRules.some(({ pattern }) => pattern.test(route) || pattern.test(actual.href)),
                 `${actual.href}: indexable page has an X-Robots-Tag noindex header`,
             );
         }
@@ -401,7 +418,7 @@ function readBuild(directory) {
             );
         }
     }
-    return { directory, origin, globalNoIndex, entries, pages, redirects };
+    return { directory, origin, globalNoIndex, entries, pages, redirects, headerRules };
 }
 
 function check() {
@@ -431,6 +448,29 @@ function check() {
             if (match && page.canonical.href === href) ownedMirrorLocales.add(match[1]);
         }
         requireCondition(ownedMirrorLocales.size > 0, `${mirrorBuild.origin}: paired mirror owns no locale`);
+        const rawMirrorConfig = process.env.SEO_MIRROR_CONFIG?.trim();
+        if (rawMirrorConfig) {
+            let mirrorConfig;
+            try {
+                mirrorConfig = JSON.parse(rawMirrorConfig);
+            } catch {
+                throw new Error("SEO_MIRROR_CONFIG must be valid JSON");
+            }
+            requireCondition(
+                mirrorConfig?.origin === mirrorBuild.origin,
+                `${mirrorBuild.origin}: mirror origin differs from SEO_MIRROR_CONFIG (${mirrorConfig?.origin})`,
+            );
+            requireCondition(
+                Array.isArray(mirrorConfig?.localeSegments) && mirrorConfig.localeSegments.length > 0,
+                "SEO_MIRROR_CONFIG.localeSegments must be a non-empty array",
+            );
+            const configured = [...new Set(mirrorConfig.localeSegments)].sort();
+            const actual = [...ownedMirrorLocales].sort();
+            requireCondition(
+                configured.length === actual.length && configured.every((segment, index) => segment === actual[index]),
+                `${mirrorBuild.origin}: mirror owned locales (${actual.join(", ")}) differ from SEO_MIRROR_CONFIG (${configured.join(", ")})`,
+            );
+        }
         for (const [href, page] of mirrorBuild.pages) {
             const segment = localeSegment(page.actual.pathname);
             const localeHome = segment ? mirrorBuild.pages.get(`${mirrorBuild.origin}/${segment}/`) : null;
@@ -447,6 +487,13 @@ function check() {
                     `${href}: unpaired mirror page must target primary ${primaryCounterpart}`,
                 );
                 requireCondition(hasYandexNoIndex(page.doc), `${href}: unpaired mirror page must carry Yandex noindex`);
+                requireCondition(
+                    !mirrorBuild.headerRules.some(
+                        ({ pattern, targetsGoogle }) =>
+                            targetsGoogle && (pattern.test(page.actual.pathname) || pattern.test(href)),
+                    ),
+                    `${href}: unpaired mirror page has a Google-blocking X-Robots-Tag noindex header`,
+                );
             }
         }
     }

@@ -622,7 +622,7 @@ const PAGES: CameraPage[] = [
         models: ["MOLA N3", "Z50", "Z60 Pro"],
         features: MULTI_CAMERA_FEATURES,
         en: {
-            title: "DDPAI video & GPS player — MOLA N3, Z50, Z60 Pro",
+            title: "DDPAI MOLA N3 & Z50 video, Z60 Pro GPS player",
             description:
                 "Open DDPAI MOLA N3 and Z50 videos locally. Z60 Pro GPS files are supported too; keep matching route files with the original recordings.",
             lead: "Review DDPAI MOLA N3 and Z50 videos in your browser. Z60 Pro stores readable GPS in separate files, which may need copying from the camera itself.",
@@ -632,7 +632,7 @@ const PAGES: CameraPage[] = [
                 "Open 200video and 203gps from their common parent, preserving .gpx and .git files and subfolders. If Z60 Pro GPS files are missing from the SD card, connect the camera by USB and check its internal DCIM/203gps folder; storage can vary by firmware.",
         },
         ru: {
-            title: "Плеер видео и GPS DDPAI MOLA N3, Z50 и Z60 Pro",
+            title: "Плеер DDPAI MOLA N3, Z50 и GPS Z60 Pro",
             description:
                 "Открой видео DDPAI MOLA N3 и Z50 локально. GPS-файлы Z60 Pro тоже поддерживаются: сохрани файлы маршрута вместе с исходными записями.",
             lead: "Смотри видео DDPAI MOLA N3 и Z50 в браузере. У Z60 Pro GPS читается из отдельных файлов: их может потребоваться скопировать с самой камеры.",
@@ -642,7 +642,7 @@ const PAGES: CameraPage[] = [
                 "Открой общую родительскую папку для 200video и 203gps, сохранив файлы .gpx и .git и подпапки. Если на SD-карте Z60 Pro нет GPS-файлов, подключи камеру по USB и проверь DCIM/203gps во внутренней памяти; расположение зависит от прошивки.",
         },
         pl: {
-            title: "Odtwarzacz DDPAI MOLA N3, Z50 i Z60 Pro (GPS)",
+            title: "Odtwarzacz DDPAI MOLA N3, Z50 i GPS Z60 Pro",
             description:
                 "Otwórz lokalnie filmy DDPAI MOLA N3 i Z50 oraz pliki GPS Z60 Pro. Zachowaj pliki trasy razem z oryginalnymi nagraniami.",
             lead: "Oglądaj filmy DDPAI MOLA N3 i Z50 w przeglądarce. Z60 Pro zapisuje odczytywane dane GPS w osobnych plikach, które czasem trzeba skopiować bezpośrednio z kamery.",
@@ -652,7 +652,7 @@ const PAGES: CameraPage[] = [
                 "Otwórz wspólny folder nadrzędny dla 200video i 203gps, zachowując pliki .gpx i .git oraz podfoldery. Jeśli na karcie SD kamery Z60 Pro brakuje plików GPS, podłącz kamerę przez USB i sprawdź folder DCIM/203gps w jej pamięci wewnętrznej; miejsce zapisu może zależeć od oprogramowania kamery.",
         },
         zh: {
-            title: "DDPAI MOLA N3、Z50 和 Z60 Pro 视频与 GPS 播放器",
+            title: "DDPAI MOLA N3、Z50 视频与 Z60 Pro GPS 播放器",
             description:
                 "在本地打开 DDPAI MOLA N3 和 Z50 视频。也支持 Z60 Pro GPS 文件；请将对应的路线文件与原始录像保存在一起。",
             lead: "在浏览器中查看 DDPAI MOLA N3 和 Z50 视频。Z60 Pro 将可读取的 GPS 数据保存在单独的文件中，可能需要直接从摄像头复制这些文件。",

@@ -65,7 +65,7 @@ ${htmlAlternates}${robots}
     return files;
 }
 
-function validate(...artifacts: Record<string, string>[]): { status: number | null; output: string } {
+function validateWithEnv(envOverrides: Record<string, string>, ...artifacts: Record<string, string>[]): { status: number | null; output: string } {
     const inputs = artifacts.map((files) => {
         const directory = mkdtempSync(join(tmpdir(), "everydashcam-seo-artifacts-"));
         directories.push(directory);
@@ -76,9 +76,17 @@ function validate(...artifacts: Record<string, string>[]): { status: number | nu
         }
         return directory;
     });
-    const result = spawnSync(process.execPath, [VALIDATOR, ...inputs], { encoding: "utf8", timeout: 10_000 });
+    const result = spawnSync(process.execPath, [VALIDATOR, ...inputs], {
+        encoding: "utf8",
+        timeout: 10_000,
+        env: { ...process.env, SEO_MIRROR_CONFIG: "", ...envOverrides },
+    });
     expect(result.error, "validator completes without process errors").toBeUndefined();
     return { status: result.status, output: result.stdout + result.stderr };
+}
+
+function validate(...artifacts: Record<string, string>[]): { status: number | null; output: string } {
+    return validateWithEnv({}, ...artifacts);
 }
 
 function replaceArtifact(files: Record<string, string>, path: string, oldValue: string, newValue: string): void {
@@ -266,6 +274,32 @@ describe("paired regional SEO artifacts", () => {
         const missingYandex = makePartialPair();
         replaceArtifact(missingYandex[1], "en/index.html", '<meta name="yandex" content="noindex">', "");
         expectPairRejected(missingYandex, "unpaired mirror page must carry Yandex noindex");
+
+        const propertyYandex = makePartialPair();
+        replaceArtifact(propertyYandex[1], "en/index.html", '<meta name="yandex" content="noindex">', '<meta property="yandex" content="noindex">');
+        expectPairRejected(propertyYandex, "unpaired mirror page must carry Yandex noindex");
+
+        const bodyYandex = makePartialPair();
+        replaceArtifact(bodyYandex[1], "en/index.html", '<meta name="yandex" content="noindex">', "");
+        replaceArtifact(bodyYandex[1], "en/index.html", "<body>", '<body><meta name="yandex" content="noindex">');
+        expectPairRejected(bodyYandex, "unpaired mirror page must carry Yandex noindex");
+
+        for (const header of ["noindex", "googlebot: none", "max-image-preview:large, noindex"]) {
+            const blockedHeader = makePartialPair();
+            blockedHeader[1]._headers += `/en/*\n  X-Robots-Tag: ${header}\n`;
+            expectPairRejected(blockedHeader, "unpaired mirror page has a Google-blocking X-Robots-Tag noindex header");
+        }
+        const yandexHeader = makePartialPair();
+        yandexHeader[1]._headers += "/en/*\n  X-Robots-Tag: yandex: noindex\n";
+        const yandexHeaderResult = validate(...yandexHeader);
+        expect(yandexHeaderResult.status, yandexHeaderResult.output).toBe(0);
+
+        const matchingConfig = validateWithEnv({ SEO_MIRROR_CONFIG: JSON.stringify({ origin: MIRROR_ORIGIN, localeSegments: ["ru"] }) }, ...makePartialPair());
+        expect(matchingConfig.status, matchingConfig.output).toBe(0);
+
+        const missingConfiguredLocale = validateWithEnv({ SEO_MIRROR_CONFIG: JSON.stringify({ origin: MIRROR_ORIGIN, localeSegments: ["en", "ru"] }) }, ...makePartialPair());
+        expect(missingConfiguredLocale.status, missingConfiguredLocale.output).toBe(1);
+        expect(missingConfiguredLocale.output).toContain("mirror owned locales (ru) differ from SEO_MIRROR_CONFIG (en, ru)");
 
         const droppedSubpage = makePartialPair();
         const subAlternates = `<link rel="alternate" hreflang="en" href="${PRIMARY_ORIGIN}/en/sub/"><link rel="alternate" hreflang="ru" href="${PRIMARY_ORIGIN}/ru/sub/"><link rel="alternate" hreflang="x-default" href="${PRIMARY_ORIGIN}/en/sub/">`;
