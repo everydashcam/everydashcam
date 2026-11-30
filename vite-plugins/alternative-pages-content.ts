@@ -745,6 +745,110 @@ export const COMMUNITY_ALT_CONTENT: Record<AltSlug, Partial<Record<Lang, AltLoca
             "whenStay": "Se você quer a maior cobertura de câmeras, detalhe forense profundo — altitude, número de satélites, HDOP, geotags com geocodificação reversa — ou um app de desktop dedicado que você pode rodar offline sem navegador, o Dashcam Viewer vale o seu preço. Ele recebe manutenção ativa e dá suporte a muitas marcas que o everydashcam ainda não tem. O everydashcam mira no caso comum: grátis, instantâneo, no navegador.",
             "ctaPrimary": "Abra suas gravações",
         },
+        "uk": {
+            "title": "Альтернатива Dashcam Viewer — безкоштовно в браузері | everydashcam",
+            "metaDescription": "Безкоштовна альтернатива Dashcam Viewer у браузері: карта GPS, графік швидкості, синхронні камери й локальна обробка без встановлення.",
+            "ogTitle": "Безкоштовна альтернатива Dashcam Viewer — у браузері",
+            "ogDescription": "Dashcam Viewer — зріла програма для комп’ютера. everydashcam — безкоштовна браузерна альтернатива для щоденного перегляду.",
+            "h1": "Безкоштовна альтернатива Dashcam Viewer — у браузері, без встановлення",
+            "lead": "Dashcam Viewer від Earthshine — добре зроблений мультибрендовий плеєр для Windows і macOS із безкоштовним і платними тарифами. everydashcam безкоштовно закриває щоденний перегляд у браузері: відкрий SD-карту, переглянь маршрут і графіки швидкості та перевантажень, синхронно ввімкни кілька камер і виріж фрагмент. Без встановлення, акаунта й завантаження файлів на сервер.",
+            "cardHint": "Зрілий десктопний плеєр; everydashcam підходить для швидкого перегляду в браузері",
+            "whatItIs": "Dashcam Viewer від Earthshine Software — активно підтримуваний застосунок для Windows і macOS із тарифами Free, Plus і Pro. Він працює з широким каталогом реєстраторів, синхронізує відео, показує маршрут на OpenStreetMap і докладні графіки швидкості, відстані, висоти й кількості супутників, а також експортує GPS у кількох форматах. Це інструмент для глибшого аналізу на комп’ютері; everydashcam зосереджений на швидкому локальному перегляді без встановлення.",
+            "comparisonIntro": "Dashcam Viewer глибший у криміналістичних деталях. Ось де безкоштовний браузерний інструмент має перевагу для щоденного перегляду.",
+            "compareRows": [
+                {
+                    "dimension": "Ціна",
+                    "us": {
+                        "mark": "yes",
+                        "note": "Безкоштовно"
+                    },
+                    "them": {
+                        "mark": "partial",
+                        "note": "Тариф Free; платні Plus і Pro"
+                    }
+                },
+                {
+                    "dimension": "Як запускається",
+                    "us": {
+                        "mark": "yes",
+                        "note": "У браузері — нічого не треба встановлювати"
+                    },
+                    "them": {
+                        "mark": "partial",
+                        "note": "Нативний десктопний застосунок"
+                    }
+                },
+                {
+                    "dimension": "Платформи",
+                    "us": {
+                        "mark": "yes",
+                        "note": "Windows, Mac, Linux, мобільні"
+                    },
+                    "them": {
+                        "mark": "partial",
+                        "note": "Десктоп Windows і macOS"
+                    }
+                },
+                {
+                    "dimension": "Карта GPS",
+                    "us": {
+                        "mark": "yes",
+                        "note": "Інтерактивна карта маршруту"
+                    },
+                    "them": {
+                        "mark": "yes",
+                        "note": "Карта маршруту OpenStreetMap"
+                    }
+                },
+                {
+                    "dimension": "Камер одночасно",
+                    "us": {
+                        "mark": "yes",
+                        "note": "Розкладки для кількох камер"
+                    },
+                    "them": {
+                        "mark": "partial",
+                        "note": "До двох камер"
+                    }
+                },
+                {
+                    "dimension": "Підтримка камер",
+                    "us": {
+                        "mark": "partial",
+                        "note": "70mai, Viofo, BlackVue, GoPro, Garmin, Vantrue, Thinkware та інші"
+                    },
+                    "them": {
+                        "mark": "yes",
+                        "note": "Дуже широкий каталог"
+                    }
+                },
+                {
+                    "dimension": "Обрізання й експорт із GPS",
+                    "us": {
+                        "mark": "yes",
+                        "note": "Так"
+                    },
+                    "them": {
+                        "mark": "yes",
+                        "note": "Так"
+                    }
+                },
+                {
+                    "dimension": "Нічого не завантажується",
+                    "us": {
+                        "mark": "yes",
+                        "note": "Лише локально"
+                    },
+                    "them": {
+                        "mark": "yes",
+                        "note": "Лише локально"
+                    }
+                }
+            ],
+            "whenStayTitle": "Коли Dashcam Viewer підходить краще",
+            "whenStay": "Якщо потрібне найширше охоплення камер, докладний аналіз даних — висота, кількість супутників, HDOP, геомітки зі зворотним геокодуванням — або окремий десктопний застосунок, що працює офлайн без браузера, Dashcam Viewer відпрацьовує свою ціну. Його активно підтримують, і він підтримує багато брендів, яких в everydashcam поки немає. everydashcam розрахований на типовий випадок: безкоштовно, одразу, у браузері.",
+            "ctaPrimary": "Відкрити свої записи"
+        },
         "zh": {
             "title": "Dashcam Viewer 替代方案——免费、无需安装、在浏览器里 | everydashcam",
             "metaDescription": "免费的 Dashcam Viewer 浏览器替代方案：GPS 地图、图表、多路摄像头同步和本地处理，无需安装。",
@@ -1270,6 +1374,66 @@ export const COMMUNITY_ALT_CONTENT: Record<AltSlug, Partial<Record<Lang, AltLoca
             "whenStayTitle": "Quando o Telemetry Overlay é a melhor ferramenta",
             "whenStay": "O Telemetry Overlay é a melhor ferramenta quando você quer produzir um vídeo com overlay caprichado — ele tem uma biblioteca de medidores muito mais ampla, dá suporte a câmeras de ação (GoPro, DJI, Insta360) e a muitos formatos de dados externos (GPX, FIT, NMEA), e exporta formatos de qualidade de transmissão (ProRes, PNG com alfa). O overlay do everydashcam é deliberadamente simples: velocidade, coordenadas e um minimapa gravados sobre o seu clipe de dashcam. Para produção de medidores de câmera de ação, o Telemetry Overlay (uma ferramenta paga e instalada) é a escolha certa; para uma revisão de dashcam gratuita e instantânea e um overlay básico no navegador, o everydashcam encaixa.",
             "ctaPrimary": "Abra suas gravações",
+        },
+        "uk": {
+            "title": "Альтернатива Telemetry Overlay для реєстратора | everydashcam",
+            "metaDescription": "Переглядай GPS реєстратора й додавай просте накладання швидкості та карти в браузері. Безкоштовно, без встановлення й завантаження.",
+            "ogTitle": "Безкоштовна альтернатива Telemetry Overlay для реєстратора",
+            "ogDescription": "Telemetry Overlay — платна десктопна програма для накладань. Для записів реєстратора everydashcam читає GPS і наносить накладання швидкості й карти безкоштовно, у браузері.",
+            "h1": "Безкоштовна браузерна альтернатива Telemetry Overlay — для записів реєстратора",
+            "lead": "Telemetry Overlay — потужна платна програма для комп’ютера, яка додає показники датчиків на відео з екшн-камер. Якщо в тебе запис із відеореєстратора й треба побачити маршрут, швидкість і перевантаження або додати на відео швидкість і карту, everydashcam зробить це безкоштовно просто в браузері, прочитавши GPS із карти пам’яті. Без ліцензії та встановлення. Для складної роботи з даними датчиків Telemetry Overlay все ж потужніший.",
+            "cardHint": "Платна десктопна програма накладань; everydashcam читає GPS реєстратора безкоштовно в браузері",
+            "whatItIs": "Telemetry Overlay від Goprotelemetryextractor — платний застосунок для Windows, macOS і Linux. Він поєднує відео з телеметрією екшн-камер і зовнішніми файлами GPX, FIT і NMEA, пропонує сотні налаштовуваних індикаторів і експортує готове відео. Офіційна пробна версія працює три дні й додає водяний знак. Це інструмент для створення відео з накладеними даними; everydashcam — інтерактивний плеєр із простим експортом фрагментів.",
+            "comparisonIntro": "Telemetry Overlay пропонує більше індикаторів і налаштувань. Ось де безкоштовний браузерний інструмент має перевагу саме для записів реєстратора.",
+            "compareRows": [
+                {
+                    "dimension": "Ціна",
+                    "us": {
+                        "mark": "yes",
+                        "note": "Безкоштовно"
+                    },
+                    "them": {
+                        "mark": "no",
+                        "note": "Платно, разова ліцензія (пробна версія з водяним знаком)"
+                    }
+                },
+                {
+                    "dimension": "Як запускається",
+                    "us": {
+                        "mark": "yes",
+                        "note": "У браузері — нічого не треба встановлювати"
+                    },
+                    "them": {
+                        "mark": "no",
+                        "note": "Встановлення на десктоп (Windows/Mac/Linux)"
+                    }
+                },
+                {
+                    "dimension": "Накладання швидкості/GPS + експорт",
+                    "us": {
+                        "mark": "yes",
+                        "note": "Швидкість, координати, мінікарта"
+                    },
+                    "them": {
+                        "mark": "yes",
+                        "note": "Велика бібліотека індикаторів"
+                    }
+                },
+                {
+                    "dimension": "Налаштування індикаторів і додаткові датчики",
+                    "us": {
+                        "mark": "partial",
+                        "note": "Швидкість, GPS, перевантаження"
+                    },
+                    "them": {
+                        "mark": "yes",
+                        "note": "Сотні індикаторів, багато джерел даних"
+                    }
+                }
+            ],
+            "whenStayTitle": "Коли Telemetry Overlay — кращий вибір",
+            "whenStay": "Telemetry Overlay кращий, коли треба підготувати ретельно оформлене відео з накладеними даними: у нього значно ширша бібліотека індикаторів, підтримка екшн-камер (GoPro, DJI, Insta360) і багатьох зовнішніх форматів даних (GPX, FIT, NMEA), а також експорт у формати для телемовлення (ProRes, alpha-PNG). Накладання everydashcam навмисно просте: швидкість, координати й мінікарта поверх кліпу з реєстратора. Для створення відео з показниками датчиків екшн-камери Telemetry Overlay (платний, встановлюваний) — правильний вибір; для безкоштовного швидкого перегляду записів реєстратора й простого накладання в браузері підходить everydashcam.",
+            "ctaPrimary": "Відкрити свої записи"
         },
         "zh": {
             "title": "Telemetry Overlay 替代方案 — 浏览器里免费的行车记录仪 GPS 叠加 | everydashcam",
@@ -2061,6 +2225,110 @@ export const COMMUNITY_ALT_CONTENT: Record<AltSlug, Partial<Record<Lang, AltLoca
         "whenStay": "O CamGeoPlayer serve bem no Windows para reproduzir vídeos em sequência ao lado da rota GPS. Depois de descompactado, funciona localmente e sem conta. O everydashcam acrescenta várias plataformas, gráficos, sincronização, agrupamento de viagens e exportação.",
         "ctaPrimary": "Abra suas gravações",
     },
+    "uk": {
+        "title": "Альтернатива CamGeoPlayer — безкоштовно в браузері | everydashcam",
+        "metaDescription": "Безкоштовна альтернатива CamGeoPlayer у браузері: карта GPS, графік швидкості, синхронні камери й експорт кліпу. Без .NET і встановлення.",
+        "ogTitle": "Безкоштовна альтернатива CamGeoPlayer — у браузері",
+        "ogDescription": "CamGeoPlayer — безкоштовний плеєр для Windows від незалежного розробника, що показує GPS реєстратора на карті. everydashcam робить це в браузері — плюс графік швидкості й експорт кліпу.",
+        "h1": "Безкоштовна альтернатива CamGeoPlayer — більше можливостей просто в браузері",
+        "lead": "CamGeoPlayer — безкоштовна програма для Windows, яка читає GPS із відео реєстратора й малює маршрут на карті. everydashcam робить це просто в браузері й додає графіки швидкості та перевантажень, синхронний перегляд камер, автоматичне групування записів у поїздки й експорт кліпу з GPS. CamGeoPlayer залишається локальним плеєром для однієї задачі; everydashcam закриває ширший сценарій перегляду без завантаження програми.",
+        "cardHint": "Безкоштовний плеєр із GPS для Windows; в everydashcam ще графіки, синхронізація й експорт",
+        "whatItIs": "CamGeoPlayer — безкоштовна програма для Windows, якій потрібен .NET 4.8. Вона ставить відео в чергу, відтворює їх по черзі, видобуває вбудований GPS через ExifTool і малює маршрут на OpenStreetMap за допомогою Leaflet. Інсталятора немає: офіційний zip треба розпакувати й запустити. На сайті проєкту останньою вказано Beta 1.1 від 30 січня 2024 року.",
+        "comparisonIntro": "Обидва застосунки безкоштовні й показують GPS-маршрут на карті. Ось що додає everydashcam — і де його простіше запустити.",
+        "compareRows": [
+            {
+                "dimension": "Ціна",
+                "us": {
+                    "mark": "yes",
+                    "note": "Безкоштовно"
+                },
+                "them": {
+                    "mark": "yes",
+                    "note": "Безкоштовно"
+                }
+            },
+            {
+                "dimension": "Працює на Mac, Linux і мобільних",
+                "us": {
+                    "mark": "yes",
+                    "note": "Будь-який сучасний браузер"
+                },
+                "them": {
+                    "mark": "no",
+                    "note": "Лише Windows (потрібен .NET)"
+                }
+            },
+            {
+                "dimension": "Нічого не завантажувати й не встановлювати",
+                "us": {
+                    "mark": "yes",
+                    "note": "Відкривається в браузері"
+                },
+                "them": {
+                    "mark": "partial",
+                    "note": "Завантажити zip, розпакувати й запустити"
+                }
+            },
+            {
+                "dimension": "Остання вказана версія",
+                "us": {
+                    "mark": "yes",
+                    "note": "Активно розвивається"
+                },
+                "them": {
+                    "mark": "partial",
+                    "note": "Beta 1.1 (січень 2024)"
+                }
+            },
+            {
+                "dimension": "Маршрут GPS на карті",
+                "us": {
+                    "mark": "yes",
+                    "note": "Живий, синхронно"
+                },
+                "them": {
+                    "mark": "yes",
+                    "note": "Leaflet + OpenStreetMap"
+                }
+            },
+            {
+                "dimension": "Графік швидкості й перевантажень",
+                "us": {
+                    "mark": "yes",
+                    "note": "Так"
+                },
+                "them": {
+                    "mark": "no",
+                    "note": "Лише карта"
+                }
+            },
+            {
+                "dimension": "Передня, задня й салонна камери синхронно",
+                "us": {
+                    "mark": "yes",
+                    "note": "Розкладки для кількох камер"
+                },
+                "them": {
+                    "mark": "no",
+                    "note": "Відтворює по одному відео"
+                }
+            },
+            {
+                "dimension": "Обрізати й зберегти кліп із GPS",
+                "us": {
+                    "mark": "yes",
+                    "note": "Так"
+                },
+                "them": {
+                    "mark": "no",
+                    "note": "Лише перегляд"
+                }
+            }
+        ],
+        "whenStayTitle": "Коли CamGeoPlayer — добрий вибір",
+        "whenStay": "CamGeoPlayer — безкоштовний локальний інструмент для однієї задачі. Якщо в тебе Windows і потрібен послідовний перегляд відео поруч із маршрутом GPS, після розпакування він справляється без акаунта. everydashcam додає роботу на різних платформах, графіки, синхронізацію камер, автоматичне групування поїздок і експорт кліпів.",
+        "ctaPrimary": "Відкрити свої записи"
+    },
     "zh": {
         "title": "CamGeoPlayer 替代方案——免费、无需下载，在浏览器里运行 | everydashcam",
         "metaDescription": "免费的 CamGeoPlayer 浏览器替代方案：无需 .NET 或安装，提供 GPS 地图、速度图表、多摄像头同步播放和片段导出。",
@@ -2316,6 +2584,27 @@ export const COMMUNITY_ALT_LABELS: Partial<Record<Lang, AltSharedLabels>> = {
         "footerTerms": "Termos de uso",
         "footerHome": "everydashcam.app"
     },
+    "uk": {
+        "backToPlayer": "← До плеєра",
+        "breadcrumbHome": "Головна",
+        "breadcrumbAlternatives": "Альтернативи",
+        "whatItIsHeading": "Що таке {name}?",
+        "comparisonHeading": "{name} проти everydashcam",
+        "compareColUs": "everydashcam",
+        "officialSiteLabel": "Офіційний сайт ↗",
+        "howHeading": "Перехід на everydashcam",
+        "howSteps": [
+            "Дістань SD-карту з реєстратора й встав у комп’ютер.",
+            "Відкрий everydashcam.app у будь-якому сучасному браузері.",
+            "Перетягни всю папку з SD-карти на сторінку — вона сама все розбере й відтворить."
+        ],
+        "howSecondaryCta": "Спробувати",
+        "otherToolsHeading": "Інші програми, які замінює everydashcam",
+        "camerasLink": "Підтримувані камери",
+        "footerPrivacy": "Політика конфіденційності",
+        "footerTerms": "Умови використання",
+        "footerHome": "everydashcam.app"
+    },
     "zh": {
         "backToPlayer": "← 返回播放器",
         "breadcrumbHome": "首页",
@@ -2395,6 +2684,14 @@ export const COMMUNITY_ALT_INDEX: Partial<Record<Lang, AltIndexLocale>> = {
         "ogDescription": "Compare o everydashcam com Dashcam Viewer, CamGeoPlayer e Telemetry Overlay — grátis, no seu navegador.",
         "h1": "Alternativas gratuitas e no navegador a ferramentas populares de dashcam",
         "lead": "Vindo de outro visualizador de dashcam? O everydashcam reproduz suas gravações no navegador — grátis, sem nada para instalar — com um mapa GPS sincronizado, um gráfico de velocidade e força G, e reprodução de várias câmeras. Veja como ele se compara às ferramentas que as pessoas usam hoje."
+    },
+    "uk": {
+        "title": "Безкоштовні альтернативи плеєрам реєстратора | everydashcam",
+        "metaDescription": "Порівняй everydashcam із Dashcam Viewer, CamGeoPlayer і Telemetry Overlay: карта GPS, графік швидкості й робота без встановлення.",
+        "ogTitle": "Безкоштовна альтернатива плеєрам реєстратора в браузері",
+        "ogDescription": "Порівняй everydashcam із Dashcam Viewer, CamGeoPlayer і Telemetry Overlay — безкоштовно й просто в браузері.",
+        "h1": "Безкоштовні альтернативи популярним програмам для реєстратора",
+        "lead": "Переходиш з іншого плеєра для відеореєстратора? everydashcam показує записи просто в браузері — безкоштовно й без встановлення — разом із синхронною картою GPS, графіком швидкості й перевантажень і кількома камерами. Ось як він виглядає поруч із програмами, якими користуються сьогодні."
     },
     "zh": {
         "title": "行车记录仪播放器的免费替代方案——就在你的浏览器里 | everydashcam",

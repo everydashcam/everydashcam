@@ -580,6 +580,7 @@ const SHARED_LABELS: Partial<Record<Lang, FeatureSharedLabels>> = {
 const FEATURE_DISCLAIMER: Record<Lang, string> = {
     en: "All product names are trademarks of their respective owners. everydashcam is independent and not affiliated with, endorsed by or sponsored by them.",
     ru: "Все названия продуктов — товарные знаки их владельцев. everydashcam независим, не связан с ними, не одобрен и не спонсируется ими.",
+    uk: "Усі назви продуктів — торговельні марки їхніх власників. everydashcam незалежний, не пов’язаний із ними, не схвалений і не спонсорований ними.",
     de: "Alle Produktnamen sind Marken ihrer jeweiligen Inhaber. everydashcam ist unabhängig und steht in keiner Verbindung zu ihnen, wird von ihnen weder unterstützt noch gesponsert.",
     es: "Todos los nombres de productos son marcas comerciales de sus respectivos propietarios. everydashcam es independiente y no está afiliado a ellos ni cuenta con su respaldo o patrocinio.",
     fr: "Tous les noms de produits sont des marques de leurs propriétaires respectifs. everydashcam est indépendant et n'est ni affilié à eux, ni approuvé ou sponsorisé par eux.",

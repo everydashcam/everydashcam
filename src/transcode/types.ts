@@ -122,7 +122,7 @@ export interface OverlayPipelineArgs {
     monthsShort: readonly string[];
     /** Script the overlay locale needs, so the worker loads the matching font
      *  subset: "latin" covers en/de/es/pt/fr/pl (and the zh/ja/ko English
-     *  fallback); "cyrillic" adds the ru glyphs. */
+     *  fallback); "cyrillic" adds the ru and uk glyphs. */
     localeScript: "latin" | "cyrillic";
     /** Visual system applied to every widget. See OverlayStyleId. */
     style: OverlayStyleId;

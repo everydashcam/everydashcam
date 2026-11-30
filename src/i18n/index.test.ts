@@ -116,6 +116,11 @@ describe("detectInitialLang", () => {
         expect(detectInitialLang()).toBe("ko");
     });
 
+    it("detects uk from navigator.language with uk-UA prefix", () => {
+        vi.stubGlobal("navigator", { language: "uk-UA" });
+        expect(detectInitialLang()).toBe("uk");
+    });
+
     it("falls back to en for unsupported navigator language", () => {
         // Thai is not supported - should fall back to en, not guess.
         vi.stubGlobal("navigator", { language: "th-TH" });
@@ -206,6 +211,12 @@ describe("getDateLocale", () => {
         localStorage.setItem("everydashcam:lang", "ko");
         const { getDateLocale } = await loadI18n();
         expect(getDateLocale()).toBe("ko-KR");
+    });
+
+    it("returns uk-UA for ukrainian", async () => {
+        localStorage.setItem("everydashcam:lang", "uk");
+        const { getDateLocale } = await loadI18n();
+        expect(getDateLocale()).toBe("uk-UA");
     });
 });
 

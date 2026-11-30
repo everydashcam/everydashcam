@@ -6,6 +6,7 @@ export const DOCUMENT_DESCRIPTIONS: Record<DocumentSlug, Record<Lang, string>> =
     privacy: {
         en: "everydashcam privacy policy: how recordings are handled, analytics and crash reporting, data retention and your rights under GDPR / CCPA.",
         ru: "Политика конфиденциальности everydashcam: обработка записей, аналитика и отчёты о сбоях, хранение данных и твои права по GDPR / CCPA.",
+        uk: "Політика конфіденційності everydashcam: обробка записів, аналітика та звіти про збої, зберігання даних і твої права за GDPR / CCPA.",
         de: "Datenschutzerklärung von everydashcam: Umgang mit Aufnahmen, Analysen und Absturzberichten, Datenspeicherung und deine Rechte nach DSGVO / CCPA.",
         es: "Política de privacidad de everydashcam: grabaciones, análisis e informes de fallos, conservación de datos y tus derechos según el RGPD / CCPA.",
         fr: "Politique de confidentialité d’everydashcam : enregistrements, statistiques et rapports de plantage, conservation des données et droits RGPD / CCPA.",
@@ -18,6 +19,7 @@ export const DOCUMENT_DESCRIPTIONS: Record<DocumentSlug, Record<Lang, string>> =
     terms: {
         en: "everydashcam terms of use: a free dashcam viewer in your browser, provided as is. Your recordings stay on your device and remain yours.",
         ru: "Условия использования everydashcam: бесплатный просмотр записей регистратора в браузере без гарантий. Записи остаются на твоём устройстве и принадлежат тебе.",
+        uk: "Умови використання everydashcam: безкоштовний перегляд записів реєстратора в браузері без гарантій. Записи залишаються на твоєму пристрої й належать тобі.",
         de: "Nutzungsbedingungen von everydashcam: kostenlose Dashcam-Wiedergabe im Browser, ohne Gewährleistung. Deine Aufnahmen bleiben auf deinem Gerät und gehören dir.",
         es: "Condiciones de uso de everydashcam: visor gratuito de grabaciones en el navegador, sin garantías. Tus grabaciones se quedan en tu dispositivo y siguen siendo tuyas.",
         fr: "Conditions d’utilisation d’everydashcam : lecteur gratuit dans le navigateur, sans garantie. Tes enregistrements restent sur ton appareil et t’appartiennent.",
@@ -30,6 +32,7 @@ export const DOCUMENT_DESCRIPTIONS: Record<DocumentSlug, Record<Lang, string>> =
     "add-my-camera": {
         en: "Help me add support for your dashcam: send the file list from your memory card and original recordings, exactly as the camera saved them.",
         ru: "Помоги добавить поддержку твоего регистратора: пришли список файлов с карты памяти и оригинальные записи в том виде, как их сохранила камера.",
+        uk: "Допоможи додати підтримку твого реєстратора: надішли список файлів із карти пам’яті й оригінальні записи в тому вигляді, як їх зберегла камера.",
         de: "Hilf mir, deine Dashcam zu unterstützen: Sende die Dateiliste deiner Speicherkarte und Originalaufnahmen, genau so, wie die Kamera sie gespeichert hat.",
         es: "Ayúdame a añadir tu cámara: envía la lista de archivos de la tarjeta y grabaciones originales, tal como las guardó la cámara.",
         fr: "Aide-moi à prendre en charge ta caméra : envoie la liste des fichiers de ta carte mémoire et les enregistrements originaux, tels que la caméra les a sauvegardés.",

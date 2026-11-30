@@ -8,8 +8,8 @@
 // It needs this small standalone set instead.
 //
 // The per-locale dictionaries (langBanner.* keys) remain the source of truth.
-// This map duplicates just those 4 keys × 10 locales (~1 KB) so the banner does
-// NOT pull all 10 full dictionaries into the bundle (which would defeat the
+// This map duplicates just those 4 keys × every locale (~1 KB) so the banner does
+// NOT pull every full dictionary into the bundle (which would defeat the
 // baked-island optimization). banner-copy.test.ts asserts every value here
 // equals the dictionary's, so any drift fails the test.
 
@@ -80,6 +80,12 @@ export const BANNER_COPY: Record<Lang, BannerCopyEntry> = {
         open: "Открыть",
         dismiss: "Закрыть",
         regionLabel: "предложение сменить язык",
+    },
+    uk: {
+        message: "Мова сторінки: {urlLang}. Перемкнути на {browserLang}?",
+        open: "Відкрити",
+        dismiss: "Закрити",
+        regionLabel: "пропозиція змінити мову",
     },
     zh: {
         message: "页面语言：{urlLang}。切换到{browserLang}？",

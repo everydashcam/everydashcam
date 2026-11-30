@@ -13,6 +13,7 @@ import { koDict } from "./ko.js";
 import { plDict } from "./pl.js";
 import { ptDict } from "./pt.js";
 import { ruDict } from "./ru.js";
+import { ukDict } from "./uk.js";
 import { SEO_LOCALES, buildLocaleUrl, getDefaultSeoLocale, getSeoLocaleByLang, getSeoLocaleByUrlSegment, parseLangFromPath } from "./seo-config.js";
 import { zhDict } from "./zh.js";
 import type { I18nKey, Lang } from "./index.js";
@@ -27,6 +28,7 @@ const DICTS: Record<Lang, Record<I18nKey, string>> = {
     pl: plDict,
     pt: ptDict,
     ru: ruDict,
+    uk: ukDict,
     zh: zhDict,
 };
 
@@ -41,7 +43,7 @@ describe("seo-config structure", () => {
     });
 
     it("includes exactly the Lang codes - drift between SEO_LOCALES and Lang causes build/runtime bugs", () => {
-        const expected: Lang[] = ["de", "en", "es", "fr", "ja", "ko", "pl", "pt", "ru", "zh"];
+        const expected: Lang[] = ["de", "en", "es", "fr", "ja", "ko", "pl", "pt", "ru", "uk", "zh"];
         const actual = SEO_LOCALES.map((l) => l.lang).sort();
         expect(actual).toEqual(expected.sort());
     });

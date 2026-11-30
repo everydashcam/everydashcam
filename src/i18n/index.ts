@@ -13,7 +13,7 @@
 //    with no app bundle), the island's locale always equals detectInitialLang()
 //    (URL wins) - the two cannot disagree.
 //  - In `vite dev` there is no prerender, so the island is empty; the DEV branch
-//    below imports all 10 dictionaries instead (dev bundle size is irrelevant,
+//    below imports all dictionaries instead (dev bundle size is irrelevant,
 //    and that branch is tree-shaken from production via import.meta.env.DEV).
 //  - t(key, params?) returns the localized string. Compiled IntlMessageFormats
 //    are cached by key - the parse happens once, later .format() calls are fast.
@@ -33,7 +33,7 @@ export { LANGS } from "./languages.js";
 
 const log = createLogger("i18n");
 
-export type Lang = "ru" | "en" | "de" | "es" | "pt" | "fr" | "pl" | "zh" | "ja" | "ko";
+export type Lang = "ru" | "en" | "de" | "es" | "pt" | "fr" | "pl" | "zh" | "ja" | "ko" | "uk";
 export type { I18nKey } from "./keys.js";
 
 const STORAGE_KEY = "everydashcam:lang";
@@ -91,6 +91,7 @@ const LOCALES: Record<Lang, string> = {
     zh: "zh-CN",
     ja: "ja-JP",
     ko: "ko-KR",
+    uk: "uk-UA",
 };
 
 // Cache of compiled templates, keyed by I18nKey. IntlMessageFormat parses the

@@ -26,6 +26,14 @@ const COPY: Record<Lang, CatalogCopy> = {
         optionalGps: "Нужен GPS-приёмник.",
         exportedRecording: "Видео и GPS в экспортированных записях",
     },
+    uk: {
+        openRecordings: "Як відкрити записи",
+        readEnglish: "Докладніше англійською",
+        gps: "Відео й GPS",
+        video: "Відтворення відео",
+        optionalGps: "Потрібен GPS-приймач.",
+        exportedRecording: "Відео й GPS в експортованих записах",
+    },
     de: {
         openRecordings: "Aufnahmen öffnen",
         readEnglish: "Mehr auf Englisch",

@@ -3,6 +3,7 @@ import type { Lang } from "./index.js";
 export const BRAND_DISCLAIMER: Record<Lang, string> = {
     en: "everydashcam is independent and not affiliated with camera manufacturers. Brand names identify products and describe compatibility; trademarks belong to their owners.",
     ru: "everydashcam — независимый проект, не связанный с производителями камер. Названия брендов указаны для обозначения продуктов и их совместимости; права на товарные знаки принадлежат их владельцам.",
+    uk: "everydashcam — незалежний проєкт, не пов’язаний із виробниками камер. Назви брендів наведено для позначення продуктів і їхньої сумісності; права на торговельні марки належать їхнім власникам.",
     de: "everydashcam ist unabhängig und steht in keiner Verbindung zu Kameraherstellern. Markennamen dienen zur Benennung von Produkten und zur Beschreibung ihrer Kompatibilität; die Marken gehören ihren jeweiligen Inhabern.",
     es: "everydashcam es un proyecto independiente, sin afiliación con los fabricantes de cámaras. Los nombres de marcas identifican productos y describen su compatibilidad; las marcas pertenecen a sus respectivos titulares.",
     fr: "everydashcam est indépendant et sans affiliation avec les fabricants de caméras. Les noms de marques servent à identifier les produits et à décrire leur compatibilité ; les marques appartiennent à leurs titulaires respectifs.",

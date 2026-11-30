@@ -135,7 +135,7 @@ export function composeFont(weight: string, px: number, family: string): string 
 // canvas text falls back to a system font. We construct FontFace objects from
 // the self-hosted woff2 files and add them to the worker's font set. Which
 // SUBSETS to load depends on the overlay locale: Latin always (digits, "GPS",
-// km/h and the Latin-script locales) plus Cyrillic for ru. zh/ja/ko fall
+// km/h and the Latin-script locales) plus Cyrillic for ru and uk. zh/ja/ko fall
 // back to English text upstream (no CJK glyph in these fonts), so Latin covers
 // them too. Failure is non-fatal: we log at info and let the fallback draw.
 

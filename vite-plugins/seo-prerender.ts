@@ -58,6 +58,7 @@ import { koDict } from "../src/i18n/ko.js";
 import { plDict } from "../src/i18n/pl.js";
 import { ptDict } from "../src/i18n/pt.js";
 import { ruDict } from "../src/i18n/ru.js";
+import { ukDict } from "../src/i18n/uk.js";
 import { getDefaultSeoLocale, getIndexableSeoLocales, type SeoLocale } from "../src/i18n/seo-config.js";
 import {
     canonicalLocaleUrl,
@@ -118,6 +119,7 @@ const DICTS: Record<Lang, Record<I18nKey, string>> = {
     pl: plDict,
     pt: ptDict,
     ru: ruDict,
+    uk: ukDict,
     zh: zhDict,
 };
 

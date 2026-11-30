@@ -119,7 +119,7 @@ test.describe("landing layout", () => {
 });
 
 test("home links to the camera catalog and comparison hub in every locale", async ({ request }) => {
-    for (const locale of ["en", "ru", "de", "es", "fr", "pl", "pt", "zh", "ja", "ko"] as const) {
+    for (const locale of ["en", "ru", "uk", "de", "es", "fr", "pl", "pt", "zh", "ja", "ko"] as const) {
         const response = await request.get(`/${locale}/`);
         expect(response.ok(), locale).toBe(true);
         const html = await response.text();

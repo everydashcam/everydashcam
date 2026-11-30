@@ -41,6 +41,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "新增对 HP f491x 的支持。",
             ja: "HP f491xに対応しました。",
             ko: "HP f491x 지원이 추가됐어요.",
+            uk: "Додано підтримку HP f491x.",
         },
     },
     {
@@ -57,6 +58,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "全屏时，空格键又能切换播放和暂停了。",
             ja: "フルスクリーンでスペースキーによる再生と一時停止の切り替えが再び使えるようになりました。",
             ko: "전체 화면에서 스페이스바로 다시 재생과 일시 정지를 전환할 수 있어요.",
+            uk: "Пробіл знову перемикає паузу в повноекранному режимі.",
         },
     },
     {
@@ -73,6 +75,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "改进了对行车记录仪 GPS 数据异常的处理。",
             ja: "ドラレコの GPS データに含まれる異常値の処理を改善しました。",
             ko: "블랙박스 GPS 데이터 오류 처리를 개선했어요.",
+            uk: "Покращено обробку збоїв GPS у записах.",
         },
     },
     {
@@ -89,6 +92,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "新增 70mai 录像缺少 GPS 数据时的查找提示。",
             ja: "70mai の録画で GPS データが見つからないときに、探し方を案内するようになりました。",
             ko: "70mai 녹화에 GPS 데이터가 없을 때 파일을 찾는 방법을 안내해요.",
+            uk: "Додано підказку, де шукати GPS-дані для записів 70mai.",
         },
     },
     {
@@ -105,6 +109,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "恢复了使用 HTTP 的自托管站点上的播放功能。",
             ja: "HTTP で公開しているセルフホスト版で再生できるように修正しました。",
             ko: "HTTP로 접속하는 자체 호스팅 사이트에서 재생 기능을 복구했어요.",
+            uk: "Відновлено відтворення на власних встановленнях через HTTP.",
         },
     },
     {
@@ -121,6 +126,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "修复了部分 H.264 录像在 Safari 和 iOS 上的播放问题。",
             ja: "Safari や iOS で一部の H.264 録画を再生できない問題を修正しました。",
             ko: "Safari와 iOS에서 일부 H.264 녹화가 재생되지 않던 문제를 수정했어요.",
+            uk: "Виправлено відтворення деяких записів H.264 у Safari та на iOS.",
         },
     },
     {
@@ -137,6 +143,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "修复了含 VP9 视频的 MKV 文件的播放问题。",
             ja: "VP9 動画を含む MKV ファイルの再生を修正しました。",
             ko: "VP9 영상이 들어 있는 MKV 파일의 재생 문제를 수정했어요.",
+            uk: "Виправлено відтворення файлів MKV із відео VP9.",
         },
     },
     {
@@ -153,6 +160,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "播放设置中新增行车记录仪时钟校正。",
             ja: "再生設定にドライブレコーダーの時計の補正を追加しました。",
             ko: "재생 설정에 블랙박스 시계 보정을 추가했어요.",
+            uk: "У налаштуваннях відтворення з’явилася поправка годинника реєстратора.",
         },
     },
     {
@@ -169,6 +177,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "文字大小随浏览器的字体大小设置调整。",
             ja: "テキストの大きさがブラウザーの文字サイズ設定に従うようになりました。",
             ko: "텍스트 크기가 브라우저의 글꼴 크기 설정을 따라요.",
+            uk: "Текст враховує розмір шрифту в браузері.",
         },
     },
     {
@@ -185,6 +194,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "修复了加速导出时的 GPS 同步问题。",
             ja: "早送り動画の書き出し時に GPS がずれる問題を修正しました。",
             ko: "배속 내보내기에서 GPS 동기화 문제를 수정했어요.",
+            uk: "Виправлено синхронізацію GPS під час пришвидшеного експорту.",
         },
     },
     {
@@ -201,6 +211,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "新增地图主题。",
             ja: "新しい地図テーマを追加しました。",
             ko: "새 지도 테마를 추가했어요.",
+            uk: "Додано нові теми карти.",
         },
     },
     {
@@ -217,6 +228,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "新增对 Mangoal 双路行车记录仪的支持。",
             ja: "2カメラのMangoalドライブレコーダーに対応しました。",
             ko: "Mangoal 2채널 블랙박스 지원을 추가했어요.",
+            uk: "Додано підтримку двоканального Mangoal.",
         },
     },
     {
@@ -233,6 +245,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "新增对 Vantrue N4 的支持。",
             ja: "Vantrue N4に対応しました。",
             ko: "Vantrue N4 지원이 추가됐어요.",
+            uk: "Додано підтримку Vantrue N4.",
         },
     },
     {
@@ -249,6 +262,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "新增对 Thinkware U3000 PRO 的支持。",
             ja: "Thinkware U3000 PROに対応しました。",
             ko: "Thinkware U3000 PRO 지원이 추가됐어요.",
+            uk: "Додано підтримку Thinkware U3000 PRO.",
         },
     },
     {
@@ -265,6 +279,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "新增对 GKU D600Pro 的支持。",
             ja: "GKU D600Proに対応しました。",
             ko: "GKU D600Pro 지원이 추가됐어요.",
+            uk: "Додано підтримку GKU D600Pro.",
         },
     },
     {
@@ -281,6 +296,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "新增所有行程的地图，支持按地点筛选。",
             ja: "場所で絞り込める、すべての走行の地図を追加しました。",
             ko: "장소별로 필터링할 수 있는 모든 주행 지도를 추가했어요.",
+            uk: "Додано карту всіх поїздок із пошуком за місцем.",
         },
     },
     {
@@ -297,6 +313,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "改进了多摄像头行车记录仪的摄像头布局。",
             ja: "複数カメラのドライブレコーダーでカメラの配置を改善しました。",
             ko: "다중 카메라 블랙박스의 카메라 배치를 개선했어요.",
+            uk: "Покращено розкладку камер для багатокамерних реєстраторів.",
         },
     },
     {
@@ -313,6 +330,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "新增对 comma.ai openpilot 录像的支持。",
             ja: "comma.ai openpilot の録画に対応しました。",
             ko: "comma.ai openpilot 녹화 지원을 추가했어요.",
+            uk: "Додано підтримку записів comma.ai openpilot.",
         },
     },
     {
@@ -329,6 +347,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "修复错误并提高可靠性。",
             ja: "不具合の修正と信頼性の向上。",
             ko: "버그 수정 및 안정성 개선.",
+            uk: "Виправлення помилок і підвищення надійності.",
         },
     },
     {
@@ -345,6 +364,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "新增对 GKU 600 Pro 的支持。",
             ja: "GKU 600 Proに対応しました。",
             ko: "GKU 600 Pro 지원이 추가됐어요.",
+            uk: "Додано підтримку GKU 600 Pro.",
         },
     },
     {
@@ -361,6 +381,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "新增对 70mai A800 另一种日志格式的 GPS 支持。",
             ja: "70mai A800 の別形式のログの GPS に対応しました。",
             ko: "70mai A800의 다른 로그 형식 GPS 지원을 추가했어요.",
+            uk: "Додано підтримку GPS ще одного формату логів 70mai A800.",
         },
     },
     {
@@ -377,6 +398,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "更新了行程列表及速度与事件图表的界面。",
             ja: "走行一覧と速度・イベントグラフのインターフェースを更新しました。",
             ko: "주행 목록과 속도·이벤트 그래프의 인터페이스를 업데이트했어요.",
+            uk: "Оновлено інтерфейс списку поїздок і графіка швидкості та подій.",
         },
     },
     {
@@ -393,6 +415,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "跟随移动物体以及自动隐藏车牌和人脸的速度更快了。",
             ja: "動く対象の追尾と、ナンバープレートと顔の自動非表示が速くなりました。",
             ko: "움직이는 대상 따라가기와 번호판·얼굴 자동 가리기가 더 빨라졌어요.",
+            uk: "Пришвидшено стеження за рухомими об’єктами й автоматичне приховування номерів і облич.",
         },
     },
     {
@@ -409,6 +432,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "延时视频导出更快了。",
             ja: "タイムラプスの書き出しが速くなりました。",
             ko: "타임랩스 내보내기가 더 빨라졌어요.",
+            uk: "Пришвидшено експорт таймлапсів.",
         },
     },
     {
@@ -425,6 +449,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "修复了更新后应用启动及人脸和车牌检测失败的问题。",
             ja: "更新後にアプリの起動や顔・ナンバープレートの検出が失敗する問題を修正しました。",
             ko: "업데이트 후 앱 실행과 얼굴 및 차량 번호판 감지가 실패하는 문제를 수정했어요.",
+            uk: "Виправлено збої запуску та виявлення облич і номерів після оновлень.",
         },
     },
     {
@@ -441,6 +466,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "改进了对 WonVon、Garmin 和 Type S 录像的识别。",
             ja: "WonVon、Garmin、Type S の録画の認識を改善しました。",
             ko: "WonVon, Garmin, Type S 녹화 인식을 개선했어요.",
+            uk: "Покращено розпізнавання записів WonVon, Garmin і Type S.",
         },
     },
     {
@@ -457,6 +483,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "新增对 Kaiser Baas R50 GPS 文件的支持。",
             ja: "Kaiser Baas R50 の GPS ファイルに対応しました。",
             ko: "Kaiser Baas R50 GPS 파일 지원을 추가했어요.",
+            uk: "Додано підтримку GPS-файлів Kaiser Baas R50.",
         },
     },
     {
@@ -473,6 +500,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "修复了从行程卡片跳转到事件的问题。",
             ja: "走行カードからイベントへ移動する際の不具合を修正しました。",
             ko: "주행 카드에서 이벤트로 이동할 때 발생하는 문제를 수정했어요.",
+            uk: "Виправлено перехід до подій із карток поїздок.",
         },
     },
     {
@@ -489,6 +517,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "改进了对 70mai 行车记录仪的支持。",
             ja: "70mai ドライブレコーダーへの対応を改善しました。",
             ko: "70mai 블랙박스 지원을 개선했어요.",
+            uk: "Покращено підтримку реєстраторів 70mai.",
         },
     },
     {
@@ -505,6 +534,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "在 GPS 同步中新增了行车记录仪时区选择。",
             ja: "GPS 同期にカメラのタイムゾーン選択を追加しました。",
             ko: "GPS 동기화에 카메라 시간대 선택을 추가했어요.",
+            uk: "Додано вибір часового поясу реєстратора в синхронізації GPS.",
         },
     },
     {
@@ -521,6 +551,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "新增对 70mai Dash Cam Pro Plus A500S 的 GPS 支持。",
             ja: "70mai Dash Cam Pro Plus A500S の GPS に対応しました。",
             ko: "70mai Dash Cam Pro Plus A500S의 GPS 지원을 추가했어요.",
+            uk: "Додано підтримку GPS для 70mai Dash Cam Pro Plus A500S.",
         },
     },
     {
@@ -537,6 +568,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "修复了部分 TS 录像中速度读数错误的问题。",
             ja: "一部の TS 録画で速度が誤って表示される問題を修正しました。",
             ko: "일부 TS 녹화에서 속도가 잘못 표시되는 문제를 수정했어요.",
+            uk: "Виправлено неправильну швидкість у деяких TS-записах.",
         },
     },
     {
@@ -553,6 +585,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "修复了多摄像头行程中路线跳动和距离偏大的问题。",
             ja: "複数カメラの走行でルートが飛び、距離が過大になる問題を修正しました。",
             ko: "여러 카메라로 녹화한 주행에서 경로가 튀고 거리가 과도하게 계산되는 문제를 수정했어요.",
+            uk: "Виправлено стрибки маршруту й завищену відстань у поїздках із кількома камерами.",
         },
     },
     {
@@ -569,6 +602,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "修复了保存片段的边界处可能缺少模糊遮挡的问题。",
             ja: "保存したクリップの境界でぼかしが消えることがある問題を修正しました。",
             ko: "저장한 클립의 경계에서 흐림 처리가 사라질 수 있는 문제를 수정했어요.",
+            uk: "Виправлено помилку, через яку розмиття могло зникати на межах збереженого фрагмента.",
         },
     },
     {
@@ -585,6 +619,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "修复了前后摄像头录像可能被分到不同行程的问题。",
             ja: "前後カメラの録画が別々の走行に分かれることがある問題を修正しました。",
             ko: "전방과 후방 카메라 녹화가 서로 다른 주행으로 나뉠 수 있는 문제를 수정했어요.",
+            uk: "Виправлено помилку, через яку записи передньої й задньої камер могли потрапляти в різні поїздки.",
         },
     },
     {
@@ -601,6 +636,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "改进了人脸和车牌检测。",
             ja: "顔とナンバープレートの検出を改善しました。",
             ko: "얼굴과 차량 번호판 감지가 개선되었습니다.",
+            uk: "Покращено виявлення облич і автомобільних номерів.",
         },
     },
     {
@@ -617,6 +653,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "改进了对 TS 录像的支持。",
             ja: "TS 録画への対応を改善しました。",
             ko: "TS 녹화 지원이 개선되었습니다.",
+            uk: "Покращено підтримку TS-файлів.",
         },
     },
     {
@@ -633,6 +670,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "从 dashcamigo 迁移至 everydashcam 的流程。",
             ja: "dashcamigo から everydashcam への移行。",
             ko: "dashcamigo에서 everydashcam으로의 이전 과정.",
+            uk: "Покращено процес міграції з dashcamigo на everydashcam.",
         },
     },
     {
@@ -649,6 +687,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "dashcamigo 已迁移至 everydashcam.app；请在设置中恢复你的笔记。",
             ja: "dashcamigo は everydashcam.app に移転しました。設定からメモを復元できます。",
             ko: "dashcamigo가 everydashcam.app으로 옮겼어요. 설정에서 메모를 복원하세요.",
+            uk: "dashcamigo переїхав на everydashcam.app — перенеси старі позначки через налаштування.",
         },
     },
     {
@@ -665,6 +704,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "在设置中准备笔记，以便迁移到 everydashcam.app。",
             ja: "設定から everydashcam.app への移行に備えてメモを準備できます。",
             ko: "설정에서 everydashcam.app으로 옮길 메모를 준비할 수 있어요.",
+            uk: "У налаштуваннях можна підготувати нотатки до переїзду на everydashcam.app.",
         },
     },
     {
@@ -681,6 +721,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "全屏时可将视频显示在控件上方。",
             ja: "フルスクリーンで映像を操作パネルの上に配置できます。",
             ko: "전체 화면에서 영상을 재생 컨트롤 위에 배치할 수 있어요.",
+            uk: "У повноекранному режимі відео можна розмістити над панелями керування.",
         },
     },
     {
@@ -697,6 +738,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "缺失的速度读数会根据坐标估算。",
             ja: "速度の記録がない場合は、座標から推定します。",
             ko: "속도 기록이 없으면 좌표를 바탕으로 추정해요.",
+            uk: "Якщо в записі немає швидкості, вона обчислюється приблизно за координатами.",
         },
     },
     {
@@ -713,6 +755,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "新增对 INNOVV K3 的支持。",
             ja: "INNOVV K3 に対応しました。",
             ko: "INNOVV K3 지원이 추가됐어요.",
+            uk: "Додано підтримку INNOVV K3.",
         },
     },
     {
@@ -729,6 +772,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "依赖更新。",
             ja: "依存ライブラリの更新。",
             ko: "의존성 업데이트.",
+            uk: "Оновлення залежностей.",
         },
     },
     {
@@ -745,6 +789,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "自动选择编码器，并可在设置中更改模式。",
             ja: "エンコーダーの自動選択と、設定でのモード変更に対応しました。",
             ko: "인코더를 자동으로 선택하고 설정에서 모드를 바꿀 수 있어요.",
+            uk: "Додано автоматичний вибір кодувальника з можливістю змінити режим у налаштуваннях.",
         },
     },
     {
@@ -761,6 +806,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "诊断报告包含更多 GPU 详细信息。",
             ja: "診断レポートに GPU の詳細情報を追加しました。",
             ko: "진단 보고서에 GPU 정보가 더 자세히 표시돼요.",
+            uk: "У діагностичних звітах більше відомостей про GPU.",
         },
     },
     {
@@ -777,6 +823,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "新增对 RedTiger F17 的支持。",
             ja: "RedTiger F17 に対応しました。",
             ko: "RedTiger F17 지원이 추가됐어요.",
+            uk: "Додано підтримку RedTiger F17.",
         },
     },
     {
@@ -793,6 +840,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "依赖更新。",
             ja: "依存ライブラリの更新。",
             ko: "의존성 업데이트.",
+            uk: "Оновлення залежностей.",
         },
     },
     {
@@ -809,6 +857,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "依赖更新。",
             ja: "依存ライブラリの更新。",
             ko: "의존성 업데이트.",
+            uk: "Оновлення залежностей.",
         },
     },
     {
@@ -825,6 +874,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "改进了对 Vueroid S1 4K Infinite 的支持。",
             ja: "Vueroid S1 4K Infiniteへの対応を改善しました。",
             ko: "Vueroid S1 4K Infinite 지원이 개선됐어요.",
+            uk: "Покращено підтримку Vueroid S1 4K Infinite.",
         },
     },
     {
@@ -841,6 +891,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "新增对 INNOVV N2 的支持。",
             ja: "INNOVV N2に対応しました。",
             ko: "INNOVV N2 지원이 추가됐어요.",
+            uk: "Додано підтримку INNOVV N2.",
         },
     },
     {
@@ -857,6 +908,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "小幅修复。",
             ja: "軽微な修正。",
             ko: "사소한 오류 수정.",
+            uk: "Невеликі виправлення.",
         },
     },
     {
@@ -873,6 +925,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "新增实验性离线模式。",
             ja: "実験的なオフラインモードを追加しました。",
             ko: "실험적인 오프라인 모드가 추가됐어요.",
+            uk: "Додано експериментальний офлайн-режим.",
         },
     },
     {
@@ -889,6 +942,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "小幅修正和依赖更新。",
             ja: "軽微な修正と依存ライブラリの更新。",
             ko: "사소한 수정과 의존성 업데이트.",
+            uk: "Невеликі правки й оновлення залежностей.",
         },
     },
     {
@@ -905,6 +959,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "其他录像的时钟不一致时，不再导致片段的 GPS 同步发生偏移。",
             ja: "他の録画の時計が異なっていても、クリップの GPS 同期がずれなくなりました。",
             ko: "다른 녹화의 시계가 달라도 클립의 GPS 동기화가 어긋나지 않아요.",
+            uk: "GPS-прив’язка кліпу не зсувається через інші записи з іншим часом на годиннику.",
         },
     },
     {
@@ -921,6 +976,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "长按后退或前进按钮可重复跳转。",
             ja: "戻る・進むボタンを長押しすると、繰り返し移動できます。",
             ko: "뒤로·앞으로 이동 버튼을 길게 누르면 이동이 반복돼요.",
+            uk: "Кнопки перемотування назад і вперед спрацьовують повторно під час утримання.",
         },
     },
     {
@@ -937,6 +993,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "地图标出行程起点和终点，并提示缺少 GPS 位置。",
             ja: "地図に走行の開始・終了地点と、GPS 位置がないことを表示します。",
             ko: "지도에 주행 시작·종료 지점을 표시하고 GPS 위치가 없으면 알려줘요.",
+            uk: "Карти позначають початок і кінець поїздки й показують відсутність GPS-координат.",
         },
     },
     {
@@ -953,6 +1010,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "带 GPS 的 Avylet A1 录像可显示路线和速度。",
             ja: "GPS 付きの Avylet A1 の録画でルートと速度を表示できます。",
             ko: "GPS가 있는 Avylet A1 녹화에서 경로와 속도를 볼 수 있어요.",
+            uk: "Для записів Avylet A1 з GPS доступні маршрут і швидкість.",
         },
     },
     {
@@ -969,6 +1027,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "栅格地图在高分辨率屏幕上不再模糊。",
             ja: "高解像度の画面でラスター地図がぼやけなくなりました。",
             ko: "고해상도 화면에서 래스터 지도가 흐릿하게 보이지 않아요.",
+            uk: "Растрові карти більше не виглядають розмитими на екранах високої роздільності.",
         },
     },
     {
@@ -985,6 +1044,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "按速度着色的路线不再与道路混在一起。",
             ja: "速度で色分けしたルートが道路に紛れなくなりました。",
             ko: "속도별로 색이 표시된 경로가 도로와 구분돼요.",
+            uk: "Маршрут із забарвленням за швидкістю більше не зливається з дорогами.",
         },
     },
     {
@@ -1001,6 +1061,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "取消导出不再提示保存错误。",
             ja: "書き出しをキャンセルしても保存エラーが表示されなくなりました。",
             ko: "내보내기를 취소해도 저장 오류가 표시되지 않아요.",
+            uk: "Скасування експорту більше не спричиняє помилку збереження.",
         },
     },
     {
@@ -1017,6 +1078,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "栅格地图始终朝北且保持平面视图，导出时也是如此。",
             ja: "ラスター地図は書き出し時も北を上にした平面表示になります。",
             ko: "래스터 지도는 내보내기에서도 북쪽이 위로 향하는 평면 보기로 표시돼요.",
+            uk: "Растрові карти залишаються пласкими, з північчю вгорі, зокрема під час експорту.",
         },
     },
     {
@@ -1033,6 +1095,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "可选择地图样式和提供方，Yandex 地图在可用时也可选择。",
             ja: "地図のスタイルと提供元を選べます。利用可能な場合は Yandex Maps も選べます。",
             ko: "지도 스타일과 제공업체를 선택할 수 있어요. 이용 가능한 경우 Yandex Maps도 선택할 수 있어요.",
+            uk: "Можна вибрати оформлення та джерело карти, зокрема Яндекс Карти, якщо вони доступні.",
         },
     },
     {
@@ -1049,6 +1112,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "播放和导出时可分别水平或垂直翻转每台摄像头的画面。",
             ja: "再生時と書き出し時に、カメラごとに映像を左右または上下に反転できます。",
             ko: "재생과 내보내기에서 카메라별로 영상을 좌우 또는 상하로 반전할 수 있어요.",
+            uk: "Зображення кожної камери можна віддзеркалити по горизонталі чи вертикалі під час перегляду й експорту.",
         },
     },
     {
@@ -1065,6 +1129,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "DDPAI Z60 Pro 的预览文件不再显示为重复录像。",
             ja: "DDPAI Z60 Pro のプレビューが重複した録画として表示されなくなりました。",
             ko: "DDPAI Z60 Pro 미리보기가 중복 녹화로 표시되지 않아요.",
+            uk: "Мініатюри DDPAI Z60 Pro більше не відображаються як повторні записи.",
         },
     },
     {
@@ -1081,6 +1146,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "部分先前导出失败的 MP4 录像现在可以保存。",
             ja: "書き出しに失敗していた一部の MP4 録画を保存できるようになりました。",
             ko: "내보내기에 실패하던 일부 MP4 녹화를 저장할 수 있어요.",
+            uk: "Деякі записи MP4, які раніше не експортувалися, тепер можна зберегти.",
         },
     },
     {
@@ -1097,6 +1163,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "部分多摄像头设备的录像不再被拆分为不同的行程。",
             ja: "一部の複数カメラ搭載機器の録画が、別々の走行に分かれなくなりました。",
             ko: "일부 다중 카메라 기기의 녹화가 별도 주행으로 나뉘지 않아요.",
+            uk: "Записи деяких багатокамерних пристроїв більше не розділяються на різні поїздки.",
         },
     },
     {
@@ -1113,6 +1180,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "部分 TS 录像不再出现打开失败的问题。",
             ja: "一部の TS 録画が開けない問題を修正しました。",
             ko: "일부 TS 녹화를 열 때 발생하던 오류를 수정했어요.",
+            uk: "Деякі записи TS більше не спричиняють помилку під час відкриття.",
         },
     },
     {
@@ -1129,6 +1197,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "XEGA 录像可显示两个摄像头的画面、路线和速度。",
             ja: "XEGA の録画で両方のカメラ、ルート、速度を表示できます。",
             ko: "XEGA 녹화에서 두 카메라의 영상, 경로, 속도를 볼 수 있어요.",
+            uk: "Для записів XEGA доступні обидві камери, маршрут і швидкість.",
         },
     },
     {
@@ -1145,6 +1214,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "可按录像模式、笔记或收藏筛选行程。",
             ja: "録画モード、メモ、お気に入りで走行を絞り込めます。",
             ko: "녹화 모드, 메모, 즐겨찾기로 주행을 필터링할 수 있어요.",
+            uk: "Поїздки можна фільтрувати за режимом запису, нотатками й обраним.",
         },
     },
     {
@@ -1161,6 +1231,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "修复了少数情况下拖动进度条时卡住的问题。",
             ja: "再生位置を変更すると、まれに動画が止まる問題を修正しました。",
             ko: "드물게 재생 위치를 옮길 때 멈추는 문제를 수정했어요.",
+            uk: "Виправлено зависання під час перемотування в рідкісних сценаріях.",
         },
     },
     {
@@ -1177,6 +1248,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "支持 Blackview X5S PRO 的录像。",
             ja: "Blackview X5S PRO の録画に対応しました。",
             ko: "Blackview X5S PRO의 녹화를 지원합니다.",
+            uk: "Додано підтримку Blackview X5S PRO.",
         },
     },
     {
@@ -1193,6 +1265,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "可识别 iBOX RoadScan 2K 的前后摄像头和录像模式。",
             ja: "iBOX RoadScan 2K のフロント・リアカメラと録画モードを認識します。",
             ko: "iBOX RoadScan 2K의 전방·후방 카메라와 녹화 모드를 인식해요.",
+            uk: "Для iBOX RoadScan 2K визначаються передня й задня камери та режим запису.",
         },
     },
     {
@@ -1209,6 +1282,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "导出速度提升。",
             ja: "書き出しが速くなりました。",
             ko: "내보내기가 빨라졌어요.",
+            uk: "Пришвидшено експорт.",
         },
     },
     {
@@ -1225,6 +1299,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "iBOX RoadScan 2K 录像可显示路线和速度。",
             ja: "iBOX RoadScan 2K の録画でルートと速度を表示できます。",
             ko: "iBOX RoadScan 2K 녹화에서 경로와 속도를 볼 수 있어요.",
+            uk: "Для записів iBOX RoadScan 2K доступні маршрут і швидкість.",
         },
     },
     {
@@ -1241,6 +1316,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "支持 70mai 车内摄像头的录像。",
             ja: "70mai の車内カメラの録画に対応しました。",
             ko: "70mai 실내 카메라의 녹화를 지원합니다.",
+            uk: "Додано підтримку салонних камер 70mai.",
         },
     },
     {
@@ -1257,6 +1333,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "查看器提供 GPS 或摄像头缺失问题的求助入口。",
             ja: "GPS やカメラが表示されない場合、プレーヤーから問い合わせができます。",
             ko: "GPS나 카메라가 표시되지 않으면 뷰어에서 도움을 요청할 수 있어요.",
+            uk: "У вікні перегляду можна звернутися по допомогу, якщо бракує GPS або камер.",
         },
     },
     {
@@ -1273,6 +1350,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "编辑片段时可以打开全屏预览。",
             ja: "クリップの編集中にフルスクリーンプレビューを開けます。",
             ko: "클립을 편집하는 동안 전체 화면 미리보기를 열 수 있어요.",
+            uk: "Повноекранний перегляд доступний під час редагування фрагмента.",
         },
     },
     {
@@ -1289,6 +1367,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "导出时会保留点数较多的轨迹中的 GPS 数据。",
             ja: "点数の多い GPS トラックのデータも書き出し時に保持されます。",
             ko: "포인트가 많은 트랙의 GPS 데이터도 내보낼 때 유지됩니다.",
+            uk: "Під час експорту треків із великою кількістю точок зберігаються дані GPS.",
         },
     },
     {
@@ -1305,6 +1384,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "全屏时可始终显示播放控件。",
             ja: "フルスクリーンでも再生操作ボタンを常に表示できます。",
             ko: "전체 화면에서도 재생 컨트롤을 항상 표시할 수 있습니다.",
+            uk: "У повноекранному режимі можна закріпити керування відтворенням.",
         },
     },
     {
@@ -1321,6 +1401,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "播放出错后可重试，音频不受支持时可继续无声播放。",
             ja: "再生エラー後に再試行でき、対応していない音声がある場合は無音で再生を続けられます。",
             ko: "재생 오류 후 다시 시도하거나 지원되지 않는 오디오 없이 재생을 계속할 수 있습니다.",
+            uk: "Після помилки відтворення можна повторити; непідтримуваний звук не заважає перегляду.",
         },
     },
     {
@@ -1337,6 +1418,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "即使无法读取附加 GPS 数据，也能打开录像。",
             ja: "追加の GPS データを読み取れなくても録画を開けます。",
             ko: "추가 GPS 데이터를 읽을 수 없어도 녹화를 열 수 있습니다.",
+            uk: "Записи відкриваються, навіть якщо не вдалося прочитати додаткові дані GPS.",
         },
     },
     {
@@ -1353,6 +1435,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "音频不受支持或无法添加 GPS 数据时，导出仍会继续。",
             ja: "音声に対応していない場合や GPS データを追加できない場合も、書き出しは続行されます。",
             ko: "오디오가 지원되지 않거나 GPS 데이터를 추가할 수 없어도 내보내기가 계속됩니다.",
+            uk: "Експорт триває, якщо звук не підтримується або не вдалося додати GPS.",
         },
     },
     {
@@ -1369,6 +1452,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "导出视频中选定区域的模糊处理。",
             ja: "書き出す動画で選択した範囲のぼかし処理。",
             ko: "내보내는 영상에서 선택한 영역의 흐림 처리.",
+            uk: "Розмиття вибраних областей під час експорту відео.",
         },
     },
     {
@@ -1385,6 +1469,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "更新了界面，简化了常用操作。",
             ja: "画面を更新し、よく使う操作をシンプルにしました。",
             ko: "화면 구성을 개편하고 자주 쓰는 조작을 간소화했습니다.",
+            uk: "Оновлено інтерфейс і спрощено основні дії.",
         },
     },
     {
@@ -1401,6 +1486,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "iZEEKER iD300 录像新增 GPS 轨迹和速度。",
             ja: "iZEEKER iD300 の録画に GPS 軌跡と速度を追加しました。",
             ko: "iZEEKER iD300 녹화에 GPS 트랙과 속도를 추가했습니다.",
+            uk: "Додано GPS-трек і швидкість для записів iZEEKER iD300.",
         },
     },
     {
@@ -1417,6 +1503,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "导出叠加层设置会在下次访问时保留，也可重置。",
             ja: "書き出し用オーバーレイの設定は次回の利用時にも保持され、リセットできます。",
             ko: "내보내기 오버레이 설정은 다음 방문에도 유지되며 초기화할 수 있습니다.",
+            uk: "Налаштування накладань для експорту зберігаються між відвідуваннями; їх можна скинути.",
         },
     },
     {
@@ -1433,6 +1520,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "打开的录像文件夹中的备注文件会优先使用；如果没有，dashcamigo 会继续使用上次的文件。",
             ja: "開いた録画フォルダにあるメモファイルが優先され、ない場合は dashcamigo が最後に使ったファイルを引き続き使用します。",
             ko: "연 녹화 폴더의 메모 파일을 우선 사용하며, 없으면 dashcamigo가 마지막으로 사용한 파일을 계속 사용합니다.",
+            uk: "Файл нотаток у відкритій папці із записами має пріоритет; інакше dashcamigo використовує останній вибраний файл.",
         },
     },
     {
@@ -1449,6 +1537,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "首次更改行程备注、收藏或标记时，现在可以选择保存在浏览器中或备注文件中。",
             ja: "走行メモ、お気に入り、マーカーを初めて変更するときに、ブラウザまたはメモファイルへの保存を選べるようになりました。",
             ko: "주행 메모, 즐겨찾기 또는 마커를 처음 변경할 때 브라우저 저장과 메모 파일 중에서 선택할 수 있습니다.",
+            uk: "Під час першої зміни нотаток, обраного чи маркерів тепер можна вибрати зберігання в браузері або у файлі нотаток.",
         },
     },
     {
@@ -1465,6 +1554,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "修复了单片段行程的循环和重新播放。",
             ja: "1 クリップだけの走行で、ループ再生と終了後の再生が機能するようになりました。",
             ko: "클립이 하나인 주행의 반복 및 다시 재생 문제를 수정했습니다.",
+            uk: "Виправлено зациклення й повторний запуск поїздок з одного фрагмента.",
         },
     },
     {
@@ -1481,6 +1571,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "高倍速播放时，片段之间不再卡顿。",
             ja: "高速再生時にクリップの切り替わりで止まらなくなりました。",
             ko: "고속 재생 시 클립 사이에서 더 이상 멈추지 않습니다.",
+            uk: "Відтворення більше не зависає між фрагментами на підвищеній швидкості.",
         },
     },
     {
@@ -1497,6 +1588,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "RedTiger F7NP-4K 录像新增 GPS 轨迹和速度。",
             ja: "RedTiger F7NP-4K の録画に GPS 軌跡と速度を追加しました。",
             ko: "RedTiger F7NP-4K 녹화에 GPS 트랙과 속도를 추가했습니다.",
+            uk: "Додано GPS-трек і швидкість для записів RedTiger F7NP-4K.",
         },
     },
     {
@@ -1513,6 +1605,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "现在可以使用按钮和可拖动手柄调整时间线缩放。",
             ja: "タイムラインのズームを、ボタンとドラッグ可能なハンドルで調整できるようになりました。",
             ko: "이제 버튼과 드래그 가능한 핸들로 타임라인 확대/축소를 조절할 수 있습니다.",
+            uk: "Масштаб шкали часу тепер можна змінювати кнопками й перетягуванням меж.",
         },
     },
     {
@@ -1529,6 +1622,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "改进了行程备注、收藏和标记的存储与同步方式。",
             ja: "走行メモ、お気に入り、マーカーの保存と同期方法を改善しました。",
             ko: "주행 메모, 즐겨찾기, 마커의 저장 및 동기화 방식을 개선했습니다.",
+            uk: "Покращено зберігання та синхронізацію нотаток, обраного й маркерів.",
         },
     },
     {
@@ -1545,6 +1639,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "现在可以为地图标记选择不同的车辆、颜色和大小。",
             ja: "マップマーカーで車種、色、サイズを選べるようになりました。",
             ko: "이제 지도 마커의 차량 종류, 색상, 크기를 선택할 수 있습니다.",
+            uk: "Для маркера на карті тепер можна вибрати транспорт, колір і розмір.",
         },
     },
     {
@@ -1561,6 +1656,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "图表缩放后现在会显示返回完整时间轴的按钮。",
             ja: "グラフを拡大すると、タイムライン全体に戻るボタンが表示されるようになりました。",
             ko: "이제 차트를 확대하면 전체 타임라인으로 돌아가는 버튼이 표시됩니다.",
+            uk: "Після збільшення графіка тепер видно кнопку повернення до всієї шкали часу.",
         },
     },
     {
@@ -1577,6 +1673,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "现在可以在将 GPX 轨迹分配给行程前预览轨迹。",
             ja: "GPX 軌跡を走行に割り当てる前にプレビューできるようになりました。",
             ko: "이제 GPX 트랙을 주행에 연결하기 전에 미리 볼 수 있습니다.",
+            uk: "GPX-треки тепер можна переглянути перед прив’язкою до поїздок.",
         },
     },
     {
@@ -1593,6 +1690,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "改进了 GPS 同步。",
             ja: "GPS 同期を改善しました。",
             ko: "GPS 동기화를 개선했습니다.",
+            uk: "Покращено синхронізацію GPS.",
         },
     },
     {
@@ -1609,6 +1707,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "浏览器能够播放的 HEVC 录像不再显示为不受支持。",
             ja: "ブラウザで再生できる HEVC 録画が、非対応と表示されなくなりました。",
             ko: "브라우저에서 재생할 수 있는 HEVC 녹화가 더 이상 지원되지 않는 것으로 표시되지 않습니다.",
+            uk: "Записи HEVC більше не позначаються як непідтримувані, якщо браузер може їх відтворити.",
         },
     },
     {
@@ -1625,6 +1724,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "现在支持 Botslab G300H、JOOYFACT A1、MiVue 955WD Pro 及类似型号的录像。",
             ja: "Botslab G300H、JOOYFACT A1、MiVue 955WD Pro、および同様のモデルの録画に対応しました。",
             ko: "이제 Botslab G300H, JOOYFACT A1, MiVue 955WD Pro 및 유사 모델의 녹화를 지원합니다.",
+            uk: "Записи Botslab G300H, JOOYFACT A1, MiVue 955WD Pro та схожих моделей тепер підтримуються.",
         },
     },
     {
@@ -1641,6 +1741,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "现在可以将多个 GPX 轨迹分别匹配到各个片段。",
             ja: "複数の GPX 軌跡を個別のクリップに割り当てられるようになりました。",
             ko: "이제 여러 GPX 트랙을 개별 클립에 연결할 수 있습니다.",
+            uk: "Кілька GPX-треків тепер можна зіставити з окремими фрагментами.",
         },
     },
     {
@@ -1657,6 +1758,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "Sony HDR-AS30V 录像现在可以显示 GPS 轨迹和速度。",
             ja: "Sony HDR-AS30V の録画で GPS 軌跡と速度が表示されるようになりました。",
             ko: "Sony HDR-AS30V 녹화가 이제 GPS 트랙과 속도를 표시합니다.",
+            uk: "Записи Sony HDR-AS30V тепер показують GPS-трек і швидкість.",
         },
     },
     {
@@ -1673,6 +1775,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "现在可以为每个行程单独将 GPS 轨迹与视频同步。",
             ja: "走行ごとに GPS 軌跡を動画と個別に同期できるようになりました。",
             ko: "이제 주행마다 GPS 트랙을 영상과 개별적으로 동기화할 수 있습니다.",
+            uk: "GPS-треки тепер можна синхронізувати з відео окремо для кожної поїздки.",
         },
     },
     {
@@ -1689,6 +1792,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "全屏模式现在会使用所选主题。",
             ja: "フルスクリーンでも選択したテーマが使われるようになりました。",
             ko: "전체 화면에서도 이제 선택한 테마가 적용됩니다.",
+            uk: "Повноекранний режим тепер відповідає вибраній темі.",
         },
     },
     {
@@ -1705,6 +1809,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "备注文件不再覆盖其他标签页或浏览器配置文件中的更改。",
             ja: "メモファイルが、ほかのタブやブラウザプロファイルの変更を上書きしなくなりました。",
             ko: "메모 파일이 더 이상 다른 탭이나 브라우저 프로필의 변경 사항을 덮어쓰지 않습니다.",
+            uk: "Файли позначок більше не перезаписують зміни з інших вкладок і профілів браузера.",
         },
     },
     {
@@ -1721,6 +1826,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "现在可以自动找到更多车牌。",
             ja: "ナンバープレートを自動でより多く見つけられるようになりました。",
             ko: "이제 더 많은 번호판을 자동으로 찾습니다.",
+            uk: "Автоматичний пошук тепер знаходить більше автомобільних номерів.",
         },
     },
     {
@@ -1737,6 +1843,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "改进了导出时对隐藏区域的处理。",
             ja: "エクスポート時の非表示エリアの処理を改善しました。",
             ko: "내보낼 때 가리는 영역의 처리를 개선했습니다.",
+            uk: "Покращено роботу зон приховування під час експорту.",
         },
     },
     {
@@ -1753,6 +1860,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "录像检查完成前就会显示行程，列表中也会显示进度。",
             ja: "録画の確認が終わる前に走行が表示され、一覧で進行状況も確認できるようになりました。",
             ko: "녹화 확인이 끝나기 전부터 주행이 표시되며, 목록에서 진행 상황도 볼 수 있습니다.",
+            uk: "Поїздки тепер з’являються ще до завершення перевірки записів, а прогрес видно в списку.",
         },
     },
     {
@@ -1769,6 +1877,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "重命名后的 70mai 和 Juscar 录像现在仍会保留 GPS 轨迹；无效的日期或坐标会被跳过，不再导致路线偏移。",
             ja: "名前を変更した 70mai と Juscar の録画でも GPS 軌跡が維持され、無効な日時や座標はルートをずらさずにスキップされるようになりました。",
             ko: "이름을 바꾼 70mai 및 Juscar 녹화도 이제 GPS 트랙을 유지하며, 잘못된 날짜나 좌표는 경로를 어긋나게 하지 않고 건너뜁니다.",
+            uk: "Перейменовані записи 70mai і Juscar тепер не втрачають GPS-треки; некоректні дати й координати пропускаються й більше не зсувають маршрут.",
         },
     },
     {
@@ -1785,6 +1894,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "主要地图来源不可用时，现在会切换到备用来源。",
             ja: "メインの地図を利用できない場合、予備の地図に切り替わるようになりました。",
             ko: "기본 지도 서비스를 사용할 수 없으면 이제 대체 서비스로 전환합니다.",
+            uk: "Якщо основне джерело карти недоступне, карта тепер перемикається на запасне.",
         },
     },
     {
@@ -1801,6 +1911,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "改进了本地化。",
             ja: "ローカライズを改善しました。",
             ko: "현지화를 개선했습니다.",
+            uk: "Покращено локалізацію.",
         },
     },
     {
@@ -1817,6 +1928,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "RedTiger 和 FitCamX 双摄像头的录像现在会把前后摄像头合并为一个行程，而不是两个。",
             ja: "RedTiger と FitCamX の2カメラ録画は、前後のカメラが別々の走行ではなく1つの走行にまとまるようになりました。",
             ko: "RedTiger와 FitCamX 2카메라 녹화가 이제 전방·후방 카메라를 두 개가 아닌 하나의 주행으로 합칩니다.",
+            uk: "Записи двокамерних RedTiger і FitCamX тепер об’єднують передню й задню камери в одну поїздку — замість двох окремих.",
         },
     },
     {
@@ -1833,6 +1945,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "Navitel 的 .TS 录像现在可以显示 GPS 轨迹，速度和方向也是正确的。",
             ja: "Navitel の .TS ファイルの録画で GPS 軌跡が表示されるようになり、速度と方向も正しくなりました。",
             ko: "Navitel의 .TS 녹화 파일이 이제 GPS 트랙을 표시하며, 속도와 방향도 정확합니다.",
+            uk: "Записи Navitel у .TS-файлах тепер показують GPS-трек — із правильною швидкістю й напрямком.",
         },
     },
     {
@@ -1849,6 +1962,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "选择整张存储卡或整个磁盘时，现在会显示为一个来源，并带有真实名称。",
             ja: "メモリーカードやドライブ全体を選んだとき、正しい名前の1つのソースとして表示されるようになりました。",
             ko: "메모리 카드나 드라이브 전체를 선택하면 이제 실제 이름을 가진 하나의 소스로 표시됩니다.",
+            uk: "Вибір цілої карти пам’яті чи диска тепер відображається як одне джерело зі справжньою назвою.",
         },
     },
     {
@@ -1865,6 +1979,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "当浏览器无法播放某个视频时（在 Windows 上常见于 HEVC），播放器现在会说明原因并告诉你如何解决。",
             ja: "ブラウザで動画を再生できないとき（Windows の HEVC でよくあります）、プレーヤーが理由と対処方法を表示するようになりました。",
             ko: "브라우저에서 영상을 재생할 수 없을 때(Windows의 HEVC에서 흔함), 플레이어가 이제 원인과 해결 방법을 알려줍니다.",
+            uk: "Якщо відео не відтворюється в браузері (найчастіше HEVC на Windows), плеєр тепер пояснює причину й підказує, як це виправити.",
         },
     },
     {
@@ -1881,6 +1996,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "修复了 70mai 4K（A810、M500）速度图表上的虚假速度突刺。",
             ja: "70mai 4K（A810、M500）の速度グラフに出る誤ったスパイクを修正しました。",
             ko: "70mai 4K(A810, M500)의 속도 차트에 나타나던 잘못된 속도 급등을 고쳤습니다.",
+            uk: "Виправлено хибні сплески швидкості на графіку для 70mai 4K (A810, M500).",
         },
     },
     {
@@ -1897,6 +2013,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "地图上的街道和地名现在可以调节了——地图上的齿轮按钮可设置文字大小和街道名称的显示数量。",
             ja: "地図の通り名・地名を調整できるようになりました。地図上の歯車ボタンで、文字サイズと通り名の表示量を設定できます。",
             ko: "지도의 거리·장소 이름을 이제 조절할 수 있습니다. 지도 위의 톱니바퀴 버튼으로 글자 크기와 표시할 거리 이름 개수를 설정합니다.",
+            uk: "Назви вулиць і місць на карті тепер налаштовуються — шестерня просто на карті задає розмір написів і кількість назв вулиць.",
         },
     },
     {
@@ -1913,6 +2030,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "修复了某些 .ts 文件的播放问题。",
             ja: "一部の .ts ファイルの再生を修正しました。",
             ko: "일부 .ts 파일의 재생 문제를 고쳤습니다.",
+            uk: "Виправлено відтворення деяких видів .ts-записів.",
         },
     },
     {
@@ -1929,6 +2047,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "新增支持更多录像文件与文件夹结构。",
             ja: "新しい録画のフォルダ・ファイル構成に対応しました。",
             ko: "새로운 녹화 폴더·파일 구조를 지원합니다.",
+            uk: "Додано підтримку нових структур папок і файлів записів.",
         },
     },
     {
@@ -1945,6 +2064,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "修复了 70mai 4K（A810、M500）的 GPS：路线此前会偏移几十公里——重新打开文件夹，轨迹就会落在实际行驶的道路上。",
             ja: "70mai 4K（A810、M500）の GPS を修正しました。ルートが数十キロずれて描かれていましたが、フォルダを開き直せば実際に走った道路の上に軌跡が乗ります。",
             ko: "70mai 4K(A810, M500)의 GPS를 고쳤습니다. 경로가 수십 킬로미터 옆에 그려졌는데, 폴더를 다시 열면 실제로 달린 도로 위에 트랙이 표시됩니다.",
+            uk: "Виправлено GPS у 70mai 4K (A810, M500): маршрут малювався за десятки кілометрів убік — відкрий папку знову, і трек ляже на справжню дорогу.",
         },
     },
     {
@@ -1961,6 +2081,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "更新刚发布时，应用可能陷入反复刷新的循环——现在它会稍等片刻，平稳加载新版本。",
             ja: "アップデート公開直後にアプリが再読み込みを繰り返して固まることがありました。今は少し待ってから、新しいバージョンをきちんと読み込みます。",
             ko: "업데이트 직후 앱이 새로고침을 반복하며 멈출 수 있었는데, 이제는 잠시 기다렸다가 새 버전을 깔끔하게 불러옵니다.",
+            uk: "Одразу після виходу оновлення застосунок міг застрягти в нескінченному перезавантаженні — тепер він чекає й спокійно підхоплює нову версію.",
         },
     },
     {
@@ -1977,6 +2098,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "在窄窗口（折叠屏或竖屏平板）展开地图时，不再遮挡视频——改为收起行程列表。",
             ja: "折りたたみスマホや縦向きタブレットなど幅の狭い画面で地図を広げても、動画が隠れなくなりました。代わりに走行リストが一時的に隠れます。",
             ko: "폴더블이나 세로 태블릿처럼 좁은 창에서 지도를 펼쳐도 더 이상 영상이 가려지지 않습니다. 대신 주행 목록이 잠시 비켜납니다.",
+            uk: "Розгорнута карта у вузькому вікні — на складаному смартфоні чи планшеті в портретній орієнтації — більше не ховає відео: натомість поступається місцем список поїздок.",
         },
     },
     {
@@ -1993,6 +2115,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "iPhone 和 iPad 上的文件夹提示现在会指出更快的方式——用电脑，或先把所需文件复制到“文件”App。",
             ja: "iPhone・iPad のフォルダに関する案内が、より速い方法を示すようになりました。パソコンを使うか、必要なファイルを先に「ファイル」アプリへコピーする方法です。",
             ko: "iPhone과 iPad의 폴더 안내가 더 빠른 방법을 알려줍니다. 컴퓨터를 사용하거나, 필요한 파일을 먼저 '파일' 앱으로 복사하는 방법입니다.",
+            uk: "Попередження про папки на iPhone та iPad тепер підказує швидші шляхи: комп’ютер — або спершу скопіювати потрібні файли в застосунок «Файли».",
         },
     },
     {
@@ -2009,6 +2132,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "dashcamigo 现在会告诉你有什么新变化——顶部的星光按钮在有新内容时会亮起。",
             ja: "dashcamigo が新着情報を知らせるようになりました。上部のキラキラボタンが、新しい変更があると光ります。",
             ko: "이제 dashcamigo가 새로운 소식을 알려줍니다. 상단의 반짝임 버튼이 새 변경이 있으면 켜집니다.",
+            uk: "dashcamigo тепер розповідає, що нового: кнопка з іскрами вгорі підсвічується, коли з’являється щось свіже.",
         },
     },
     {
@@ -2025,6 +2149,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "现已支持 Beferich 行车记录仪——GPS 轨迹直接从视频文件中读取。",
             ja: "Beferich のドライブレコーダーに対応しました。GPS トラックは動画ファイルから直接読み取ります。",
             ko: "이제 Beferich 블랙박스를 지원합니다. GPS 트랙을 영상 파일에서 바로 읽어옵니다.",
+            uk: "Додано підтримку реєстраторів Beferich — GPS-трек читається просто з відеофайлів.",
         },
     },
     {
@@ -2041,6 +2166,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "在 iPhone 和 iPad 上，选择文件夹时会提示将复制你的录像，并提供只选择所需文件的选项。",
             ja: "iPhone・iPad でフォルダを選ぶと、録画がコピーされることを事前に知らせ、必要なファイルだけ選ぶ方法も提案します。",
             ko: "iPhone과 iPad에서 폴더를 선택하면 녹화가 복사된다는 안내가 표시되고, 필요한 파일만 선택하는 방법도 제안합니다.",
+            uk: "На iPhone та iPad вибір папки тепер попереджає, що записи буде скопійовано, — і пропонує вибрати лише потрібні файли.",
         },
     },
     {
@@ -2057,6 +2183,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "行程名称、笔记和标记会保存到录像旁的笔记文件中，并自动加载。",
             ja: "走行の名前・メモ・マーカーは録画と同じ場所のメモファイルに保存され、次回自動で読み込まれます。",
             ko: "주행 이름, 메모, 마커가 녹화 옆의 메모 파일에 저장되고 자동으로 다시 불러와집니다.",
+            uk: "Назви поїздок, нотатки й маркери зберігаються у файл нотаток поруч із записами й підхоплюються самі.",
         },
     },
     {
@@ -2073,6 +2200,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "设置中现在可以看到录像缓存占用的空间——支持设置大小上限，一键清除。",
             ja: "設定で録画キャッシュの使用容量を確認できるようになりました。上限の指定もワンクリックでの削除もできます。",
             ko: "설정에서 녹화 캐시가 차지하는 공간을 확인할 수 있습니다. 크기 제한과 한 번의 클릭으로 비우기도 지원합니다.",
+            uk: "У налаштуваннях тепер видно, скільки місця займає кеш записів, — з лімітом розміру й очищенням в один клік.",
         },
     },
     {
@@ -2089,6 +2217,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
             zh: "速度、坐标和 GPS 状态移到了播放器下方的独立一行——可在视图菜单中隐藏。",
             ja: "速度・座標・GPS の状態はプレーヤー下の専用行に移動しました。表示メニューから非表示にもできます。",
             ko: "속도, 좌표, GPS 상태가 플레이어 아래 전용 줄로 이동했습니다. 보기 메뉴에서 숨길 수 있습니다.",
+            uk: "Швидкість, координати й статус GPS — тепер окремий рядок під плеєром; сховати його можна в меню «Вигляд».",
         },
     },
 ];

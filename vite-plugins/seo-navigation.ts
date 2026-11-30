@@ -6,6 +6,7 @@ import { escapeAttr, escapeText, stringifyJsonLd } from "./html-utils.js";
 const NAVIGATION_LABELS: Record<Lang, { breadcrumbs: string; languages: string }> = {
     en: { breadcrumbs: "Breadcrumbs", languages: "Languages" },
     ru: { breadcrumbs: "Путь к странице", languages: "Языки" },
+    uk: { breadcrumbs: "Шлях до сторінки", languages: "Мови" },
     de: { breadcrumbs: "Seitennavigation", languages: "Sprachen" },
     es: { breadcrumbs: "Ruta de navegación", languages: "Idiomas" },
     fr: { breadcrumbs: "Fil d’Ariane", languages: "Langues" },

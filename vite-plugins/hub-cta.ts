@@ -22,6 +22,10 @@ const HUB_CTA: Record<Lang, HubCtaCopy> = {
         lead: "Попробуй на своих записях — бесплатно, прямо в браузере.",
         button: "Открыть свои записи",
     },
+    uk: {
+        lead: "Спробуй на своїх записах — безкоштовно, просто в браузері.",
+        button: "Відкрити свої записи",
+    },
     de: {
         lead: "Probier es mit deinen eigenen Aufnahmen — kostenlos, direkt im Browser.",
         button: "Deine Aufnahmen öffnen",

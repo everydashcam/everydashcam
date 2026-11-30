@@ -104,8 +104,9 @@ const ALL_VENDOR_LOCALES = [
     "zh",
     "ja",
     "ko",
+    "uk",
 ] as const satisfies readonly Lang[];
-const ALL_EXCEPT_PT = ["en", "ru", "de", "es", "fr", "pl", "zh", "ja", "ko"] as const satisfies readonly Lang[];
+const ALL_EXCEPT_PT = ["en", "ru", "de", "es", "fr", "pl", "zh", "ja", "ko", "uk"] as const satisfies readonly Lang[];
 
 export const SUPPORTED_BRANDS: ReadonlyArray<SupportedBrand> = [
     {

@@ -195,7 +195,26 @@ const zh = {
     continue: "继续前往 everydashcam",
 } satisfies Record<MigrationKey, string>;
 
-const dictionaries = { de, en, es, fr, ja, ko, pl, pt, ru, zh } satisfies Record<
+const uk = {
+    title: "Збережи позначки dashcamigo",
+    intro: "dashcamigo тепер everydashcam. Збережи позначки тут, потім переходь на новий сайт.",
+    source: "Позначки з адреси",
+    scope: "Використовуй той самий браузер, профіль і адресу, де зберігав позначки. На кожній адресі зберігається своя копія.",
+    loading: "Читання збережених позначок…",
+    ready: "Позначки, маркери й обране готові до збереження.",
+    empty: "Тут немає збережених позначок.",
+    error: "Не вдалося прочитати позначки. Закрий цю сторінку й спробуй знову. Якщо не допоможе, перевір, чи дозволено браузеру зберігати дані сайтів. Не очищуй дані сайту й не видаляй встановлений застосунок; напиши на feedback@dashcamigo.app.",
+    downloadError: "Не вдалося зберегти файл. Дозволь завантаження файлів із цього сайту й спробуй знову.",
+    saved: "Перевір, що резервна копія позначок з’явилася в завантаженнях, перш ніж продовжити.",
+    download: "Зберегти резервну копію позначок",
+    retry: "Спробувати знову",
+    restore: "На наступному екрані вибери цей файл, щоб перенести позначки в everydashcam.",
+    privacy: "Ця сторінка лише читає збережені позначки. Нічого не надсилається й не видаляється.",
+    language: "Мова",
+    continue: "Продовжити в everydashcam",
+} satisfies Record<MigrationKey, string>;
+
+const dictionaries = { de, en, es, fr, ja, ko, pl, pt, ru, uk, zh } satisfies Record<
     MigrationLang,
     Record<MigrationKey, string>
 >;

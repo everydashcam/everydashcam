@@ -21,6 +21,7 @@ import { koDict } from "./ko.js";
 import { plDict } from "./pl.js";
 import { ptDict } from "./pt.js";
 import { ruDict } from "./ru.js";
+import { ukDict } from "./uk.js";
 import { zhDict } from "./zh.js";
 
 export const DEV_DICTS: Record<Lang, Record<I18nKey, string>> = {
@@ -34,4 +35,5 @@ export const DEV_DICTS: Record<Lang, Record<I18nKey, string>> = {
     zh: zhDict,
     ja: jaDict,
     ko: koDict,
+    uk: ukDict,
 };

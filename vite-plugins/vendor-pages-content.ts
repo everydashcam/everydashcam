@@ -31,6 +31,7 @@ const MULTI_CAMERA_FEATURES = [...GPS_FEATURES, "combine-dashcam-cameras-into-on
 const OPEN_RECORDINGS_CTA: Record<Lang, (name: string) => string> = {
     en: (name) => `Open ${name} recordings`,
     ru: (name) => `Открыть записи ${name}`,
+    uk: (name) => `Відкрити записи ${name}`,
     de: (name) => `${name}-Aufnahmen öffnen`,
     es: (name) => `Abrir grabaciones de ${name}`,
     pt: (name) => `Abrir gravações de ${name}`,
@@ -421,6 +422,16 @@ const PAGES: CameraPage[] = [
                 "Поддерживаются файлы маршрута HDR-AS30V. Маршрут может начаться позже видео, пока камера ищет спутники; это не означает, что начало видео потеряно.",
             openTip:
                 "Скопируй файлы .LOG камеры вместе с исходными MP4 и открой их общую родительскую папку. Один LOG может содержать маршрут для нескольких роликов.",
+        },
+        uk: {
+            title: "Плеєр Sony HDR-AS30V Action Cam із GPS",
+            description:
+                "Переглядай записи екшн-камери Sony HDR-AS30V з GPS із файлів LOG. Зберігай відео й файли маршруту разом для локального перегляду.",
+            lead: "Переглядай записи Sony HDR-AS30V Action Cam поруч із маршрутом. Відкрий відео разом із GPS-файлами камери, щоб побачити поїздку на карті.",
+            compatibility:
+                "Підтримуються файли маршруту HDR-AS30V. Маршрут може початися пізніше за відео, поки камера шукає супутники; це не означає, що початок відео втрачено.",
+            openTip:
+                "Скопіюй файли .LOG камери разом із початковими MP4 і відкрий їхню спільну батьківську папку. Один LOG може містити маршрут для кількох роликів.",
         },
         de: {
             title: "Video- und GPS-Player für Sony HDR-AS30V Action Cam",

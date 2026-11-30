@@ -36,6 +36,14 @@ const FEATURE_LINKS: Record<Lang, FeatureLinksBlock> = {
             "add-data-overlay-to-dashcam-video": "Наложить скорость и GPS на видео",
         },
     },
+    uk: {
+        heading: "Що ще можна зробити із записами",
+        links: {
+            "combine-dashcam-cameras-into-one-video": "Об’єднати камери реєстратора в одне відео",
+            "blur-license-plate-in-dashcam-video": "Розмити номери авто й обличчя перед надсиланням",
+            "add-data-overlay-to-dashcam-video": "Накласти швидкість і GPS на відео",
+        },
+    },
     de: {
         heading: "Mehr aus deinen Aufnahmen machen",
         links: {

@@ -162,7 +162,7 @@ test.describe("standalone notes recovery", () => {
         await expect(page.locator("html")).toHaveAttribute("lang", "fr");
         await expect(page.locator("#migration-language")).toHaveValue("fr");
         await expect(page.locator("#migration-status")).toHaveAttribute("data-state", "empty");
-        for (const lang of ["de", "en", "es", "fr", "ja", "ko", "pl", "pt", "ru", "zh"] as const) {
+        for (const lang of ["de", "en", "es", "fr", "ja", "ko", "pl", "pt", "ru", "uk", "zh"] as const) {
             await page.locator("#migration-language").selectOption(lang);
             await expect(page.locator("html")).toHaveAttribute("lang", lang);
             await expect(page.locator("h1")).toHaveText(migrationText(lang, "title"));

@@ -33,6 +33,20 @@ const SCRIPT_RANGES: Record<Lang, readonly CharRange[]> = {
     pl: LATIN,
     pt: LATIN,
     ru: [["Ѐ", "ԯ"]],
+    // The Ukrainian alphabet itself rather than the whole Cyrillic block.
+    uk: [
+        ["А", "Щ"],
+        ["Ь", "Ь"],
+        ["Ю", "Я"],
+        ["а", "щ"],
+        ["ь", "ь"],
+        ["ю", "я"],
+        ["Є", "Є"],
+        ["І", "Ї"],
+        ["є", "є"],
+        ["і", "ї"],
+        ["Ґ", "ґ"],
+    ],
     // Kana, then Han: Japanese readers can read Chinese place names too.
     ja: [["぀", "ヿ"], ...HAN],
     ko: [

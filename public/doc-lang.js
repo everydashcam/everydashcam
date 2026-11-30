@@ -5,7 +5,7 @@
     var root = document.documentElement;
     var slug = root.getAttribute("data-doc-slug");
     var published = root.getAttribute("data-doc-locales");
-    var SUPPORTED = published ? published.split(",") : ["de", "en", "es", "fr", "ja", "ko", "pl", "pt", "ru", "zh"];
+    var SUPPORTED = published ? published.split(",") : ["de", "en", "es", "fr", "ja", "ko", "pl", "pt", "ru", "uk", "zh"];
 
     function isSupported(code) {
         for (var i = 0; i < SUPPORTED.length; i++) {

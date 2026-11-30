@@ -435,10 +435,11 @@ function textOpts(o: {
 // glyph in the worker fonts, so their burned-in text falls back to English (and
 // Latin units / month names) rather than tofu - see OverlayPipelineArgs.localeScript.
 const OVERLAY_CJK_LANGS = new Set<Lang>(["zh", "ja", "ko"]);
+const OVERLAY_CYRILLIC_LANGS = new Set<Lang>(["ru", "uk"]);
 
 /** Font script the overlay locale needs (drives which subset the worker loads). */
 function overlayLocaleScript(lang: Lang): "latin" | "cyrillic" {
-    return lang === "ru" ? "cyrillic" : "latin";
+    return OVERLAY_CYRILLIC_LANGS.has(lang) ? "cyrillic" : "latin";
 }
 
 /** 12 localized short month names in Jan..Dec order via Intl. UTC mid-month

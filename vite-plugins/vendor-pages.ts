@@ -156,6 +156,16 @@ const INDEX_LOCALES: Record<Lang, IndexLocale> = {
         h1: "Поддерживаемые регистраторы",
         lead: "everydashcam воспроизводит записи этих марок прямо в браузере. Выбери свою, чтобы узнать о совместимых моделях и форматах записей. Без установки, загрузки и аккаунта.",
     },
+    uk: {
+        title: "Підтримувані реєстратори | everydashcam",
+        metaDescription:
+            "Усі реєстратори, які підтримує everydashcam - 70mai, Viofo, BlackVue, GoPro, Garmin та інші. Відкрий записи в браузері, без встановлення й без завантаження.",
+        ogTitle: "Підтримувані реєстратори — записи в браузері",
+        ogDescription:
+            "Усі реєстратори, які підтримує everydashcam. Вибери свій і дізнайся подробиці — записи в браузері, без встановлення.",
+        h1: "Підтримувані реєстратори",
+        lead: "everydashcam відтворює записи цих марок просто в браузері. Вибери свою, щоб дізнатися про сумісні моделі й формати записів. Без встановлення, завантаження й акаунта.",
+    },
     de: {
         title: "Unterstützte Dashcam-Marken | everydashcam",
         metaDescription:
@@ -280,6 +290,26 @@ const SHARED_LABELS: Record<Lang, SharedLabels> = {
         footerHome: "everydashcam.app",
         notListedText: "Не нашёл свой регистратор? Пришли пример — я добавляю поддержку по реальным записям.",
         notListedCta: "Добавить свой регистратор",
+    },
+    uk: {
+        reassurance: "Безкоштовний плеєр у браузері. Записи залишаються на пристрої.",
+        backToPlayer: "← До плеєра",
+        breadcrumbHome: "Головна",
+        breadcrumbCameras: "Реєстратори",
+        modelsHeading: "Перевірені записи {vendor}",
+        recordingsHeading: "Записи {vendor}",
+        howHeading: "Як відкрити записи {vendor} в everydashcam",
+        howSteps: [
+            "Дістань SD-карту з реєстратора, встав у комп’ютер.",
+            "Відкрий everydashcam.app у будь-якому сучасному браузері.",
+            "Перетягни всю папку з SD-карти на сторінку — вона сама все розбере й відтворить.",
+        ],
+        howSecondaryCta: "Спробувати",
+        footerPrivacy: "Політика конфіденційності",
+        footerTerms: "Умови використання",
+        footerHome: "everydashcam.app",
+        notListedText: "Не знайшов свій реєстратор? Надішли приклад — я додаю підтримку за справжніми записами.",
+        notListedCta: "Додати свій реєстратор",
     },
     de: {
         reassurance: "Kostenloser Browser-Player. Aufnahmen bleiben auf deinem Gerät.",
