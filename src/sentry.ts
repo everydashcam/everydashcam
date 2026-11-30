@@ -114,13 +114,7 @@ export function resolveEnvironment(
     deploymentProfile: DeploymentOriginTag = resolveOriginTag(),
 ): SentryEnvironment {
     if (host === "localhost" || host === "127.0.0.1" || host === "::1" || /^192\.168\./.test(host)) return "local";
-    if (
-        host === "dashcamigo.app" ||
-        host === "www.dashcamigo.app" ||
-        host === "everydashcam.app" ||
-        host === "www.everydashcam.app" ||
-        host === "ru.everydashcam.app"
-    )
+    if (host === "everydashcam.app" || host === "www.everydashcam.app" || host === "ru.everydashcam.app")
         return "production";
     if (host === "beta.everydashcam.app") return "staging";
     if (deploymentProfile === "mirror") return "production";

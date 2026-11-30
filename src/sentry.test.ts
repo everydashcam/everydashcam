@@ -53,14 +53,11 @@ describe("resolveEnvironment", () => {
         expect(resolveEnvironment("localhost", "primary")).toBe("local");
         expect(resolveEnvironment("127.0.0.1", "primary")).toBe("local");
         expect(resolveEnvironment("192.168.1.5", "primary")).toBe("local");
-        expect(resolveEnvironment("dashcamigo.app", "primary")).toBe("production");
-        expect(resolveEnvironment("www.dashcamigo.app", "primary")).toBe("production");
         expect(resolveEnvironment("everydashcam.app", "primary")).toBe("production");
         expect(resolveEnvironment("www.everydashcam.app", "primary")).toBe("production");
         expect(resolveEnvironment("ru.everydashcam.app", "primary")).toBe("production");
         expect(resolveEnvironment("beta.everydashcam.app", "primary")).toBe("staging");
         expect(resolveEnvironment("beta.everydashcam.app", "mirror")).toBe("staging");
-        expect(resolveEnvironment("beta.dashcamigo.app", "primary")).toBe("staging");
         expect(resolveEnvironment("deploy-preview.pages.dev", "primary")).toBe("staging");
         expect(resolveEnvironment("mirror.example.test", "mirror")).toBe("production");
         expect(resolveEnvironment("localhost", "mirror")).toBe("local");
@@ -73,10 +70,6 @@ describe("hosted preference", () => {
         "www.everydashcam.app",
         "beta.everydashcam.app",
         "ru.everydashcam.app",
-        "dashcamigo.app",
-        "beta.dashcamigo.app",
-        "ru.dashcamigo.app",
-        "gh.dashcamigo.app",
         "self-host.test",
         "deploy-preview.pages.dev",
         "localhost",
