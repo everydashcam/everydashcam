@@ -127,6 +127,19 @@ describe("SEO artifact regressions", () => {
         expectRejected(files, "hreflang graph differs");
     });
 
+    it("rejects an English page announced only through x-default", () => {
+        const files = makeArtifacts();
+        for (const [path, tag] of [
+            ["en/index.html", `<link rel="alternate" hreflang="en" href="${PRIMARY_ORIGIN}/en/">`],
+            ["ru/index.html", `<link rel="alternate" hreflang="en" href="${PRIMARY_ORIGIN}/en/">`],
+            ["sitemap.xml", `<xhtml:link rel="alternate" hreflang="en" href="${PRIMARY_ORIGIN}/en/"/>`],
+        ] as const) {
+            expect(files[path], `fixture contains ${path} English alternate`).toContain(tag);
+            files[path] = files[path]!.replaceAll(tag, "");
+        }
+        expectRejected(files, `${PRIMARY_ORIGIN}/en/: hreflang omits its own canonical`);
+    });
+
     it("rejects sitemap alternates that differ from the HTML", () => {
         const files = makeArtifacts();
         replaceArtifact(files, "sitemap.xml", 'hreflang="ru"', 'hreflang="de"');

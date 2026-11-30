@@ -571,8 +571,11 @@ function check() {
                         `${href}: x-default must target the primary English page`,
                     );
                 }
+                // x-default already targets English pages, so it cannot prove that
+                // the page announces its own language; the language check below
+                // then requires that code to match the target document.
                 requireCondition(
-                    [...alternates.values()].includes(canonical.href),
+                    [...alternates].some(([lang, url]) => lang !== "x-default" && url === canonical.href),
                     `${href}: hreflang omits its own canonical`,
                 );
                 for (const [lang, targetHref] of alternates) {
