@@ -3,6 +3,10 @@
 # nested private git repo (private/.git) with its own .gitignore.
 /private/
 
+# Optional local clone of the private mirror delivery repository, with its own
+# remote. Never tracked in THIS repo.
+/delivery/
+
 # OS
 .DS_Store
 Thumbs.db

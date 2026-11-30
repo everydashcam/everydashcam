@@ -30,6 +30,13 @@ constraints in this file.
 - Internal notes belong in the nested private repository. Before editing them,
   read `private/README.md`; commit text-note edits there in the same session and
   keep its remote private. Never sweep recordings into a notes commit.
+- `delivery/`, when present, is a local clone of the private mirror delivery
+  repository with its own remote; keep its exclusions next to `private/`'s. Read
+  its `README.md` before editing it and run git there as `git -C delivery`. It
+  builds release tags with `npm run prebuild` and its own Vite config, not
+  `npm run build`, and reads paths from this repository: search it before
+  changing build steps or moving files. Its `main` runs hourly against the
+  production mirror, so a push there is a production change.
 - Keep credentials, checkout `.env` files, and private deployment settings out of
   public code, logs, and artifacts. Use synthetic configuration in tests.
 
