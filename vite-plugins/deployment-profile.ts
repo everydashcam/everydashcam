@@ -113,13 +113,13 @@ function parseRegionalHreflangs(
     }
     const map = value as Record<string, unknown>;
     const locales = getIndexableSeoLocales();
-    const segments = locales.map((locale) => locale.urlSegment);
+    const mapKeys = Object.keys(map);
     if (
-        localeSegments.length !== segments.length ||
-        Object.keys(map).length !== segments.length ||
-        segments.some((segment) => !localeSegments.includes(segment) || !Object.hasOwn(map, segment))
+        mapKeys.length === 0 ||
+        mapKeys.length !== localeSegments.length ||
+        localeSegments.some((segment) => !Object.hasOwn(map, segment))
     ) {
-        throw new Error("SEO_MIRROR_CONFIG.regionalHreflangs and localeSegments must cover every indexable locale");
+        throw new Error("SEO_MIRROR_CONFIG.regionalHreflangs must match localeSegments");
     }
 
     const claimedCodes = new Set<string>();
@@ -136,6 +136,7 @@ function parseRegionalHreflangs(
     const regions = new Intl.DisplayNames("en", { type: "region", fallback: "none" });
     const result: Record<string, string> = {};
     for (const locale of locales) {
+        if (!Object.hasOwn(map, locale.urlSegment)) continue;
         const code = map[locale.urlSegment];
         if (typeof code !== "string" || !/^[a-z]{2,3}(?:-[A-Z][a-z]{3})?-[A-Z]{2}$/.test(code)) {
             throw new Error(`SEO_MIRROR_CONFIG.regionalHreflangs.${locale.urlSegment} must be a language, optional script and region code`);
@@ -174,7 +175,9 @@ export function canonicalProfileForLocale(
     locale: Pick<SeoLocale, "urlSegment">,
     context: SeoDeploymentContext = resolveSeoDeploymentContext(),
 ): DeploymentProfile {
-    if (usesRegionalSeo(context)) return context.profile;
+    if (usesRegionalSeo(context)) {
+        return localeHasRegionalPair(locale, context) ? context.profile : "primary";
+    }
     const mirrorOwns = context.seoCutover && context.mirror?.localeSegments.includes(locale.urlSegment);
     return mirrorOwns ? "mirror" : "primary";
 }
@@ -182,6 +185,14 @@ export function canonicalProfileForLocale(
 /** Both hosts become indexable only when regional configuration and cutover agree. */
 export function usesRegionalSeo(context: SeoDeploymentContext = resolveSeoDeploymentContext()): boolean {
     return context.seoCutover && context.mirror?.regionalHreflangs !== undefined;
+}
+
+/** True when this locale has an indexable regional counterpart on the mirror host. */
+export function localeHasRegionalPair(
+    locale: Pick<SeoLocale, "urlSegment">,
+    context: SeoDeploymentContext = resolveSeoDeploymentContext(),
+): boolean {
+    return usesRegionalSeo(context) && Object.hasOwn(context.mirror!.regionalHreflangs!, locale.urlSegment);
 }
 
 export function canonicalOriginForLocale(
@@ -215,12 +226,12 @@ export function profileRequiresGlobalNoIndex(
     return context.profile === "mirror" && !context.seoCutover;
 }
 
-/** Yandex-specific duplicate suppression after cutover; Google still sees canonical. */
+/** Yandex-specific duplicate suppression for non-owned locales after cutover; Google still sees canonical. */
 export function localeNeedsYandexNoIndex(
     locale: Pick<SeoLocale, "urlSegment">,
     context: SeoDeploymentContext = resolveSeoDeploymentContext(),
 ): boolean {
-    return !usesRegionalSeo(context) && context.seoCutover && !profileOwnsLocale(locale, context);
+    return context.seoCutover && !profileOwnsLocale(locale, context);
 }
 
 export function searchIndexingMeta(

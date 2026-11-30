@@ -406,17 +406,22 @@ function check() {
     const byOrigin = new Map(builds.map((build) => [build.origin, build]));
     requireCondition(byOrigin.size === builds.length, "paired builds must have distinct origins");
     if (builds.length === 2) {
+        const [primaryBuild, mirrorBuild] = builds;
         for (const build of builds) {
             requireCondition(
                 !build.globalNoIndex,
                 `${build.origin}: paired validation requires indexable production artifacts`,
             );
-            for (const [href, page] of build.pages) {
-                requireCondition(
-                    page.canonical.href === href,
-                    `${href}: paired production page must be self-canonical`,
-                );
-            }
+        }
+        for (const [href, page] of primaryBuild.pages) {
+            requireCondition(page.canonical.href === href, `${href}: paired primary page must be self-canonical`);
+        }
+        for (const [href, page] of mirrorBuild.pages) {
+            const primaryCounterpart = new URL(page.actual.pathname, primaryBuild.origin).href;
+            requireCondition(
+                page.canonical.href === href || page.canonical.href === primaryCounterpart,
+                `${href}: paired mirror page must be self-canonical or target primary ${primaryCounterpart}`,
+            );
         }
     }
     const pages = new Map(builds.flatMap((build) => [...build.pages]));
@@ -430,14 +435,15 @@ function check() {
             if (alternates.size > 0) {
                 requireCondition(alternates.has("x-default"), `${href}: missing x-default alternate`);
                 if (builds.length === 2) {
-                    const counterpart = new URL(
-                        actual.pathname,
-                        builds.find((candidate) => candidate.origin !== build.origin).origin,
-                    ).href;
-                    requireCondition(
-                        [...alternates.values()].includes(counterpart),
-                        `${href}: hreflang omits its regional counterpart ${counterpart}`,
-                    );
+                    const otherBuild = builds.find((candidate) => candidate.origin !== build.origin);
+                    const counterpart = new URL(actual.pathname, otherBuild.origin).href;
+                    const counterpartIsCanonical = pages.get(counterpart)?.canonical.href === counterpart;
+                    if (canonical.href === href && (build === builds[1] || counterpartIsCanonical)) {
+                        requireCondition(
+                            counterpartIsCanonical && [...alternates.values()].includes(counterpart),
+                            `${href}: hreflang omits its regional counterpart ${counterpart}`,
+                        );
+                    }
                     const englishPath = actual.pathname.replace(/^\/[^/]+\//, "/en/");
                     requireCondition(
                         alternates.get("x-default") === new URL(englishPath, builds[0].origin).href,

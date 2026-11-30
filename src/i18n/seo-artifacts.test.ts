@@ -239,12 +239,27 @@ describe("paired regional SEO artifacts", () => {
         expectPairRejected(pair, `missing or non-canonical page ${MIRROR_ORIGIN}/ru/`);
     });
 
-    it("rejects a mirror canonical that points at the other host", () => {
+    it("rejects a mirror canonical that points at the other host while advertised in hreflang", () => {
         const pair = makePair();
         pair[1]["ru/index.html"] = pair[1]["ru/index.html"]!.replaceAll(`${MIRROR_ORIGIN}/ru/`, `${PRIMARY_ORIGIN}/ru/`);
         // Keep a valid graph so the check isolates the actual target identity.
         pair[1]["ru/index.html"] = pair[1]["ru/index.html"]!.replace(`hreflang="ru-CA" href="${PRIMARY_ORIGIN}/ru/"`, `hreflang="ru-CA" href="${MIRROR_ORIGIN}/ru/"`);
-        expectPairRejected(pair, "paired production page must be self-canonical");
+        expectPairRejected(pair, `missing or non-canonical page ${MIRROR_ORIGIN}/ru/`);
+    });
+
+    it("accepts a partial regional mirror where unpaired locales canonicalize to primary", () => {
+        const pair = makePair();
+        for (const files of pair) {
+            for (const path of Object.keys(files)) {
+                files[path] = files[path]!.replace(/<link rel="alternate" hreflang="en-CA"[^>]*>/g, "").replace(/<xhtml:link rel="alternate" hreflang="en-CA"[^>]*\/>/g, "");
+            }
+        }
+        // Mirror /en/ canonicalizes to primary, carries Yandex noindex and stays out of the mirror sitemap.
+        pair[1]["en/index.html"] = pair[1]["en/index.html"]!.replaceAll(`${MIRROR_ORIGIN}/en/`, `${PRIMARY_ORIGIN}/en/`).replaceAll(`"url":"${MIRROR_ORIGIN}/"`, `"url":"${PRIMARY_ORIGIN}/"`).replace("<title>", '<meta name="yandex" content="noindex"><title>');
+        pair[1]["sitemap.xml"] = pair[1]["sitemap.xml"]!.replace(/<url><loc>https:\/\/mirror\.example\/en\/<\/loc>[\s\S]*?<\/url>/, "");
+        const result = validate(...pair);
+        expect(result.status, result.output).toBe(0);
+        expect(result.output).toContain("4 HTML pages, 3 sitemap URLs, 2 build(s)");
     });
 
     it("rejects a graph that differs only on the mirror", () => {

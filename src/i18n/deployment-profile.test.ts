@@ -156,12 +156,13 @@ describe("regional deployment policy", () => {
         expect(buildSeoAlternates("", [en], standalone)).toEqual({ alternates: { en: `${PRIMARY_SITE_ORIGIN}/en/` }, xDefaultUrl: `${PRIMARY_SITE_ORIGIN}/en/` });
     });
 
-    it("requires an explicit complete regional map and matching locale availability", () => {
+    it("requires regionalHreflangs to match localeSegments with valid codes", () => {
         expect(parse(regionalMirror).mirror).toEqual(regionalMirror);
         const { zh: _zh, ...missing } = regionalMirror.regionalHreflangs;
         for (const config of [
             { ...regionalMirror, regionalHreflangs: null },
             { ...regionalMirror, regionalHreflangs: [] },
+            { ...regionalMirror, regionalHreflangs: {} },
             { ...regionalMirror, regionalHreflangs: missing },
             { ...regionalMirror, regionalHreflangs: { ...regionalMirror.regionalHreflangs, extra: "en-US" } },
             { ...regionalMirror, localeSegments: ["en"], rootLocaleSegment: "en" },
@@ -169,6 +170,50 @@ describe("regional deployment policy", () => {
         ]) {
             expect(() => parse(config)).toThrow(/regionalHreflangs|regional mode/);
         }
+    });
+
+    it("supports partial regional mode where only configured locales are self-canonical on the mirror", () => {
+        const partialMirror = {
+            origin: "https://regional.example.test",
+            localeSegments: ["de"],
+            rootLocaleSegment: "de",
+            regionalHreflangs: { de: "de-CA" },
+        };
+        const primary = resolveSeoDeploymentContext({
+            DEPLOYMENT_PROFILE: "primary",
+            SEO_CUTOVER: "1",
+            SEO_MIRROR_CONFIG: JSON.stringify(partialMirror),
+        });
+        const mirrorCtx = resolveSeoDeploymentContext({
+            DEPLOYMENT_PROFILE: "mirror",
+            SEO_CUTOVER: "1",
+            SEO_MIRROR_CONFIG: JSON.stringify(partialMirror),
+        });
+
+        expect(canonicalLocaleUrl(mirrored, "cameras/", primary)).toBe(`${PRIMARY_SITE_ORIGIN}/de/cameras/`);
+        expect(canonicalLocaleUrl(mirrored, "cameras/", mirrorCtx)).toBe(`${partialMirror.origin}/de/cameras/`);
+        expect(profileOwnsLocale(mirrored, primary)).toBe(true);
+        expect(profileOwnsLocale(mirrored, mirrorCtx)).toBe(true);
+        expect(localeNeedsYandexNoIndex(mirrored, primary)).toBe(false);
+        expect(localeNeedsYandexNoIndex(mirrored, mirrorCtx)).toBe(false);
+
+        expect(canonicalLocaleUrl(en, "cameras/", primary)).toBe(`${PRIMARY_SITE_ORIGIN}/en/cameras/`);
+        expect(canonicalLocaleUrl(en, "cameras/", mirrorCtx)).toBe(`${PRIMARY_SITE_ORIGIN}/en/cameras/`);
+        expect(profileOwnsLocale(en, primary)).toBe(true);
+        expect(profileOwnsLocale(en, mirrorCtx)).toBe(false);
+        expect(localeNeedsYandexNoIndex(en, primary)).toBe(false);
+        expect(localeNeedsYandexNoIndex(en, mirrorCtx)).toBe(true);
+        expect(searchIndexingMeta(en, false, mirrorCtx)).toContain('name="yandex" content="noindex"');
+        expect(searchIndexingMeta(mirrored, false, mirrorCtx)).not.toContain("noindex");
+
+        const primaryGraph = buildSeoAlternates("cameras/example/", [en, mirrored], primary);
+        expect(buildSeoAlternates("cameras/example/", [en, mirrored], mirrorCtx)).toEqual(primaryGraph);
+        expect(primaryGraph.alternates).toEqual({
+            en: `${PRIMARY_SITE_ORIGIN}/en/cameras/example/`,
+            de: `${PRIMARY_SITE_ORIGIN}/de/cameras/example/`,
+            "de-CA": `${partialMirror.origin}/de/cameras/example/`,
+        });
+        expect(primaryGraph.xDefaultUrl).toBe(`${PRIMARY_SITE_ORIGIN}/en/cameras/example/`);
     });
 
     it.each(["de", "de-ca", "de-XX", "de-EU", "de-UK", "de-AC", "de-XK", "de-419", "de-Latn-CA", "en-CA", "de-CA-u-ca-gregory"])("rejects invalid language, script or region in %s", (code) => {

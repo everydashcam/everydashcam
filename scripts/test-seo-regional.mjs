@@ -5,19 +5,15 @@ import { spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { getIndexableSeoLocales } from "../src/i18n/seo-config.ts";
 
-const locales = getIndexableSeoLocales();
 const mirror = {
     origin: "https://regional.example.test",
-    localeSegments: locales.map((locale) => locale.urlSegment),
+    localeSegments: ["de", "zh"],
     rootLocaleSegment: "de",
-    regionalHreflangs: Object.fromEntries(
-        locales.map((locale) => {
-            const language = new Intl.Locale(locale.hreflang);
-            return [locale.urlSegment, `${language.language}${language.script ? `-${language.script}` : ""}-CA`];
-        }),
-    ),
+    regionalHreflangs: {
+        de: "de-CA",
+        zh: "zh-Hans-CA",
+    },
 };
 const environment = {
     ...process.env,

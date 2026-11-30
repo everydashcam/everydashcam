@@ -44,8 +44,7 @@ export function buildSeoAlternates(
         for (const code of getHreflangCodes(locale)) add(code, primaryUrl);
         if (regional) {
             const code = context.mirror?.regionalHreflangs?.[locale.urlSegment];
-            if (!code) throw new Error(`seo-alternates: missing regional hreflang for ${locale.urlSegment}`);
-            add(code, `${context.mirror!.origin}${path}`);
+            if (code) add(code, `${context.mirror!.origin}${path}`);
         }
     }
     return {

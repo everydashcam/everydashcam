@@ -43,10 +43,13 @@ not populate `process.env`.
 | `VITE_NO_INDEX=1` | Staging noindex overrides production policy |
 
 `SEO_MIRROR_CONFIG` supplies `origin`, `localeSegments`, `rootLocaleSegment`
-and optional `regionalHreflangs`. In regional mode, the list/map must cover every
-indexable locale in `SEO_LOCALES`. Region codes must match each language/script
-and be unique across the full graph, including primary aliases. Adding a locale
-without its regional pair fails the build.
+and optional `regionalHreflangs`. In regional mode, `regionalHreflangs` must
+match `localeSegments` one-to-one (either every locale or a configured regional
+subset). Paired locales are self-canonical and indexable on both hosts;
+unpaired locales on the mirror stay browseable but canonicalize to primary,
+stay out of the mirror sitemap and hreflang graph, and carry Yandex noindex.
+Region codes must match each language/script and be unique across the full
+graph, including primary aliases.
 
 Synthetic configuration examples live in
 [profile tests](../src/i18n/deployment-profile.test.ts) and the
