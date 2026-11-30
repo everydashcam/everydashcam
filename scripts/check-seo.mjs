@@ -39,6 +39,14 @@ function isNoIndex(doc) {
     return [...metaValues(doc, "robots"), ...metaValues(doc, "googlebot")].some((value) => NOINDEX.test(value));
 }
 
+function hasYandexNoIndex(doc) {
+    return metaValues(doc, "yandex").some((value) => NOINDEX.test(value));
+}
+
+function localeSegment(pathname) {
+    return /^\/([^/]+)\//.exec(pathname)?.[1] ?? null;
+}
+
 function hasSearchNoIndex(doc) {
     // Recognize engine-specific directives too; an indexable regional page must
     // not silently remain excluded for one engine after a policy transition.
@@ -405,6 +413,7 @@ function check() {
     const builds = (directories.length ? directories : ["dist"]).map((directory) => readBuild(resolve(directory)));
     const byOrigin = new Map(builds.map((build) => [build.origin, build]));
     requireCondition(byOrigin.size === builds.length, "paired builds must have distinct origins");
+    let ownedMirrorLocales = null;
     if (builds.length === 2) {
         const [primaryBuild, mirrorBuild] = builds;
         for (const build of builds) {
@@ -416,12 +425,29 @@ function check() {
         for (const [href, page] of primaryBuild.pages) {
             requireCondition(page.canonical.href === href, `${href}: paired primary page must be self-canonical`);
         }
+        ownedMirrorLocales = new Set();
         for (const [href, page] of mirrorBuild.pages) {
-            const primaryCounterpart = new URL(page.actual.pathname, primaryBuild.origin).href;
-            requireCondition(
-                page.canonical.href === href || page.canonical.href === primaryCounterpart,
-                `${href}: paired mirror page must be self-canonical or target primary ${primaryCounterpart}`,
-            );
+            const match = /^\/([^/]+)\/$/.exec(page.actual.pathname);
+            if (match && page.canonical.href === href) ownedMirrorLocales.add(match[1]);
+        }
+        requireCondition(ownedMirrorLocales.size > 0, `${mirrorBuild.origin}: paired mirror owns no locale`);
+        for (const [href, page] of mirrorBuild.pages) {
+            const segment = localeSegment(page.actual.pathname);
+            const localeHome = segment ? mirrorBuild.pages.get(`${mirrorBuild.origin}/${segment}/`) : null;
+            requireCondition(localeHome, `${href}: paired mirror page has no locale home /${segment ?? ""}/`);
+            if (ownedMirrorLocales.has(segment)) {
+                requireCondition(
+                    page.canonical.href === href,
+                    `${href}: paired mirror page in owned locale /${segment}/ must be self-canonical`,
+                );
+            } else {
+                const primaryCounterpart = new URL(page.actual.pathname, primaryBuild.origin).href;
+                requireCondition(
+                    page.canonical.href === primaryCounterpart,
+                    `${href}: unpaired mirror page must target primary ${primaryCounterpart}`,
+                );
+                requireCondition(hasYandexNoIndex(page.doc), `${href}: unpaired mirror page must carry Yandex noindex`);
+            }
         }
     }
     const pages = new Map(builds.flatMap((build) => [...build.pages]));
@@ -435,12 +461,13 @@ function check() {
             if (alternates.size > 0) {
                 requireCondition(alternates.has("x-default"), `${href}: missing x-default alternate`);
                 if (builds.length === 2) {
-                    const otherBuild = builds.find((candidate) => candidate.origin !== build.origin);
-                    const counterpart = new URL(actual.pathname, otherBuild.origin).href;
-                    const counterpartIsCanonical = pages.get(counterpart)?.canonical.href === counterpart;
-                    if (canonical.href === href && (build === builds[1] || counterpartIsCanonical)) {
+                    const segment = localeSegment(actual.pathname);
+                    const isRegionalLocale = segment !== null && ownedMirrorLocales.has(segment);
+                    if (isRegionalLocale && canonical.href === href) {
+                        const otherBuild = builds.find((candidate) => candidate.origin !== build.origin);
+                        const counterpart = new URL(actual.pathname, otherBuild.origin).href;
                         requireCondition(
-                            counterpartIsCanonical && [...alternates.values()].includes(counterpart),
+                            [...alternates.values()].includes(counterpart),
                             `${href}: hreflang omits its regional counterpart ${counterpart}`,
                         );
                     }

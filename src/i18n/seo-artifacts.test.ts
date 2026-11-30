@@ -241,25 +241,47 @@ describe("paired regional SEO artifacts", () => {
 
     it("rejects a mirror canonical that points at the other host while advertised in hreflang", () => {
         const pair = makePair();
-        pair[1]["ru/index.html"] = pair[1]["ru/index.html"]!.replaceAll(`${MIRROR_ORIGIN}/ru/`, `${PRIMARY_ORIGIN}/ru/`);
-        // Keep a valid graph so the check isolates the actual target identity.
-        pair[1]["ru/index.html"] = pair[1]["ru/index.html"]!.replace(`hreflang="ru-CA" href="${PRIMARY_ORIGIN}/ru/"`, `hreflang="ru-CA" href="${MIRROR_ORIGIN}/ru/"`);
+        pair[1]["ru/index.html"] = pair[1]["ru/index.html"]!.replaceAll(`${MIRROR_ORIGIN}/ru/`, `${PRIMARY_ORIGIN}/ru/`).replace(`hreflang="ru-CA" href="${PRIMARY_ORIGIN}/ru/"`, `hreflang="ru-CA" href="${MIRROR_ORIGIN}/ru/"`).replace("<title>", '<meta name="yandex" content="noindex"><title>');
         expectPairRejected(pair, `missing or non-canonical page ${MIRROR_ORIGIN}/ru/`);
     });
 
-    it("accepts a partial regional mirror where unpaired locales canonicalize to primary", () => {
-        const pair = makePair();
-        for (const files of pair) {
-            for (const path of Object.keys(files)) {
-                files[path] = files[path]!.replace(/<link rel="alternate" hreflang="en-CA"[^>]*>/g, "").replace(/<xhtml:link rel="alternate" hreflang="en-CA"[^>]*\/>/g, "");
+    it("accepts a partial regional mirror and enforces Yandex noindex and per-locale ownership", () => {
+        const makePartialPair = (): [Record<string, string>, Record<string, string>] => {
+            const pair = makePair();
+            for (const files of pair) {
+                for (const path of Object.keys(files)) {
+                    files[path] = files[path]!.replace(/<link rel="alternate" hreflang="en-CA"[^>]*>/g, "").replace(/<xhtml:link rel="alternate" hreflang="en-CA"[^>]*\/>/g, "");
+                }
+            }
+            // Mirror /en/ canonicalizes to primary, carries Yandex noindex and stays out of the mirror sitemap.
+            pair[1]["en/index.html"] = pair[1]["en/index.html"]!.replaceAll(`${MIRROR_ORIGIN}/en/`, `${PRIMARY_ORIGIN}/en/`).replaceAll(`"url":"${MIRROR_ORIGIN}/"`, `"url":"${PRIMARY_ORIGIN}/"`).replace("<title>", '<meta name="yandex" content="noindex"><title>');
+            pair[1]["sitemap.xml"] = pair[1]["sitemap.xml"]!.replace(/<url><loc>https:\/\/mirror\.example\/en\/<\/loc>[\s\S]*?<\/url>/, "");
+            return pair;
+        };
+
+        const valid = validate(...makePartialPair());
+        expect(valid.status, valid.output).toBe(0);
+        expect(valid.output).toContain("4 HTML pages, 3 sitemap URLs, 2 build(s)");
+
+        const missingYandex = makePartialPair();
+        replaceArtifact(missingYandex[1], "en/index.html", '<meta name="yandex" content="noindex">', "");
+        expectPairRejected(missingYandex, "unpaired mirror page must carry Yandex noindex");
+
+        const droppedSubpage = makePartialPair();
+        const subAlternates = `<link rel="alternate" hreflang="en" href="${PRIMARY_ORIGIN}/en/sub/"><link rel="alternate" hreflang="ru" href="${PRIMARY_ORIGIN}/ru/sub/"><link rel="alternate" hreflang="x-default" href="${PRIMARY_ORIGIN}/en/sub/">`;
+        const subXmlAlternates = `<xhtml:link rel="alternate" hreflang="en" href="${PRIMARY_ORIGIN}/en/sub/"/><xhtml:link rel="alternate" hreflang="ru" href="${PRIMARY_ORIGIN}/ru/sub/"/><xhtml:link rel="alternate" hreflang="x-default" href="${PRIMARY_ORIGIN}/en/sub/"/>`;
+        for (const [index, files] of droppedSubpage.entries()) {
+            const origin = index === 0 ? PRIMARY_ORIGIN : MIRROR_ORIGIN;
+            for (const lang of ["en", "ru"]) {
+                const yandex = index === 1 ? '<meta name="yandex" content="noindex">' : "";
+                files[`${lang}/sub/index.html`] =
+                    `<!doctype html><html lang="${lang}"><head><title>${lang} sub</title><meta name="description" content="desc"><link rel="canonical" href="${PRIMARY_ORIGIN}/${lang}/sub/"><meta property="og:url" content="${PRIMARY_ORIGIN}/${lang}/sub/">${subAlternates}${yandex}<script type="application/ld+json">{"@type":"WebPage","url":"${PRIMARY_ORIGIN}/${lang}/sub/"}</script></head><body><h1>Sub</h1></body></html>`;
+            }
+            if (origin === PRIMARY_ORIGIN) {
+                replaceArtifact(files, "sitemap.xml", "</urlset>", `<url><loc>${PRIMARY_ORIGIN}/en/sub/</loc>${subXmlAlternates}</url><url><loc>${PRIMARY_ORIGIN}/ru/sub/</loc>${subXmlAlternates}</url></urlset>`);
             }
         }
-        // Mirror /en/ canonicalizes to primary, carries Yandex noindex and stays out of the mirror sitemap.
-        pair[1]["en/index.html"] = pair[1]["en/index.html"]!.replaceAll(`${MIRROR_ORIGIN}/en/`, `${PRIMARY_ORIGIN}/en/`).replaceAll(`"url":"${MIRROR_ORIGIN}/"`, `"url":"${PRIMARY_ORIGIN}/"`).replace("<title>", '<meta name="yandex" content="noindex"><title>');
-        pair[1]["sitemap.xml"] = pair[1]["sitemap.xml"]!.replace(/<url><loc>https:\/\/mirror\.example\/en\/<\/loc>[\s\S]*?<\/url>/, "");
-        const result = validate(...pair);
-        expect(result.status, result.output).toBe(0);
-        expect(result.output).toContain("4 HTML pages, 3 sitemap URLs, 2 build(s)");
+        expectPairRejected(droppedSubpage, "paired mirror page in owned locale /ru/ must be self-canonical");
     });
 
     it("rejects a graph that differs only on the mirror", () => {

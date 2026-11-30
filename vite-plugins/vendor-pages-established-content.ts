@@ -1,5 +1,6 @@
 import type { Lang } from "../src/i18n/index.js";
 import type { FeatureSlug } from "./feature-pages.js";
+import { getLandingBrands } from "./supported-brands.js";
 import type { VendorContent, VendorLocaleContent } from "./vendor-pages.js";
 
 interface RecordingCopy {
@@ -851,8 +852,12 @@ const PAGES: EstablishedCamera[] = [
     },
 ];
 
+const LANDING_BRANDS_BY_SLUG = new Map(getLandingBrands().map((brand) => [brand.slug, brand] as const));
+
 export const establishedCameraPages: VendorContent[] = PAGES.map(({ locales, ...page }) => {
-    const hasGps = page.features.includes("add-data-overlay-to-dashcam-video");
+    const brand = LANDING_BRANDS_BY_SLUG.get(page.slug);
+    if (!brand) throw new Error(`vendor-pages-established-content: ${page.slug} missing from SUPPORTED_BRANDS`);
+    const hasGps = (brand.gpsSamples?.length ?? 0) > 0;
     const translated: Partial<Record<Lang, VendorLocaleContent>> = {};
     for (const lang of Object.keys(locales) as Lang[]) {
         const copy = locales[lang]!;
