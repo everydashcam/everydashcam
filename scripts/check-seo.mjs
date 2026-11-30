@@ -58,8 +58,15 @@ function isNoIndexDirective(directive) {
     return directive === "noindex" || directive === "none";
 }
 
+function metaDirectives(value) {
+    return value
+        .split(",")
+        .map((part) => part.trim().split(/[\s:]/, 1)[0].toLowerCase())
+        .filter(Boolean);
+}
+
 function metaHasNoIndex(value) {
-    return value.split(",").some((part) => isNoIndexDirective(part.trim().split(/[\s:]/, 1)[0].toLowerCase()));
+    return metaDirectives(value).some(isNoIndexDirective);
 }
 
 function isNoIndex(doc) {
@@ -69,9 +76,12 @@ function isNoIndex(doc) {
 function hasYandexNoIndex(doc) {
     const head = elements(doc, "head")[0];
     if (!head) return false;
-    return elements(head, "meta").some(
-        (node) =>
-            node.getAttribute("name")?.toLowerCase() === "yandex" && metaHasNoIndex(node.getAttribute("content") ?? ""),
+    const directives = elements(head, "meta")
+        .filter((node) => node.getAttribute("name")?.toLowerCase() === "yandex")
+        .flatMap((node) => metaDirectives(node.getAttribute("content") ?? ""));
+    return (
+        directives.some(isNoIndexDirective) &&
+        !directives.some((directive) => directive === "index" || directive === "all")
     );
 }
 
@@ -591,6 +601,20 @@ function check() {
                                 lang.split("-")[0],
                             `${href}: hreflang ${lang} does not match target language`,
                         );
+                        if (
+                            builds.length === 2 &&
+                            configuredRegionalHreflangs &&
+                            targetUrl.origin === builds[1].origin
+                        ) {
+                            const targetSegment = localeSegment(targetUrl.pathname);
+                            const expectedRegionalCode = targetSegment
+                                ? configuredRegionalHreflangs[targetSegment]?.toLowerCase()
+                                : undefined;
+                            requireCondition(
+                                expectedRegionalCode === lang,
+                                `${href}: unexpected regional hreflang ${lang} targeting mirror ${targetHref}`,
+                            );
+                        }
                     }
                 }
             }

@@ -284,6 +284,12 @@ describe("paired regional SEO artifacts", () => {
         replaceArtifact(bodyYandex[1], "en/index.html", "<body>", '<body><meta name="yandex" content="noindex">');
         expectPairRejected(bodyYandex, "unpaired mirror page must carry Yandex noindex");
 
+        for (const conflicting of ['<meta name="yandex" content="index, noindex">', '<meta name="yandex" content="all"><meta name="yandex" content="noindex">']) {
+            const conflictingYandex = makePartialPair();
+            replaceArtifact(conflictingYandex[1], "en/index.html", '<meta name="yandex" content="noindex">', conflicting);
+            expectPairRejected(conflictingYandex, "unpaired mirror page must carry Yandex noindex");
+        }
+
         for (const header of ["noindex", "googlebot: none", "max-image-preview:large, noindex", "yandex: noindex, googlebot: none"]) {
             const blockedHeader = makePartialPair();
             blockedHeader[1]._headers += `/en/*\n  X-Robots-Tag: ${header}\n`;
@@ -301,7 +307,20 @@ describe("paired regional SEO artifacts", () => {
 
         const wrongRegionalCode = validateWithEnv({ SEO_MIRROR_CONFIG: JSON.stringify({ origin: MIRROR_ORIGIN, localeSegments: ["ru"], regionalHreflangs: { ru: "ru-RU" } }) }, ...makePartialPair());
         expect(wrongRegionalCode.status, wrongRegionalCode.output).toBe(1);
-        expect(wrongRegionalCode.output).toContain(`hreflang ru-ru must target ${MIRROR_ORIGIN}/ru/`);
+        expect(wrongRegionalCode.output).toContain(`unexpected regional hreflang ru-ca targeting mirror ${MIRROR_ORIGIN}/ru/`);
+
+        const extraRegionalCode = makePartialPair();
+        for (const files of extraRegionalCode) {
+            for (const path of Object.keys(files)) {
+                files[path] = files[path]!.replace(`<link rel="alternate" hreflang="ru-CA" href="${MIRROR_ORIGIN}/ru/">`, `<link rel="alternate" hreflang="ru-CA" href="${MIRROR_ORIGIN}/ru/"><link rel="alternate" hreflang="ru-US" href="${MIRROR_ORIGIN}/ru/">`).replace(
+                    `<xhtml:link rel="alternate" hreflang="ru-CA" href="${MIRROR_ORIGIN}/ru/"/>`,
+                    `<xhtml:link rel="alternate" hreflang="ru-CA" href="${MIRROR_ORIGIN}/ru/"/><xhtml:link rel="alternate" hreflang="ru-US" href="${MIRROR_ORIGIN}/ru/"/>`,
+                );
+            }
+        }
+        const extraRegionalResult = validateWithEnv({ SEO_MIRROR_CONFIG: JSON.stringify({ origin: MIRROR_ORIGIN, localeSegments: ["ru"], regionalHreflangs: { ru: "ru-CA" } }) }, ...extraRegionalCode);
+        expect(extraRegionalResult.status, extraRegionalResult.output).toBe(1);
+        expect(extraRegionalResult.output).toContain(`unexpected regional hreflang ru-us targeting mirror ${MIRROR_ORIGIN}/ru/`);
 
         const missingConfiguredLocale = validateWithEnv({ SEO_MIRROR_CONFIG: JSON.stringify({ origin: MIRROR_ORIGIN, localeSegments: ["en", "ru"] }) }, ...makePartialPair());
         expect(missingConfiguredLocale.status, missingConfiguredLocale.output).toBe(1);
