@@ -197,6 +197,15 @@ export function lastSyncedRecord(records: GpsRecord[] | null | undefined): GpsRe
 }
 
 /**
+ * True when a record carries its own offset from the clip start. Re-anchoring
+ * places a video's unsynced rows at startUtc + offset only when all of them
+ * have one, and the teleport filter judges unsynced rows by the same field.
+ */
+export function hasRelativeTimeOffset(record: GpsRecord): boolean {
+    return Number.isFinite(record.relStartSeconds);
+}
+
+/**
  * Total trip distance via haversine over all valid GPS fixes.
  * Only isValidGpsFix records are counted - lost-fix points produce
  * coordinate jumps that inflate distance.
@@ -473,12 +482,20 @@ const DEFAULT_TELEPORT_FILTER: TeleportFilterOptions = {
  * reversible.
  *
  * Algorithm - anchor chain walk with bounded cluster lookahead:
- *   - Only valid, time-synced fixes participate. Missing/invalid fixes and
- *     timeUnsynced rows (cold-start placeholders re-anchored onto the video
- *     window later) are ALWAYS kept with their telemetry, never become anchors,
- *     and are skipped by the lookahead.
- *     Consequence: fully-timeUnsynced formats (70mai freegps / gps-box,
- *     Wolfbox variant A) are entirely exempt from this filter.
+ *   - Only valid fixes with a per-record time participate: GPS-clock rows and
+ *     timeUnsynced rows that carry relStartSeconds. reanchorUnsyncedTimes
+ *     places the latter at startUtc + offset before grouping, so their implied
+ *     speed is as real as on GPS-clock rows. Without them, a camera that
+ *     stamps every row with its own clock (HP f491x) has no glitch protection:
+ *     one equator row adds thousands of km to the trip distance. A constant
+ *     parser placeholder (unixSeconds 0 before re-anchoring) gives dt = 0 and
+ *     stays unjudged.
+ *     Missing/invalid fixes and timeUnsynced rows WITHOUT an offset are ALWAYS
+ *     kept with their telemetry, never become anchors, and are skipped by the
+ *     lookahead: those rows are spread evenly over the video window, so a GPS
+ *     gap squeezed into one even step would read as a teleport.
+ *     Known approximation: a video mixing unsynced rows with and without
+ *     offsets is spread evenly as a whole, yet its offset rows are judged.
  *   - Initial anchor validation: before locking onto the first eligible record
  *     (`anchor === null`), check a bounded leading window (up to
  *     `maxClusterSize` leading records). If a short prefix teleports relative
@@ -526,7 +543,7 @@ export function dropTeleportOutliers(
     opts: TeleportFilterOptions = DEFAULT_TELEPORT_FILTER,
 ): GpsRecord[] {
     const maxCluster = Math.max(1, opts.maxClusterSize ?? DEFAULT_MAX_TELEPORT_CLUSTER);
-    const isEligible = (r: GpsRecord): boolean => isValidGpsFix(r) && !r.timeUnsynced;
+    const isEligible = (r: GpsRecord): boolean => isValidGpsFix(r) && (!r.timeUnsynced || hasRelativeTimeOffset(r));
     // Thin record-shaped adapter over the shared accelMagnitude helper.
     const accelMag = (r: GpsRecord): number => accelMagnitude(r.accelXg, r.accelYg, r.accelZg);
     const out: GpsRecord[] = [];

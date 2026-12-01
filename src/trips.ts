@@ -13,6 +13,7 @@ import {
     accelMagnitude,
     dropTeleportOutliers,
     firstSyncedRecord,
+    hasRelativeTimeOffset,
     isValidGpsFix,
     lastSyncedRecord,
     totalDistanceKm,
@@ -2965,7 +2966,7 @@ export function reanchorUnsyncedTimes(records: GpsRecord[], startUtc: number, du
     // bucket sorted and strictly before any synced row. Deterministic in startUtc
     // -> still idempotent. Falls through to even spacing if any offset is missing
     // (mixed sources, or formats without per-record time).
-    const allHaveOffsets = idx.every((i) => Number.isFinite(records[i]!.relStartSeconds));
+    const allHaveOffsets = idx.every((i) => hasRelativeTimeOffset(records[i]!));
     if (allHaveOffsets) {
         // Keep the last point a hair below windowEnd so a synced row (if any)
         // stays strictly last; tiny relative to the window, never below 0.

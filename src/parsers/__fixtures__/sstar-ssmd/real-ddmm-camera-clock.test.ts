@@ -53,6 +53,28 @@ async function durationSec(file: ReturnType<typeof fixture>): Promise<number> {
     return durations.reduce((sum, duration) => sum + duration, 0) / readMediaTimescale(index.moovView!, track.trakBox)!;
 }
 
+/** Runs a card through parsing, start derivation and trip grouping. */
+async function groupCard(files: ReturnType<typeof fixture>[]) {
+    const parsed = await dispatchParseVideoEmbeddedGps(await classifyFiles(files));
+    const candidates: VideoCandidate[] = [];
+    for (const file of files) {
+        candidates.push(
+            buildProvisionalCandidate({
+                file,
+                fingerprint: cameraFingerprint(file),
+                startUtc: 0,
+                startSource: "mtime",
+                cameraTzSec: null,
+                durationSec: await durationSec(file),
+                records: parsed.records.filter((record) => record.videoKey === vendorFileKey(file)),
+                appliedExtractors: parsed.appliedExtractors,
+            }),
+        );
+    }
+    rederiveStartUtcForCandidates(candidates, classifyFilenameTime);
+    return { parsed, candidates, trips: groupTrips(candidates) };
+}
+
 describe("real-anonymized HP f491x dual-channel card", () => {
     it.each(CLIPS)("decodes the camera-clock rows of $path on media time without claiming UTC", async ({
         path,
@@ -134,27 +156,13 @@ describe("real-anonymized HP f491x dual-channel card", () => {
 
     it("pairs both channels into one trip anchored on the filename clock", async () => {
         const files = CLIPS.map(({ path }) => fixture(path));
-        const parsed = await dispatchParseVideoEmbeddedGps(await classifyFiles(files));
+        const { parsed, candidates, trips } = await groupCard(files);
         expect(parsed.appliedExtractors).toEqual(["sstar-ssmd"]);
         expect(parsed.errors).toEqual([]);
         expect(parsed.records).toHaveLength(CLIPS.reduce((sum, clip) => sum + clip.count, 0));
-
-        const candidates: VideoCandidate[] = [];
         for (const file of files) {
-            const candidate = buildProvisionalCandidate({
-                file,
-                fingerprint: cameraFingerprint(file),
-                startUtc: 0,
-                startSource: "mtime",
-                cameraTzSec: null,
-                durationSec: await durationSec(file),
-                records: parsed.records.filter((record) => record.videoKey === vendorFileKey(file)),
-                appliedExtractors: parsed.appliedExtractors,
-            });
             expect(parsed.videoStartUtcHintByFileKey.get(vendorFileKey(file))).toBeUndefined();
-            candidates.push(candidate);
         }
-        rederiveStartUtcForCandidates(candidates, classifyFilenameTime);
         expect(new Set(candidates.map((candidate) => candidate.fingerprint)).size).toBe(1);
         expect(candidates.map((candidate) => candidate.channel)).toEqual(["front", "rear", "front", "rear"]);
         expect(candidates.every((candidate) => candidate.channelConfident)).toBe(true);
@@ -164,7 +172,6 @@ describe("real-anonymized HP f491x dual-channel card", () => {
         expect(candidates[0]!.startUtc).toBe(Date.UTC(2026, 10, 28, 14, 22, 46) / 1000);
         expect(candidates[2]!.startUtc).toBe(Date.UTC(2026, 10, 28, 14, 23, 46) / 1000);
 
-        const trips = groupTrips(candidates);
         expect(trips).toHaveLength(1);
         expect(trips[0]!.frames).toHaveLength(2);
         for (const frame of trips[0]!.frames) {
@@ -177,6 +184,28 @@ describe("real-anonymized HP f491x dual-channel card", () => {
         for (const record of frontRecords) {
             expect(record.unixSeconds).toBeCloseTo(front.startUtc + record.relStartSeconds!, 5);
         }
+    });
+
+    it("drops a single equator row from the paired trip track", async () => {
+        // Every HP row is unsynced, so the trip-level teleport filter must judge
+        // them by media time: one row at lat 0 would otherwise add an
+        // out-and-back trip to the equator (~4,400 km) to the distance. Both
+        // channels carry identical rows, so the glitch is written into both.
+        const clean = await groupCard(CLIPS.map(({ path }) => fixture(path)));
+        const glitched = await groupCard(
+            CLIPS.map(({ path }) => {
+                const bytes = fixtureBytes(path);
+                if (path.includes("-000187")) sampleRows(bytes, 32)[30]!.writeDoubleLE(0, 0);
+                return makeVendorFile(`card/${path}`, new Uint8Array(bytes));
+            }),
+        );
+        expect(glitched.parsed.records.filter((record) => record.lat === 0), "parsed glitch rows").toHaveLength(2);
+        expect(clean.trips).toHaveLength(1);
+        expect(glitched.trips).toHaveLength(1);
+        const trip = glitched.trips[0]!;
+        expect(trip.records.some((record) => record.lat === 0)).toBe(false);
+        expect(trip.records).toHaveLength(clean.trips[0]!.records.length - 1);
+        expect(trip.distanceKm).toBeCloseTo(clean.trips[0]!.distanceKm, 9);
     });
 });
 
