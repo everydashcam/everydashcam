@@ -2977,6 +2977,7 @@ describe("reanchorUnsyncedTimes", () => {
         expect(recs.map((r) => r.unixSeconds)).toEqual([1010, 1030, 1050]);
         // Flag stays set so a later derive/TZ pass keeps ignoring them.
         for (const r of recs) expect(r.timeUnsynced).toBe(true);
+        expect(recs.map((r) => r.unsyncedTimePlacement)).toEqual(["spread", "spread", "spread"]);
     });
 
     it("mixed file: unsynced placed strictly before the first synced record", () => {
@@ -3022,6 +3023,7 @@ describe("reanchorUnsyncedTimes", () => {
         reanchorUnsyncedTimes(recs, 1000, 60);
         expect(recs.map((r) => r.unixSeconds)).toEqual([1010, 1011, 1012]);
         for (const r of recs) expect(r.timeUnsynced).toBe(true); // flag stays set
+        expect(recs.map((r) => r.unsyncedTimePlacement)).toEqual(["offset", "offset", "offset"]);
     });
 
     it("relStartSeconds overshooting the window clamps below windowEnd, stays sorted", () => {
@@ -3031,6 +3033,8 @@ describe("reanchorUnsyncedTimes", () => {
         expect(recs[1]!.unixSeconds).toBe(1030);
         expect(recs[2]!.unixSeconds).toBeCloseTo(1059.94, 6);
         expect(recs[1]!.unixSeconds).toBeLessThan(recs[2]!.unixSeconds);
+        // The pinned fix no longer sits at its offset, so it is not marked as one.
+        expect(recs.map((r) => r.unsyncedTimePlacement)).toEqual(["offset", "offset", "clamped"]);
     });
 
     it("falls back to even spacing if any unsynced record lacks an offset", () => {
@@ -3038,6 +3042,25 @@ describe("reanchorUnsyncedTimes", () => {
         const recs = [withOffset(5), makeUnsynced(50.2)];
         reanchorUnsyncedTimes(recs, 1000, 60);
         expect(recs.map((r) => r.unixSeconds)).toEqual([1015, 1045]);
+        // The record with an offset was spread too, and says so.
+        expect(recs.map((r) => r.unsyncedTimePlacement)).toEqual(["spread", "spread"]);
+    });
+
+    it("rewrites the placement when a later run spreads records it placed by offset", () => {
+        // Records are shared and re-anchored on every regroup; a stale "offset"
+        // mark on a spread record would let the teleport filter judge fake spacing.
+        const recs = [withOffset(5), withOffset(6)];
+        reanchorUnsyncedTimes(recs, 1000, 60);
+        expect(
+            recs.map((r) => r.unsyncedTimePlacement),
+            "first run",
+        ).toEqual(["offset", "offset"]);
+        recs.push(makeUnsynced(50.3));
+        reanchorUnsyncedTimes(recs, 1000, 60);
+        expect(
+            recs.map((r) => r.unsyncedTimePlacement),
+            "after an offset-less record joins",
+        ).toEqual(["spread", "spread", "spread"]);
     });
 });
 
@@ -3331,6 +3354,7 @@ describe("finalizeTrip: unsynced GPS copies on sibling channels (novatek-ts F+R)
             speedMs: 11,
             timeUnsynced: true,
             relStartSeconds: i,
+            unsyncedTimePlacement: "offset",
         }));
     }
 

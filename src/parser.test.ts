@@ -1265,40 +1265,37 @@ describe("dropTeleportOutliers", () => {
         expect(kept.some((r) => r.lat > LAT + 0.01)).toBe(false);
     });
 
-    it("passes timeUnsynced records without an offset through untouched", () => {
-        // Re-anchoring spreads such rows evenly over the video window, so their
-        // spacing says nothing about speed. Even with teleport-looking
-        // geometry nothing is dropped.
-        const records = [
-            rec(1, LAT, LON, { timeUnsynced: true }),
-            rec(2, LAT + 0.05, LON, { timeUnsynced: true }),
-            rec(3, LAT, LON, { timeUnsynced: true }),
-        ];
-        expect(dropTeleportOutliers(records)).toHaveLength(3);
+    it.each([
+        { placement: undefined, state: "not re-anchored yet" },
+        { placement: "spread", state: "spread evenly" },
+        { placement: "clamped", state: "pinned to the window edge" },
+    ] as const)("passes timeUnsynced records $state through untouched, offsets or not", ({ placement }) => {
+        // Only a time placed exactly at startUtc + offset measures elapsed
+        // time. Any other unsynced spacing would turn a GPS gap into a fake
+        // teleport, so even teleport-looking geometry is kept. The offsets are
+        // present to show that carrying one is not enough.
+        const records = [LAT, LAT + 0.05, LAT].map((lat, i) =>
+            rec(1 + i, lat, LON, { timeUnsynced: true, relStartSeconds: i, unsyncedTimePlacement: placement }),
+        );
+        expect(dropTeleportOutliers(records)).toEqual(records);
     });
 
     it("drops an equator spike among timeUnsynced records placed by their media-time offset", () => {
         // A camera-clock track (HP f491x): every row is unsynced, re-anchored
         // at startUtc + relStartSeconds. One row with lat 0 must not add an
         // out-and-back trip to the equator.
-        const records = track1Hz(10).map((record, i) => ({ ...record, timeUnsynced: true, relStartSeconds: i }));
+        const records = track1Hz(10).map((record, i) => ({
+            ...record,
+            timeUnsynced: true,
+            relStartSeconds: i,
+            unsyncedTimePlacement: "offset" as const,
+        }));
         records[5] = { ...records[5]!, lat: 0 };
         const kept = dropTeleportOutliers(records);
         expect(kept).toHaveLength(9);
         expect(kept.some((r) => r.lat === 0)).toBe(false);
         const cleanWithoutSpike = track1Hz(10).filter((_, i) => i !== 5);
         expect(totalDistanceKm(kept)).toBeCloseTo(totalDistanceKm(cleanWithoutSpike), 9);
-    });
-
-    it("keeps timeUnsynced records with offsets at their constant parser placeholder", () => {
-        // Before re-anchoring every row still reads unixSeconds 0: dt = 0
-        // leaves the rows unjudged instead of dropping real positions.
-        const records = [
-            rec(0, LAT, LON, { timeUnsynced: true, relStartSeconds: 0 }),
-            rec(0, LAT + 0.05, LON, { timeUnsynced: true, relStartSeconds: 1 }),
-            rec(0, LAT + 0.1, LON, { timeUnsynced: true, relStartSeconds: 2 }),
-        ];
-        expect(dropTeleportOutliers(records)).toEqual(records);
     });
 
     it("keeps dt<=0 records but never promotes them to anchor (same-second cross-channel merge)", () => {

@@ -13,7 +13,6 @@ import {
     accelMagnitude,
     dropTeleportOutliers,
     firstSyncedRecord,
-    hasRelativeTimeOffset,
     isValidGpsFix,
     lastSyncedRecord,
     totalDistanceKm,
@@ -1838,7 +1837,12 @@ function frameGpsSource(frame: TripFrame, candidate: VideoCandidate): TripGpsSou
     }
     return {
         // Reuse the reference times exactly so rounding cannot defeat dedup.
-        records: records.map((record, i) => ({ ...record, unixSeconds: reference[i]!.unixSeconds })),
+        // The copy's time is the reference's, so is the way it was placed.
+        records: records.map((record, i) => ({
+            ...record,
+            unixSeconds: reference[i]!.unixSeconds,
+            unsyncedTimePlacement: reference[i]!.unsyncedTimePlacement,
+        })),
         startUtc: frame.startUtc,
         endUtc: frame.startUtc + wallDurationSec,
         channel: candidate.channel,
@@ -2931,7 +2935,9 @@ export function deriveStartUtc({
  * record to playback time (frame.startUtc + offset). When every unsynced record
  * carries a trustworthy per-record relative offset (`relStartSeconds`), they are
  * placed at startUtc+offset instead of evenly - accurate across cold-start /
- * mid-file GPS gaps that even spacing would smear.
+ * mid-file GPS gaps that even spacing would smear. Each record's
+ * `unsyncedTimePlacement` states which of these placed it, so consumers that
+ * read speed from the times do not re-derive the rule.
  *
  * Mutates `unixSeconds` in place; the `timeUnsynced` flag stays set (the time
  * is now an approximation tied to the video clock, still not a GPS time
@@ -2966,21 +2972,28 @@ export function reanchorUnsyncedTimes(records: GpsRecord[], startUtc: number, du
     // bucket sorted and strictly before any synced row. Deterministic in startUtc
     // -> still idempotent. Falls through to even spacing if any offset is missing
     // (mixed sources, or formats without per-record time).
-    const allHaveOffsets = idx.every((i) => hasRelativeTimeOffset(records[i]!));
+    const allHaveOffsets = idx.every((i) => Number.isFinite(records[i]!.relStartSeconds));
     if (allHaveOffsets) {
         // Keep the last point a hair below windowEnd so a synced row (if any)
         // stays strictly last; tiny relative to the window, never below 0.
         const epsilon = Math.min(0.5, span / 1000);
         for (const i of idx) {
-            const t = startUtc + (records[i]!.relStartSeconds as number);
-            records[i]!.unixSeconds = t < startUtc ? startUtc : t >= windowEnd ? windowEnd - epsilon : t;
+            const record = records[i]!;
+            const t = startUtc + (record.relStartSeconds as number);
+            const isInsideWindow = t >= startUtc && t < windowEnd;
+            record.unixSeconds = isInsideWindow ? t : t < startUtc ? startUtc : windowEnd - epsilon;
+            // A pinned record shares its time with its neighbours, so its
+            // spacing no longer measures elapsed time.
+            record.unsyncedTimePlacement = isInsideWindow ? "offset" : "clamped";
         }
         return;
     }
 
     for (let k = 0; k < n; k++) {
         // Center each point in its 1/n slice - strictly inside (startUtc, windowEnd).
-        records[idx[k]!]!.unixSeconds = startUtc + ((k + 0.5) * span) / n;
+        const record = records[idx[k]!]!;
+        record.unixSeconds = startUtc + ((k + 0.5) * span) / n;
+        record.unsyncedTimePlacement = "spread";
     }
 }
 

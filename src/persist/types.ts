@@ -78,7 +78,8 @@ export type SessionOnlyGpsField =
     | "externalTrack"
     | "externalTrackKey"
     | "localClockOffsetAppliedSec"
-    | "gpsDateSlipAppliedSec";
+    | "gpsDateSlipAppliedSec"
+    | "unsyncedTimePlacement";
 
 /** The parser facts one stored GPS row holds; CachedGpsRecordColumns is their
  *  storage form. */

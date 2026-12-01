@@ -127,6 +127,7 @@ describe("packGpsRecordColumns / unpackGpsRecordColumns", () => {
             externalTrackKey: "manual-gpx",
             localClockOffsetAppliedSec: 18_000,
             gpsDateSlipAppliedSec: 86_400,
+            unsyncedTimePlacement: "offset",
         };
 
         const [restored] = unpackGpsRecordColumns(packGpsRecordColumns([record]), VIDEO_KEY);

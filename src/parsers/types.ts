@@ -114,6 +114,15 @@ export interface GpsRecord extends SpeedSample {
     // original `unixSeconds`, a whole number of days. Same sharing and
     // idempotency reasoning as localClockOffsetAppliedSec. Parsers never set this.
     gpsDateSlipAppliedSec?: number;
+    // How reanchorUnsyncedTimes placed this `timeUnsynced` record on the video
+    // window: "offset" = exactly startUtc + relStartSeconds, so the spacing
+    // between such records is real elapsed time; "clamped" = the offset fell
+    // outside the window and was pinned to its edge; "spread" = evenly by
+    // index, so the spacing says nothing about speed. Consumers that read
+    // speed from unsynced times (the teleport filter) trust only "offset".
+    // Absent = never re-anchored, `unixSeconds` is still the parser's value.
+    // Rewritten on every re-anchor, like `unixSeconds`. Parsers never set this.
+    unsyncedTimePlacement?: "offset" | "clamped" | "spread";
 }
 
 /**
