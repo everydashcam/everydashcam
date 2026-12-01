@@ -163,6 +163,8 @@ export interface IndexCacheExternalInputs {
     /** False after any log/sidecar read failed: artifacts may still be read,
      *  but this ingest must not replace the last known-good cache entry. */
     areValid: boolean;
+    /** Whether findLooseGpxFiles found a GPX awaiting assignment. */
+    hasLooseGpx: boolean;
 }
 
 export interface IndexCachePartition {
@@ -448,9 +450,6 @@ export async function partitionByIndexCache(
     const writeBlockLeaseByFileKey = new Map<string, symbol>();
     const misses: ClassifiedFile[] = [];
     const hitKeys: string[] = [];
-    const deferEmbeddedForLooseGpx = classified.some(
-        (file) => file.role === "unknown" && /\.gpx$/i.test(file.file.file.name),
-    );
     for (const file of videos) {
         const identityKey = cacheKeyOf(file);
         const entry = entries.get(identityKey);
@@ -460,7 +459,7 @@ export async function partitionByIndexCache(
             collisionKeys.has(identityKey) ||
             (entry !== undefined && !isRecordingMetadataApplicableToFile(entry.metadata, file.file.file.size))
                 ? "none"
-                : indexCacheReuseKind(entry, needsEmbeddedGps, availableIdentityKeys, deferEmbeddedForLooseGpx);
+                : indexCacheReuseKind(entry, needsEmbeddedGps, availableIdentityKeys, external.hasLooseGpx);
         if (reuse === "none" || !entry) {
             misses.push(file);
             continue;

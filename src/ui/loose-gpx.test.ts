@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import { firstSyncedRecord, lastSyncedRecord } from "../parser.js";
@@ -6,11 +8,29 @@ import type { GpsRecord } from "../parsers/types.js";
 import { groupTrips, type StartSource, type VideoCandidate } from "../trips.js";
 
 import { looseGpxTargets, planLooseGpxAssignments, recordsForLooseGpxAssignments } from "./loose-gpx-assignment.js";
-import { looseGpxFiles, type ParsedLooseGpx } from "./loose-gpx.js";
+import { findLooseGpxFiles, type ParsedLooseGpx } from "./loose-gpx.js";
 
-function classified(name: string, role: ClassifiedFile["role"]): ClassifiedFile {
+const XML_GPX = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"></gpx>`;
+// Real DDPai NMEA log: the camera names it .gpx, but it is plain text.
+const DDPAI_NMEA_GPX = readFileSync(new URL("../parsers/__fixtures__/ddpai-gps/valid.gpx", import.meta.url));
+
+function encodeUtf8(text: string): Uint8Array {
+    return new TextEncoder().encode(text);
+}
+
+// Stands in for a cloud placeholder or an unplugged card: reads reject.
+class UnreadableFile extends File {
+    override slice(): Blob {
+        const blob = new Blob([]);
+        blob.text = () => Promise.reject(new DOMException("file is gone", "NotReadableError"));
+        return blob;
+    }
+}
+
+function classified(name: string, role: ClassifiedFile["role"], content: BlobPart = ""): ClassifiedFile {
     return {
-        file: { file: new File([], name, { lastModified: 1234 }), relativePath: name, sourceKey: "test" },
+        file: { file: new File([content], name, { lastModified: 1234 }), relativePath: name, sourceKey: "test" },
         role,
         sidecarId: role === "sidecar" ? "gpx" : null,
         sidecarMp4: role === "sidecar" ? name.replace(/\.gpx$/i, ".mp4") : null,
@@ -87,16 +107,45 @@ function track(name: string, ranges: Array<{ startUnix: number; endUnix: number 
     };
 }
 
-describe("loose GPX association", () => {
-    it("admits only unknown .gpx files after authoritative classifier paths", () => {
-        const loose = classified("route.gpx", "unknown");
-        const exact = classified("clip.gpx", "sidecar");
-        const modelSpecific = classified("DDPAI.gpx", "sidecar");
+describe("findLooseGpxFiles", () => {
+    it("admits only unknown .gpx files after authoritative classifier paths", async () => {
+        const loose = classified("route.gpx", "unknown", XML_GPX);
+        const exact = classified("clip.gpx", "sidecar", XML_GPX);
+        const modelSpecific = classified("DDPAI.gpx", "sidecar", DDPAI_NMEA_GPX);
         modelSpecific.sidecarId = "ddpai-gpx";
-        const notes = classified("notes.txt", "unknown");
-        expect(looseGpxFiles([loose, exact, modelSpecific, notes])).toEqual([loose]);
+        const notes = classified("notes.txt", "unknown", XML_GPX);
+        expect(await findLooseGpxFiles([loose, exact, modelSpecific, notes])).toEqual([loose]);
     });
 
+    it("drops unpaired camera logs and empty files that only share the .gpx extension", async () => {
+        const loose = classified("route.gpx", "unknown", XML_GPX);
+        const unpairedDdpai = classified("20261006214554_0060.gpx", "unknown", DDPAI_NMEA_GPX);
+        const empty = classified("empty.gpx", "unknown");
+        expect(await findLooseGpxFiles([unpairedDdpai, loose, empty])).toEqual([loose]);
+    });
+
+    it("admits XML after a byte order mark and leading whitespace", async () => {
+        const loose = classified(
+            "route.gpx",
+            "unknown",
+            new Uint8Array([0xef, 0xbb, 0xbf, ...encodeUtf8(`\n  ${XML_GPX}`)]),
+        );
+        expect(await findLooseGpxFiles([loose])).toEqual([loose]);
+    });
+
+    it("keeps an unreadable .gpx loose so its parse reports the read failure", async () => {
+        const unreadable = classified("route.gpx", "unknown");
+        unreadable.file.file = new UnreadableFile([], "route.gpx");
+        expect(await findLooseGpxFiles([unreadable])).toEqual([unreadable]);
+    });
+
+    it("rejects with AbortError when cancelled", async () => {
+        const loose = classified("route.gpx", "unknown", XML_GPX);
+        await expect(findLooseGpxFiles([loose], AbortSignal.abort())).rejects.toMatchObject({ name: "AbortError" });
+    });
+});
+
+describe("loose GPX association", () => {
     it("offers one target per trip, not one target per clip", () => {
         const trips = groupTrips([candidate("one.mp4", 1000), candidate("two.mp4", 1010)]);
         expect(trips).toHaveLength(1);

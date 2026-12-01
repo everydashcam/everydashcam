@@ -550,11 +550,44 @@ describe("partitionByIndexCache", () => {
             gpsLog: null,
             extractorByFileKey: [],
             areValid: true,
+            hasLooseGpx: false,
         });
 
         expect(partition.misses).toEqual([]);
         expect(partition.cachedCandidates).toHaveLength(1);
         expect(partition.restoredEmbeddedRecords).toHaveLength(recordCount);
+    });
+
+    it("takes the loose GPX verdict from the caller, not from unknown .gpx names", async () => {
+        const target = classified("CARD/clip.mp4", "video");
+        // An unpaired camera log with a .gpx name that findLooseGpxFiles drops.
+        const unpairedLog = classified("CARD/203gps/20261006213117_0060_D.gpx", "unknown");
+        const identity = fileIdentityKey(fileIdentityOf(target.file.file, target.file.relativePath));
+        persistDb.entries.set(
+            identity,
+            buildCacheEntry(identity, metadata(), {
+                status: "none",
+                dispatchRevision: noEmbeddedGpsDispatchRevision(),
+            }),
+        );
+        const classifiedFiles = [target, unpairedLog];
+        const association = buildVideoAssociationIndex([target.file]);
+        const external = { gpsLog: null, extractorByFileKey: [], areValid: true };
+
+        const withoutLooseGpx = await partitionByIndexCache([target], classifiedFiles, association, {
+            ...external,
+            hasLooseGpx: false,
+        });
+        expect(withoutLooseGpx.misses, "no loose GPX").toEqual([]);
+        expect(withoutLooseGpx.cachedCandidates, "no loose GPX").toHaveLength(1);
+
+        const withLooseGpx = await partitionByIndexCache([target], classifiedFiles, association, {
+            ...external,
+            hasLooseGpx: true,
+        });
+        expect(withLooseGpx.misses, "loose GPX pending").toEqual([target]);
+        expect(withLooseGpx.cachedCandidates, "loose GPX pending").toEqual([]);
+        expect(withLooseGpx.cachedMetadataByFileKey.has(vendorFileKey(target.file)), "loose GPX pending").toBe(true);
     });
 });
 

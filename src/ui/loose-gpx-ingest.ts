@@ -1,6 +1,7 @@
 // Resolves only genuine loose XML GPX files: classification has already given
 // model-specific logs/sidecars and exact-basename GPX their authoritative
-// owners before this module sees the remaining role=unknown files.
+// owners, and findLooseGpxFiles has dropped unpaired camera logs that only
+// share the extension.
 
 import { throwIfCancelled } from "../abort-signals.js";
 import { parseGpxTrack } from "../parsers/sidecars/gpx.js";
@@ -10,7 +11,7 @@ import { fileIdentityKey, fileIdentityOf } from "../persist/identity.js";
 import type { Trip } from "../trips.js";
 import { showGpxAssignmentModal } from "./gpx-assignment-modal.js";
 import { looseGpxTargets, planLooseGpxAssignments, recordsForLooseGpxAssignments } from "./loose-gpx-assignment.js";
-import { looseGpxFiles, type ParsedLooseGpx } from "./loose-gpx.js";
+import type { ParsedLooseGpx } from "./loose-gpx.js";
 
 interface LooseGpxCopy {
     tripLabel: (name: string) => string;
@@ -59,14 +60,15 @@ async function parseLooseTracks(
     return { tracks, errors };
 }
 
+/** Parses the files found by findLooseGpxFiles and asks the user where each
+ *  track belongs. */
 export async function resolveLooseGpxFiles(
-    classified: readonly ClassifiedFile[],
+    files: readonly ClassifiedFile[],
     trips: readonly Trip[],
     protectedGpsVideoKeys: ReadonlySet<string>,
     copy: LooseGpxCopy,
     signal?: AbortSignal,
 ): Promise<LooseGpxResolution> {
-    const files = looseGpxFiles(classified);
     if (files.length === 0) return { records: [], assignedFiles: 0, needsTrip: false, errors: [] };
 
     const parsed = await parseLooseTracks(files, signal);

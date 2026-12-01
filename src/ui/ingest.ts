@@ -68,6 +68,7 @@ import { reportParseErrors } from "./ingest-diagnostics.js";
 import { adoptDuplicatedDropSources, scopeIngestFiles } from "./ingest-source-key.js";
 import { reanchorRecordingCandidates } from "./ingest-regroup.js";
 import { resolveLooseGpxFiles } from "./loose-gpx-ingest.js";
+import { findLooseGpxFiles } from "./loose-gpx.js";
 import { hideMissing70maiGpsModal, is70maiGpsLog } from "./missing-70mai-gps-modal.js";
 
 const log = createLogger("ingest");
@@ -490,20 +491,23 @@ async function ingestFilesInternal(
     reportParseErrors("sidecar", sidecarResult.errors);
 
     // Only role=unknown XML GPX reaches this deferred resolver. Model-specific
-    // `.gpx` formats (notably DDPai NMEA), logs, and exact-basename GPX were
-    // claimed above and remain entirely on their parser-owned association path.
-    // Defer the dialog until progressive ingest has enough candidate timing to
-    // offer one destination per derived trip rather than one per video file.
-    const hasLooseGpx = classified.some((item) => item.role === "unknown" && /\.gpx$/i.test(item.file.file.name));
+    // `.gpx` formats (notably DDPai NMEA) paired with their video, logs, and
+    // exact-basename GPX were claimed above and remain entirely on their
+    // parser-owned association path; findLooseGpxFiles drops unpaired camera
+    // logs. Defer the dialog until progressive ingest has enough candidate
+    // timing to offer one destination per derived trip rather than one per
+    // video file.
+    const looseGpxFiles = await findLooseGpxFiles(classified, signal);
     const protectedGpsVideoKeys = new Set([
         ...state.pendingHeavyEmbeddedGps.keys(),
         ...state.inflightEmbeddedGps.keys(),
     ]);
+    const hasLooseGpx = looseGpxFiles.length > 0;
     const resolveLooseGpx = hasLooseGpx
         ? async (trips: readonly Trip[]): Promise<void> => {
               const resolution = await mark("parseManualGpx", () =>
                   resolveLooseGpxFiles(
-                      classified,
+                      looseGpxFiles,
                       trips,
                       protectedGpsVideoKeys,
                       {
@@ -574,6 +578,7 @@ async function ingestFilesInternal(
                 logsResult.errors.length === 0 &&
                 sidecarResult.errors.length === 0 &&
                 accelSidecarResult.errors.length === 0,
+            hasLooseGpx,
         }),
     );
     if (cachedCandidates.length > 0) {

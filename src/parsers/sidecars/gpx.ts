@@ -25,6 +25,9 @@ const LEGACY_GPX_EXTENSION_NS = "https://dashcamigo.app/xmlschemas/gpx/1";
 // A source segment can still contain a device-off gap. Do not treat an
 // unobserved span longer than this as evidence that the GPX overlaps a trip.
 const TIME_RANGE_GAP_SEC = 5 * 60;
+// XML puts its declaration or root tag first, after optional whitespace, so a
+// short prefix separates it from a text log without reading the whole track.
+const XML_HEAD_BYTES = 1024;
 
 export const gpxSidecar: SidecarHandler = {
     id: "gpx",
@@ -37,6 +40,17 @@ export const gpxSidecar: SidecarHandler = {
         return (await parseGpxTrack(file, mp4Filename, signal)).records;
     },
 };
+
+/**
+ * Whether the file starts like an XML document. Camera logs that only share
+ * the `.gpx` extension (DDPai NMEA) and empty or zero-filled files do not; an
+ * XML file with another root still does and is rejected later by the parser
+ * with a reportable error. Blob.text() drops a UTF-8 byte order mark.
+ */
+export async function hasXmlHead(file: VendorFile, signal?: AbortSignal): Promise<boolean> {
+    const head = await readSidecarText(file, signal, XML_HEAD_BYTES);
+    return head.trimStart().startsWith("<");
+}
 
 export interface GpxTimeRange {
     startUnix: number;
