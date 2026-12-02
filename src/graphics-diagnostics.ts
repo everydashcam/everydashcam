@@ -17,13 +17,15 @@ export function collectGraphicsDiagnostics(): GraphicsDiagnostics {
         unmaskedRenderer: null,
         error: null,
     };
+    if (typeof document === "undefined") return result;
     let gl: WebGLRenderingContext | null = null;
     try {
         const canvas = document.createElement("canvas");
         gl = canvas.getContext("webgl2");
         if (gl) result.context = "webgl2";
         else {
-            gl = canvas.getContext("webgl");
+            gl = (canvas.getContext("webgl") ??
+                canvas.getContext("experimental-webgl")) as WebGLRenderingContext | null;
             if (gl) result.context = "webgl";
         }
         if (!gl) return result;

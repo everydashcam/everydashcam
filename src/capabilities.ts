@@ -19,6 +19,7 @@
 // Safari" vs "update Chrome") and to bucket metrics - it never decides whether
 // a feature is available.
 
+import { collectGraphicsDiagnostics } from "./graphics-diagnostics.js";
 import { createLogger } from "./log.js";
 import { getNativeSaveFilePicker } from "./native-file-picker.js";
 
@@ -300,19 +301,6 @@ function canCompileTrivialProgram(gl: WebGL2RenderingContext): boolean {
     }
 }
 
-/** Creates a throwaway canvas and returns a WebGL2 -> WebGL1 -> experimental
- *  context, or null when none can be acquired. For DIAGNOSTICS only, hence the
- *  WebGL1 fallback the map itself no longer has: a WebGL1-only machine cannot
- *  run the map but can still name its GPU, which is what decides whether the
- *  failure is worth an actionable modal. The caller releases the context via
- *  WEBGL_lose_context. Callers must guard `typeof document` first. */
-function acquireAnyWebglContext(): WebGLRenderingContext | null {
-    const canvas = document.createElement("canvas");
-    return (canvas.getContext("webgl2") ??
-        canvas.getContext("webgl") ??
-        canvas.getContext("experimental-webgl")) as WebGLRenderingContext | null;
-}
-
 /** Why WebGL is missing, and whether the user can plausibly turn it back on.
  *  Produced by classifyWebglRecovery(); the capability gate uses it to choose
  *  between an actionable "turn the map on" modal and a quiet "no map" notice. */
@@ -342,22 +330,8 @@ const SOFTWARE_RENDERER_RE = /swiftshader|llvmpipe|softpipe|software|basic rende
  * resistFingerprinting also returns null. Releases the context. Never throws.
  */
 function readWebglRenderer(): string | null {
-    if (typeof document === "undefined") return null;
-    try {
-        const gl = acquireAnyWebglContext();
-        if (gl == null) return null;
-        let renderer: unknown = null;
-        // WEBGL_debug_renderer_info exposes the UNMASKED name ("ANGLE (NVIDIA...)",
-        // "Google SwiftShader", "Mesa llvmpipe"). Privacy-gated in some browsers;
-        // fall back to plain RENDERER, which newer Firefox fills with the real name.
-        const ext = gl.getExtension("WEBGL_debug_renderer_info") as { UNMASKED_RENDERER_WEBGL: number } | null;
-        if (ext) renderer = gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
-        if (typeof renderer !== "string" || renderer === "") renderer = gl.getParameter(gl.RENDERER);
-        gl.getExtension("WEBGL_lose_context")?.loseContext();
-        return typeof renderer === "string" && renderer !== "" ? renderer : null;
-    } catch {
-        return null;
-    }
+    const diag = collectGraphicsDiagnostics();
+    return diag.unmaskedRenderer || diag.renderer || null;
 }
 
 /**
