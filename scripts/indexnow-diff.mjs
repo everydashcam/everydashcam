@@ -97,7 +97,10 @@ function parseCliArgs(argv) {
     if (!distDir || !origin || positionals.length > 2) {
         throw new Error("usage: node scripts/indexnow-diff.mjs <dist-dir> <origin> [--out <file>]");
     }
-    const outPath = values.out ?? null;
+    if (values.out !== undefined && !values.out.trim()) {
+        throw new Error("missing value for --out");
+    }
+    const outPath = values.out ? values.out.trim() : null;
     const parsedOrigin = new URL(origin);
     if (
         parsedOrigin.protocol !== "https:" ||

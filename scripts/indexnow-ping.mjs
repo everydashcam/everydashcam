@@ -55,8 +55,16 @@ export function parsePingArgs(argv, env = process.env) {
         },
     });
     if (values.all) all = true;
-    if (values["urls-file"] !== undefined) urlsFile = values["urls-file"];
-    for (const url of values.url ?? []) urls.push(url.trim());
+    if (values["urls-file"] !== undefined) {
+        const trimmed = values["urls-file"].trim();
+        if (!trimmed) throw new Error("missing value for --urls-file");
+        urlsFile = trimmed;
+    }
+    for (const url of values.url ?? []) {
+        const trimmed = url.trim();
+        if (!trimmed) throw new Error("missing value for --url");
+        urls.push(trimmed);
+    }
 
     if (all && (urlsFile || urls.length > 0)) {
         throw new Error("--all cannot be combined with --urls-file or --url");

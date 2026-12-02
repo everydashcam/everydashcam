@@ -120,6 +120,9 @@ describe("collectSeoFingerprints and diffSeoFingerprints", () => {
 describe("indexnow-ping helpers", () => {
     it("requires explicit URLs, a URLs file, or --all", () => {
         expect(() => parsePingArgs([], {})).toThrow("--all");
+        expect(() => parsePingArgs(["--url", ""], {})).toThrow("missing value for --url");
+        expect(() => parsePingArgs(["--url=   "], {})).toThrow("missing value for --url");
+        expect(() => parsePingArgs(["--urls-file", ""], {})).toThrow("missing value for --urls-file");
         expect(() => parsePingArgs(["--all", "--url", "https://example.test/en/"], {})).toThrow("cannot be combined");
         expect(parsePingArgs(["--all"], {})).toEqual({ all: true, urlsFile: null, urls: [] });
         expect(parsePingArgs(["--urls-file", "urls.txt"], {})).toEqual({
