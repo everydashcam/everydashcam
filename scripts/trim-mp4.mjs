@@ -29,18 +29,11 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { exit } from "node:process";
+import { ensureBinary } from "./_mp4-fixture.mjs";
 
 function usage() {
     console.error("usage: node scripts/trim-mp4.mjs <input> <output> [duration_sec=2]");
     exit(1);
-}
-
-function ensureBinary(name) {
-    const r = spawnSync(name, ["-version"], { stdio: "ignore" });
-    if (r.error || r.status !== 0) {
-        console.error(`${name} not found in PATH`);
-        exit(1);
-    }
 }
 
 function main() {

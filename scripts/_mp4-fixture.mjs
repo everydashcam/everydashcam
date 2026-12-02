@@ -1,5 +1,7 @@
 // Binary construction/reading shared by anonymizers; GPS/privacy transforms stay local.
+import { spawnSync } from "node:child_process";
 import { readSync } from "node:fs";
+import { exit } from "node:process";
 
 export function fourCC(value) {
     return Buffer.from(value, "ascii");
@@ -108,4 +110,14 @@ export function walkPath(buf, root, ...types) {
         cur = findBox(buf, cur.payloadStart, cur.end, type);
     }
     return cur;
+}
+
+export function ensureBinary(name) {
+    const r = spawnSync(name, ["-version"], { stdio: "ignore" });
+    if (r.error || r.status !== 0) {
+        console.error(
+            `${name} not found in PATH. install via "brew install ffmpeg" (macOS) or distro package manager.`,
+        );
+        exit(1);
+    }
 }

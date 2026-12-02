@@ -37,6 +37,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { exit } from "node:process";
+import { ensureBinary } from "./_mp4-fixture.mjs";
 
 const FIXTURE_DURATION_SEC = 2;
 const AUDIO_FREQ_HZ = 1000;
@@ -47,16 +48,6 @@ function usage() {
         "usage: node scripts/anonymize-mp4.mjs <input.mp4> <output.mp4> [--embedded-gps-handler <path>] [--crf <n>]",
     );
     exit(1);
-}
-
-function ensureBinary(name) {
-    const r = spawnSync(name, ["-version"], { stdio: "ignore" });
-    if (r.error || r.status !== 0) {
-        console.error(
-            `${name} not found in PATH. install via "brew install ffmpeg" (macOS) or distro package manager.`,
-        );
-        exit(1);
-    }
 }
 
 // Returns video properties plus the non-sensitive container creation time.
