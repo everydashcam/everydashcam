@@ -68,7 +68,7 @@ import {
 } from "./deployment-profile.js";
 import { zhDict } from "../src/i18n/zh.js";
 import { maxGitMtimeIso } from "./git-mtime.js";
-import { buildSeoAlternates, renderSeoAlternates } from "./seo-alternates.js";
+import { buildSeoAlternates } from "./seo-alternates.js";
 import { getDocumentSitemapEntries } from "./document-pages.js";
 import { localizeDocumentLinks } from "./document-links.js";
 import { assertHtmlMatchCount, escapeAttr, escapeText, stringifyJsonLd } from "./html-utils.js";
@@ -547,12 +547,10 @@ export function applyLocale(html: string, locale: LocalePrerenderConfig, options
     // them all to be {indexable} - {selfLocale}.
     out = rewriteOgLocaleAlternates(out, locale.seo, indexable);
 
-    // hreflang cluster - rebuild the full graph. Every locale (including
-    // English) emits a self-referencing /<lang>/ link plus 11 alternates
-    // plus x-default → the default locale's home (/en/), per the uniform
-    // "English variant" policy. Google requires
-    // symmetric / bidirectional links.
-    out = rewriteHreflangBlock(out);
+    // hreflang cluster is identical for every locale and was already inserted
+    // into the baseline HTML by dynamic-baseline. Verify it survived into the
+    // template rather than regenerating the same block per locale.
+    assertHreflangBlockPresent(out);
 
     // og:title / twitter:title - locale-tuned short strings, used by Slack /
     // Telegram / Twitter previews. Not in the dict because dict["page.title"]
@@ -712,9 +710,8 @@ export function applyLocale(html: string, locale: LocalePrerenderConfig, options
 // Strategy: find every existing <meta property="og:locale:alternate" ...> tag,
 // remove them as a contiguous block (replacing the span from first to last
 // match), then inject a fresh set of N-1 tags (one per indexable locale OTHER
-// than the self-locale). This is structurally identical to rewriteHreflangBlock
-// and avoids the previous walk-and-replace fragility where the output count
-// was tied to whatever count happened to live in the baseline HTML.
+// than the self-locale), avoiding walk-and-replace fragility where the output
+// count would depend on whatever count happened to live in the baseline HTML.
 function rewriteOgLocaleAlternates(html: string, selfLocale: SeoLocale, indexable: ReadonlyArray<SeoLocale>): string {
     const tagRe = /<meta\b[^>]*\bproperty="og:locale:alternate"[^>]*>/gi;
     const matches: Array<{ start: number; end: number }> = [];
@@ -735,37 +732,21 @@ function rewriteOgLocaleAlternates(html: string, selfLocale: SeoLocale, indexabl
     return `${html.slice(0, first.start)}${replacement}${html.slice(last.end)}`;
 }
 
-// Rebuild the complete hreflang block. Strategy: find every existing
-// <link rel="alternate" hreflang="..."> (12 + x-default in the source HTML),
-// remove them as a contiguous block, then inject a fresh set inside the
-// same position. The block lives in <head> and is contiguous in the source
-// (kept that way for the regex to find).
-//
-// Throws on 0 matches: if the baseline ever ships without an hreflang block,
-// every prerendered locale would emit a page with zero hreflang signals -
-// catastrophic for SEO but silent (no test would notice). Better to fail
-// loudly at build time.
-function rewriteHreflangBlock(html: string): string {
+// Verify the hreflang cluster inserted by dynamic-baseline is present in the
+// baseline HTML. Throws on zero matches so a missing hreflang block fails the
+// build loudly instead of shipping locale pages with no hreflang signals.
+function assertHreflangBlockPresent(html: string): void {
     // The `\b` after the closing quote of `rel="alternate"` would NOT match -
     // \b requires a transition between a word char and a non-word char, and
     // both `"` and the following space are non-word. So we anchor on the
     // opening of the attribute value, not the closing.
-    const linkRe = /<link\b[^>]*\brel="alternate"[^>]*\bhreflang="[^"]+"[^>]*>/gi;
-    const matches: Array<{ start: number; end: number }> = [];
-    for (const m of html.matchAll(linkRe)) {
-        matches.push({ start: m.index, end: m.index + m[0].length });
-    }
-    if (matches.length === 0) {
+    const linkRe = /<link\b[^>]*\brel="alternate"[^>]*\bhreflang="[^"]+"[^>]*>/i;
+    if (!linkRe.test(html)) {
         throw new Error(
             'seo-prerender: no <link rel="alternate" hreflang=...> tags found in baseline HTML - ' +
                 "hreflang cluster is required for multi-locale SEO",
         );
     }
-
-    const first = matches[0]!;
-    const last = matches[matches.length - 1]!;
-    const replacement = renderSeoAlternates();
-    return `${html.slice(0, first.start)}${replacement}${html.slice(last.end)}`;
 }
 
 // Rewrite the WebApplication JSON-LD block (anchored on id="webapp-jsonld") to

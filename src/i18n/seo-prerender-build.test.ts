@@ -9,6 +9,7 @@ import { dynamicBaselinePlugin } from "../../vite-plugins/dynamic-baseline.js";
 import { getAlternativeSitemapEntries, matchAlternativeRoute, renderAlternativePage, renderAlternativesIndexPage } from "../../vite-plugins/alternative-pages.js";
 import { getFeatureSitemapEntries, matchFeatureRoute, renderFeaturePage } from "../../vite-plugins/feature-pages.js";
 import { stringifyJsonLd } from "../../vite-plugins/html-utils.js";
+import { renderSeoAlternates } from "../../vite-plugins/seo-alternates.js";
 import { addNoIndexHeader, applyLocale, getPrerenderLocales, getSeoLocales } from "../../vite-plugins/seo-prerender.js";
 import { SUPPORTED_BRANDS, getAllBrandsCommaSeparated, getLandingBrands } from "../../vite-plugins/supported-brands.js";
 import { getVendorSitemapEntries, matchVendorRoute, renderCamerasIndexPage, renderVendorPage } from "../../vite-plugins/vendor-pages.js";
@@ -173,12 +174,8 @@ function buildMinimalBaseline(jsonLdTags = { open: "script", close: "script" }):
         '<!doctype html><html lang="en"><head>',
         '<link href="https://everydashcam.app/" rel="canonical">',
         '<meta content="en-US" http-equiv="content-language">',
-        // hreflang block - matches the attribute order html-minifier-terser
-        // produces (href, rel, hreflang) in the real dist/ output.
-        '<link href="https://everydashcam.app/de/" rel="alternate" hreflang="de">',
-        '<link href="https://everydashcam.app/" rel="alternate" hreflang="en">',
-        '<link href="https://everydashcam.app/ru/" rel="alternate" hreflang="ru">',
-        '<link href="https://everydashcam.app/" rel="alternate" hreflang="x-default">',
+        // hreflang block - emitted into the baseline by dynamic-baseline.
+        renderSeoAlternates(),
         // og + twitter
         '<meta content="https://everydashcam.app/" property="og:url">',
         '<meta content="Old EN title" property="og:title">',
@@ -246,7 +243,7 @@ describe("applyLocale", () => {
         }
     });
 
-    it("rebuilds the hreflang cluster to the full graph + x-default", () => {
+    it("preserves the baseline hreflang cluster + x-default", () => {
         const links = [...out.matchAll(/<link[^>]*\bhreflang="([^"]+)"[^>]*>/g)];
         const hreflangs = links.map((m) => m[1]);
         // every hreflang code (generic aliases included) appears exactly once
