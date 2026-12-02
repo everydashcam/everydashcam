@@ -55,8 +55,8 @@ export interface MoovRepair {
 export function detectMoovRepairs(moovBytes: Uint8Array, codec: VideoCodec | null): MoovRepair | null {
     // A malformed sample table must never discard the already-built index: a
     // repair-detection throw degrades to "no phantom edits" (the file still
-    // plays; only the best-effort phantom fix is skipped), mirroring the
-    // standalone repairPhantomTracks wrapper. detectHvcCRepair is self-guarded.
+    // plays; only the best-effort phantom fix is skipped). detectHvcCRepair is
+    // self-guarded.
     let phantomEdits: PhantomEdit[];
     try {
         phantomEdits = findPhantomTracks(moovBytes);

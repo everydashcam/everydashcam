@@ -30,7 +30,8 @@ import { describe, expect, it } from "vitest";
 
 import { indexMp4FileWithMoov } from "../parsers/internal/mp4-indexing.js";
 import { findBox, findHvccInTrak, hevcCodecStringFromHvcc } from "../parsers/internal/mp4-walker.js";
-import { _testIsBrokenHeader, _testParseSps, _testRebuildHvcC, detectHvcCRepair, repairBrokenHvcC } from "./hvcc.js";
+import { _testIsBrokenHeader, _testParseSps, _testRebuildHvcC, detectHvcCRepair } from "./hvcc.js";
+import { spliceRepairedMoov } from "./splice-moov.js";
 
 /** Parses a "01 02 03"-format hex string into a Uint8Array. */
 function bytes(hex: string): Uint8Array {
@@ -151,10 +152,11 @@ async function expectReadableHevc(file: File): Promise<void> {
 describe.each([
     { layout: "moov first", fastStart: "in-memory" as const },
     { layout: "moov last", fastStart: false as const },
-])("repairBrokenHvcC with $layout", ({ fastStart }) => {
+])("indexMp4FileWithMoov + spliceRepairedMoov with $layout", ({ fastStart }) => {
     it("leaves a healthy file unchanged and agrees with the demuxer's codec metadata", async () => {
         const file = await hevcFile(fastStart);
-        expect(await repairBrokenHvcC(file)).toBeNull();
+        const { repair } = await indexMp4FileWithMoov(file, false);
+        expect(repair).toBeUndefined();
         await expectReadableHevc(file);
     });
 
@@ -175,21 +177,23 @@ describe.each([
             lastModified: healthy.lastModified,
         });
 
-        const repaired = await repairBrokenHvcC(broken);
-        expect(repaired).not.toBeNull();
-        expect(repaired!.description).toEqual(GOOD_HVCC_PAYLOAD);
-        expect(repaired!.file.size).toBe(broken.size);
-        expect(repaired!.file.name).toBe(broken.name);
-        expect(repaired!.file.type).toBe(broken.type);
-        expect(repaired!.file.lastModified).toBe(broken.lastModified);
-        expect(new Uint8Array(await repaired!.file.arrayBuffer())).toEqual(healthyBytes);
-        expect(new Uint8Array(await broken.arrayBuffer())).toEqual(brokenBytes);
-        await expectReadableHevc(repaired!.file);
-
         const { indexed, repair } = await indexMp4FileWithMoov(broken, false);
         expect(repair).toBeDefined();
         expect(indexed?.codec).toBe("hevc");
         expect(indexed?.videoCodecString).toBe("hvc1.1.6.L150");
+        const repairedFile = spliceRepairedMoov(
+            broken,
+            repair!.moovFileStart,
+            repair!.moovFileEnd,
+            repair!.patchedMoov,
+        );
+        expect(repairedFile.size).toBe(broken.size);
+        expect(repairedFile.name).toBe(broken.name);
+        expect(repairedFile.type).toBe(broken.type);
+        expect(repairedFile.lastModified).toBe(broken.lastModified);
+        expect(new Uint8Array(await repairedFile.arrayBuffer())).toEqual(healthyBytes);
+        expect(new Uint8Array(await broken.arrayBuffer())).toEqual(brokenBytes);
+        await expectReadableHevc(repairedFile);
     });
 
     it("restores a zeroed profile block so the indexed codec string is decodable", async () => {
@@ -210,14 +214,17 @@ describe.each([
             unrepaired.dispose();
         }
 
-        const repaired = await repairBrokenHvcC(broken);
-        expect(repaired).not.toBeNull();
-        expect(repaired!.description).toEqual(GOOD_HVCC_PAYLOAD);
-        expect(new Uint8Array(await repaired!.file.arrayBuffer())).toEqual(healthyBytes);
-        await expectReadableHevc(repaired!.file);
-
-        const { indexed } = await indexMp4FileWithMoov(broken, false);
+        const { indexed, repair } = await indexMp4FileWithMoov(broken, false);
+        expect(repair).toBeDefined();
         expect(indexed?.videoCodecString).toBe("hvc1.1.6.L150");
+        const repairedFile = spliceRepairedMoov(
+            broken,
+            repair!.moovFileStart,
+            repair!.moovFileEnd,
+            repair!.patchedMoov,
+        );
+        expect(new Uint8Array(await repairedFile.arrayBuffer())).toEqual(healthyBytes);
+        await expectReadableHevc(repairedFile);
     });
 });
 

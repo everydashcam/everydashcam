@@ -9,7 +9,10 @@
 
 import { describe, expect, it } from "vitest";
 
-import { findPhantomTracks, repairPhantomTracks } from "./phantom-track.js";
+import { findMoovInFile } from "../parsers/internal/mp4-walker.js";
+import { detectMoovRepairs } from "./moov-repair.js";
+import { findPhantomTracks } from "./phantom-track.js";
+import { spliceRepairedMoov } from "./splice-moov.js";
 
 // ====== minimal ISOBMFF box builders ======
 
@@ -193,7 +196,7 @@ describe("findPhantomTracks bounds guards (truncated tables)", () => {
     });
 });
 
-describe("repairPhantomTracks (File round-trip)", () => {
+describe("detectMoovRepairs + spliceRepairedMoov (File round-trip)", () => {
     /** Wraps top-level boxes into a File the way ingest hands one to the repair. */
     function fileFrom(...topLevel: number[][]): File {
         const bytes = new Uint8Array(topLevel.flat());
@@ -207,13 +210,16 @@ describe("repairPhantomTracks (File round-trip)", () => {
     it("zeroes the phantom audio counts and keeps the file byte-length constant", async () => {
         const moov = [...moovWith(trak(VALID_VIDEO), trak(PHANTOM_AUDIO_ZERO_OFFSETS))];
         const file = fileFrom(ftyp, mdat, moov);
-        const repaired = await repairPhantomTracks(file);
-        expect(repaired).not.toBeNull();
-        expect(repaired!.neutralized).toEqual(["soun"]);
-        expect(repaired!.file.size).toBe(file.size); // constant-size patch keeps every offset valid
+        const found = await findMoovInFile(file);
+        expect(found).not.toBeNull();
+        const repair = detectMoovRepairs(found!.bytes, null);
+        expect(repair).not.toBeNull();
+        expect(repair!.phantomNeutralized).toEqual(["soun"]);
+        const repairedFile = spliceRepairedMoov(file, found!.fileStart, found!.fileEnd, repair!.patchedMoov);
+        expect(repairedFile.size).toBe(file.size); // constant-size patch keeps every offset valid
 
         // Re-scan the patched moov: no phantom track remains.
-        const patched = new Uint8Array(await repaired!.file.arrayBuffer());
+        const patched = new Uint8Array(await repairedFile.arrayBuffer());
         const moovStart = ftyp.length + mdat.length;
         const patchedMoov = patched.subarray(moovStart, moovStart + moov.length);
         expect(findPhantomTracks(patchedMoov)).toHaveLength(0);
@@ -224,7 +230,8 @@ describe("repairPhantomTracks (File round-trip)", () => {
 
     it("returns null when no track is phantom (file used as-is)", async () => {
         const moov = [...moovWith(trak(VALID_VIDEO), trak(HEALTHY_AUDIO))];
-        const repaired = await repairPhantomTracks(fileFrom(ftyp, mdat, moov));
-        expect(repaired).toBeNull();
+        const found = await findMoovInFile(fileFrom(ftyp, mdat, moov));
+        expect(found).not.toBeNull();
+        expect(detectMoovRepairs(found!.bytes, null)).toBeNull();
     });
 });

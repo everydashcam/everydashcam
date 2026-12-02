@@ -21,18 +21,7 @@
 // is a pure entry_count rewrite spliced back via zero-copy Blob concatenation,
 // exactly like repair/hvcc.ts.
 
-import { createLogger } from "../log.js";
-import { findBox, findMoovInFile, iterBoxes, readHandlerType } from "../parsers/internal/mp4-walker.js";
-
-const log = createLogger("repair:phantom-track");
-
-/** Result of a successful repair. */
-export interface RepairedPhantomTracks {
-    /** New File wrapper with the phantom tracks' sample counts zeroed. Zero-copy: the original is not loaded into RAM. */
-    file: File;
-    /** Handler types of the neutralized tracks ('soun', 'meta', ...) - for diagnostics/logging. */
-    neutralized: string[];
-}
+import { findBox, iterBoxes, readHandlerType } from "../parsers/internal/mp4-walker.js";
 
 // A non-video track is "phantom" when it declares samples but every chunk
 // offset is 0 (points into the ftyp/start, i.e. nowhere) OR the total sample
@@ -40,74 +29,6 @@ export interface RepairedPhantomTracks {
 // - offset 0 is the ftyp box - so all-zero offsets are an unambiguous defect.
 // Kept deliberately narrow: only the exact "track points at no data" shape, so
 // we never neutralize a track the browser could actually play.
-
-/**
- * Scans the file for phantom non-video tracks and, if any are found, returns a
- * File wrapper with their sample-table counts zeroed. Returns null when no
- * phantom track is present (the file is then used as-is - we never make a
- * playable file worse).
- *
- * Only non-video tracks are touched: a phantom VIDEO track would mean the clip
- * has no picture to show, and zeroing it gains nothing - there is nothing to
- * fall back to. The realistic case is a dead audio track killing intact video.
- *
- * Each stage is wrapped so an unexpected structure cannot abort ingest; on any
- * doubt the original file is returned unchanged (null).
- */
-export async function repairPhantomTracks(file: File): Promise<RepairedPhantomTracks | null> {
-    // moov can sit at the tail (our own export and many dashcams do this), so
-    // walk top-level headers instead of reading a fixed front window.
-    const moov = await findMoovInFile(file).catch((err) => {
-        log.debug("phantom scan: findMoovInFile failed", {
-            file: file.name,
-            err: err instanceof Error ? err.message : String(err),
-        });
-        return null;
-    });
-    if (!moov) return null;
-
-    let edits: PhantomEdit[];
-    try {
-        edits = findPhantomTracks(moov.bytes);
-    } catch (err) {
-        log.debug("phantom scan: box walk failed", {
-            file: file.name,
-            err: err instanceof Error ? err.message : String(err),
-        });
-        return null;
-    }
-    if (edits.length === 0) return null;
-
-    // Patch a copy of the moov bytes: every edit is a u32 entry_count → 0 at an
-    // offset relative to moov start. Constant-size, so all file offsets hold.
-    const patchedMoov = new Uint8Array(moov.bytes);
-    const dv = new DataView(patchedMoov.buffer, patchedMoov.byteOffset, patchedMoov.byteLength);
-    for (const edit of edits) {
-        for (const off of edit.countOffsets) dv.setUint32(off, 0);
-    }
-
-    // Zero-copy splice: only the moov bytes (tens of KB) are materialized; the
-    // huge mdat is referenced lazily through file.slice(). Same pattern as
-    // repair/hvcc.ts.
-    const patchedBlob = new Blob(
-        [file.slice(0, moov.fileStart), patchedMoov as unknown as BlobPart, file.slice(moov.fileEnd)],
-        { type: file.type },
-    );
-    const patchedFile = new File([patchedBlob], file.name, {
-        type: file.type,
-        lastModified: file.lastModified,
-    });
-
-    const neutralized = edits.map((e) => e.handler);
-    log.info("neutralized phantom track(s)", {
-        file: file.name,
-        tracks: edits.map((e) => ({ handler: e.handler, declaredSamples: e.declaredSamples, reason: e.reason })),
-    });
-
-    return { file: patchedFile, neutralized };
-}
-
-// ====== implementation ======
 
 export interface PhantomEdit {
     /** handler_type of the track ('soun', 'meta', ...). */
@@ -125,7 +46,7 @@ export interface PhantomEdit {
  * per phantom track. Offsets in the returned edits are relative to the start of
  * `moovBytes` (which is what the caller patches). Exported for the indexer's
  * repair detection (src/repair/moov-repair.ts), which already holds the moov
- * bytes, and for repairPhantomTracks below.
+ * bytes.
  */
 export function findPhantomTracks(moovBytes: Uint8Array): PhantomEdit[] {
     const dv = new DataView(moovBytes.buffer, moovBytes.byteOffset, moovBytes.byteLength);

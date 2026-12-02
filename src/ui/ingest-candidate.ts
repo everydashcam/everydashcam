@@ -2,6 +2,7 @@
 
 import { createLogger } from "../log.js";
 import { type IndexerRepair } from "../indexer.js";
+import { spliceRepairedMoov } from "../repair/splice-moov.js";
 import type { IndexedMp4 } from "../workers/indexer-protocol.js";
 import type { GpsRecord, VendorFile } from "../parsers/types.js";
 import {
@@ -38,15 +39,7 @@ export { vendorFileKey };
  * is constant-size, so every byte offset outside moov stays valid.
  */
 export function applyMoovRepair(file: File, repair: IndexerRepair): File {
-    const patchedBlob = new Blob(
-        [
-            file.slice(0, repair.moovFileStart),
-            repair.patchedMoov as unknown as BlobPart,
-            file.slice(repair.moovFileEnd),
-        ],
-        { type: file.type },
-    );
-    return new File([patchedBlob], file.name, { type: file.type, lastModified: file.lastModified });
+    return spliceRepairedMoov(file, repair.moovFileStart, repair.moovFileEnd, repair.patchedMoov);
 }
 
 /** Outcome of applying an indexer repair: the (possibly patched) file, the

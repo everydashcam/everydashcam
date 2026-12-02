@@ -1,8 +1,9 @@
 // Test-only builders for repaired recordings. Kept beside the repair code so
 // export and transcode tests exercise the same file that ingest hands them.
 
+import { indexMp4FileWithMoov } from "../parsers/internal/mp4-indexing.js";
 import { findBox, iterBoxes, readHandlerType } from "../parsers/internal/mp4-walker.js";
-import { repairPhantomTracks } from "./phantom-track.js";
+import { spliceRepairedMoov } from "./splice-moov.js";
 
 /**
  * Returns `file` as ingest delivers an unfinished recording whose audio chunks
@@ -29,7 +30,8 @@ export async function withRepairedPhantomAudio(file: File): Promise<File> {
         isAudioBroken = true;
     }
     if (!isAudioBroken) throw new Error("fixture has no audio track");
-    const repaired = await repairPhantomTracks(new File([bytes], file.name));
-    if (repaired?.neutralized.join() !== "soun") throw new Error("phantom audio repair did not apply");
-    return repaired.file;
+    const brokenFile = new File([bytes], file.name, { type: file.type, lastModified: file.lastModified });
+    const { repair } = await indexMp4FileWithMoov(brokenFile, false);
+    if (repair?.phantomNeutralized.join() !== "soun") throw new Error("phantom audio repair did not apply");
+    return spliceRepairedMoov(brokenFile, repair.moovFileStart, repair.moovFileEnd, repair.patchedMoov);
 }

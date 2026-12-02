@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { BlobSource, Input, Mp4InputFormat } from "../../mediabunny.js";
 import { describe, expect, it } from "vitest";
-import { repairBrokenHvcC } from "../../repair/hvcc.js";
+import { spliceRepairedMoov } from "../../repair/splice-moov.js";
 import { indexMp4FileWithMoov, indexOneFile } from "./mp4-indexing.js";
 
 // Proves the indexer flips audioNeedsTranscode for the IMA-ADPCM (Mio/Navman)
@@ -250,15 +250,16 @@ describe("indexMp4FileWithMoov: HEVC codec string matches mediabunny", () => {
         { sampleEntry: "hev1", path: "../__fixtures__/mivue-955wd/FILE260819-071804F.mp4", codecString: null },
     ])("agrees on a real $sampleEntry recording", async ({ sampleEntry, path, codecString }) => {
         const file = new File([readFileSync(new URL(path, import.meta.url))], path.split("/").at(-1)!);
-        const repaired = await repairBrokenHvcC(file);
-        expect(repaired !== null, "hvcC repair").toBe(codecString !== null);
-        const input = new Input({ source: new BlobSource(repaired?.file ?? file), formats: [new Mp4InputFormat()] });
+        const { indexed, repair } = await indexMp4FileWithMoov(file, false);
+        expect(repair?.hvcc != null, "hvcC repair").toBe(codecString !== null);
+        const repairedFile = repair
+            ? spliceRepairedMoov(file, repair.moovFileStart, repair.moovFileEnd, repair.patchedMoov)
+            : file;
+        const input = new Input({ source: new BlobSource(repairedFile), formats: [new Mp4InputFormat()] });
         try {
             const track = await input.getPrimaryVideoTrack();
             expect(track, "fixture has a video track").not.toBeNull();
             const expected = await track!.getCodecParameterString();
-
-            const { indexed } = await indexMp4FileWithMoov(file, false);
 
             expect(expected, "mediabunny names the codec after the sample entry").toMatch(
                 new RegExp(`^${sampleEntry}\\.`),

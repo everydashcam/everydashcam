@@ -46,24 +46,7 @@ import {
 } from "../hevc-parameter-sets.js";
 import { cleanHvccDescription } from "../hevc-remux.js";
 import type { HvcCRepairReason } from "./hvcc-reason.js";
-import { createLogger } from "../log.js";
-import {
-    findBox,
-    findHvccInTrak,
-    findMoovInFile,
-    type HevcSampleEntry,
-    iterBoxes,
-} from "../parsers/internal/mp4-walker.js";
-
-const log = createLogger("repair:hvcc");
-
-/** Result of a successful repair. */
-export interface RepairedHvcC {
-    /** New File wrapper with the replaced hvcC. Zero-copy: the original is not loaded into RAM. */
-    file: File;
-    /** Patched hvcC payload bytes (for the caller to recompute needsHevcRemux). */
-    description: Uint8Array;
-}
+import { findBox, findHvccInTrak, type HevcSampleEntry, iterBoxes } from "../parsers/internal/mp4-walker.js";
 
 /**
  * hvcC repair computed purely from moov bytes - no file IO. The hvcC box always
@@ -101,8 +84,7 @@ export interface HvcCRepair {
  *       (Thinkware U3000 Pro). Only those header bytes are copied from the SPS;
  *       may combine with (b).
  *
- * Used by the indexer worker (repair detection on moov bytes it already holds)
- * and by the file-level repairBrokenHvcC wrapper below.
+ * Used by the indexer worker (repair detection on moov bytes it already holds).
  */
 export function detectHvcCRepair(moovBytes: Uint8Array): HvcCRepair | null {
     const dv = new DataView(moovBytes.buffer, moovBytes.byteOffset, moovBytes.byteLength);
@@ -158,55 +140,6 @@ export function detectHvcCRepair(moovBytes: Uint8Array): HvcCRepair | null {
     if (rebuilt.byteLength !== payloadLen) return null;
 
     return { moovRelPayloadStart: payloadStart, rebuilt, reason, sampleEntry: located.sampleEntry };
-}
-
-/**
- * File-level wrapper over {@link detectHvcCRepair}: locates the moov (works for
- * moov-first AND moov-last layouts - BlackVue 4K writes moov in the tail),
- * detects the repair from those bytes, and returns a zero-copy File wrapper with
- * the patched moov spliced back in. Returns null when nothing is broken.
- *
- * The bulk-ingest path no longer calls this - the indexer worker runs
- * detectHvcCRepair on the moov bytes it already holds (see src/repair/moov-repair.ts)
- * and the main thread applies the splice. This wrapper stays as the standalone
- * file-level entry point, covered by the container fixtures in hvcc.test.ts.
- */
-export async function repairBrokenHvcC(file: File): Promise<RepairedHvcC | null> {
-    const moov = await findMoovInFile(file).catch((err) => {
-        log.debug("hvcc scan: findMoovInFile failed", {
-            file: file.name,
-            err: err instanceof Error ? err.message : String(err),
-        });
-        return null;
-    });
-    if (!moov) return null;
-
-    const repair = detectHvcCRepair(moov.bytes);
-    if (!repair) return null;
-
-    // Patch a copy of the moov bytes and splice it back. The hvcC sits inside
-    // moov, so the whole-moov splice replaces exactly the rebuilt bytes and
-    // nothing else. Zero-copy: file.slice() returns lazy Blob views, only the
-    // moov copy (tens of KB) is materialized.
-    const patchedMoov = new Uint8Array(moov.bytes);
-    patchedMoov.set(repair.rebuilt, repair.moovRelPayloadStart);
-    const patchedBlob = new Blob(
-        [file.slice(0, moov.fileStart), patchedMoov as unknown as BlobPart, file.slice(moov.fileEnd)],
-        { type: file.type },
-    );
-    const patchedFile = new File([patchedBlob], file.name, {
-        type: file.type,
-        lastModified: file.lastModified,
-    });
-
-    log.info("patched broken hvcc", {
-        file: file.name,
-        hvcCSize: repair.rebuilt.byteLength,
-        reason: repair.reason,
-        newHeaderHex: hex(repair.rebuilt.subarray(0, 23)),
-    });
-
-    return { file: patchedFile, description: repair.rebuilt };
 }
 
 // ====== implementation ======
@@ -409,12 +342,6 @@ function firstDeclaredSps(payload: Uint8Array): Uint8Array | null {
         }
     }
     return null;
-}
-
-// ====== utilities ======
-
-function hex(bytes: Uint8Array): string {
-    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(" ");
 }
 
 // ====== exposed for tests ======
