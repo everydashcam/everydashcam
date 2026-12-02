@@ -16,7 +16,7 @@ import type { Lang } from "./index.js";
  * 한국어). No "primary" languages pinned to the top - a privileged order
  * looks arbitrary to users who come for their own language, not ours.
  */
-export const LANGS: ReadonlyArray<{ code: Lang; endonym: string }> = [
+export const LANGS = [
     { code: "de", endonym: "Deutsch" },
     { code: "en", endonym: "English" },
     { code: "es", endonym: "Español" },
@@ -27,4 +27,4 @@ export const LANGS: ReadonlyArray<{ code: Lang; endonym: string }> = [
     { code: "zh", endonym: "中文" },
     { code: "ja", endonym: "日本語" },
     { code: "ko", endonym: "한국어" },
-];
+] as const satisfies ReadonlyArray<{ code: Lang; endonym: string }>;
