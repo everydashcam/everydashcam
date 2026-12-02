@@ -1232,7 +1232,7 @@ export const koDict = {
     "portable.loading": "everydashcam 여는 중…",
     "portable.startupUnsupported": "이 브라우저에서는 오프라인 버전을 열 수 없어요. 브라우저를 업데이트하거나 전체 버전을 여세요.",
     "portable.startupFailed": "everydashcam를 열 수 없어요. 파일을 다시 다운로드하거나 전체 버전을 여세요.",
-    "portable.javascriptRequired": "이 파일을 열려면 JavaScript를 켜세요.",
+    "portable.javascriptRequired": "이 파일을 더블클릭해 브라우저에서 여세요. 이미 열려 있다면 JavaScript를 켜고 새로고침하세요.",
     "portable.open.title": "녹화 영상 열기",
     "portable.map.description": "인터넷에 연결돼 있으면 지도를 자동으로 불러와요. 지도를 불러올 수 없어도 경로는 계속 표시돼요.",
     "portable.label": "오프라인 버전",

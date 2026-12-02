@@ -1220,7 +1220,7 @@ export const deDict = {
     "portable.loading": "everydashcam wird geöffnet…",
     "portable.startupUnsupported": "Dieser Browser kann die Offline-Version nicht öffnen. Aktualisiere ihn oder öffne die Vollversion.",
     "portable.startupFailed": "everydashcam lässt sich nicht öffnen. Lade die Datei erneut herunter oder öffne die Vollversion.",
-    "portable.javascriptRequired": "Aktiviere JavaScript, um diese Datei zu öffnen.",
+    "portable.javascriptRequired": "Doppelklicke auf diese Datei, um sie im Browser zu öffnen. Ist sie schon offen, aktiviere JavaScript und lade neu.",
     "portable.open.title": "Öffne deine Aufnahmen",
     "portable.map.description": "Mit Internetverbindung lädt die Karte automatisch. Ist sie nicht verfügbar, bleibt die Route sichtbar.",
     "portable.label": "Offline-Version",

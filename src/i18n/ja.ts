@@ -1234,7 +1234,7 @@ export const jaDict = {
     "portable.loading": "everydashcam を開いています…",
     "portable.startupUnsupported": "このブラウザーではオフライン版を開けません。ブラウザーを更新するか、完全版を開いてください。",
     "portable.startupFailed": "everydashcam を開けませんでした。ファイルをもう一度ダウンロードするか、完全版を開いてください。",
-    "portable.javascriptRequired": "このファイルを開くには JavaScript を有効にしてください。",
+    "portable.javascriptRequired": "このファイルをダブルクリックしてブラウザで開いてください。すでに開いている場合は、JavaScript を有効にして再読み込みしてください。",
     "portable.open.title": "録画を開く",
     "portable.map.description": "インターネット接続があると地図が自動で読み込まれます。地図を読み込めなくても、ルートは表示されます。",
     "portable.label": "オフライン版",

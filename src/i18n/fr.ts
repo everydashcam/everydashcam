@@ -1222,7 +1222,7 @@ export const frDict = {
     "portable.loading": "Ouverture de everydashcam…",
     "portable.startupUnsupported": "Ce navigateur ne peut pas ouvrir la version hors ligne. Mets-le à jour ou ouvre la version complète.",
     "portable.startupFailed": "Impossible d’ouvrir everydashcam. Télécharge à nouveau le fichier ou ouvre la version complète.",
-    "portable.javascriptRequired": "Active JavaScript pour ouvrir ce fichier.",
+    "portable.javascriptRequired": "Double-clique sur ce fichier pour l’ouvrir dans un navigateur. S’il est déjà ouvert, active JavaScript et recharge la page.",
     "portable.open.title": "Ouvre tes enregistrements",
     "portable.map.description": "La carte se charge automatiquement quand tu es en ligne. Si elle ne peut pas se charger, l’itinéraire reste visible.",
     "portable.label": "Version hors ligne",

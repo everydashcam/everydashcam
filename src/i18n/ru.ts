@@ -1226,7 +1226,7 @@ export const ruDict = {
     "portable.loading": "Открытие everydashcam…",
     "portable.startupUnsupported": "Этот браузер не может открыть офлайн-версию. Обнови его или открой полную версию.",
     "portable.startupFailed": "Не получилось открыть everydashcam. Скачай файл ещё раз или открой полную версию.",
-    "portable.javascriptRequired": "Включи JavaScript, чтобы открыть этот файл.",
+    "portable.javascriptRequired": "Открой этот файл двойным кликом в браузере. Если он уже открыт, включи JavaScript и обнови страницу.",
     "portable.open.title": "Открой свои записи",
     "portable.map.description": "Карта загружается автоматически, когда есть интернет. Если она недоступна, маршрут остаётся виден.",
     "portable.label": "Офлайн-версия",

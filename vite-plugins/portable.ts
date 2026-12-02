@@ -224,6 +224,7 @@ export function portablePlugin(options: PortableOptions): Plugin {
                 if (hashes.length !== 2) throw new Error("portable document must have two executable scripts");
                 html = await compressPortableHtml(html, {
                     locale,
+                    version: options.version,
                     fullVersionUrl: options.fullVersionUrl,
                     faviconDataUrl,
                     csp,

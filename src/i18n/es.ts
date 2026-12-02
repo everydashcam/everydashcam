@@ -1222,7 +1222,7 @@ export const esDict = {
     "portable.loading": "Abriendo everydashcam…",
     "portable.startupUnsupported": "Este navegador no puede abrir la versión sin conexión. Actualízalo o abre la versión completa.",
     "portable.startupFailed": "No se ha podido abrir everydashcam. Vuelve a descargar el archivo o abre la versión completa.",
-    "portable.javascriptRequired": "Activa JavaScript para abrir este archivo.",
+    "portable.javascriptRequired": "Haz doble clic en este archivo para abrirlo en el navegador. Si ya está abierto, activa JavaScript y recarga la página.",
     "portable.open.title": "Abre tus grabaciones",
     "portable.map.description": "El mapa se carga automáticamente cuando hay conexión. Si no se puede cargar, la ruta sigue visible.",
     "portable.label": "Versión sin conexión",

@@ -1220,7 +1220,7 @@ export const zhDict = {
     "portable.loading": "正在打开 everydashcam…",
     "portable.startupUnsupported": "此浏览器无法打开离线版。请更新浏览器或打开完整版。",
     "portable.startupFailed": "无法打开 everydashcam。请重新下载文件或打开完整版。",
-    "portable.javascriptRequired": "请启用 JavaScript 以打开此文件。",
+    "portable.javascriptRequired": "请双击此文件在浏览器中打开。如果已经打开，请启用 JavaScript 并刷新页面。",
     "portable.open.title": "打开你的录像",
     "portable.map.description": "联网时会自动加载地图。如果地图无法加载，路线仍会显示。",
     "portable.label": "离线版",

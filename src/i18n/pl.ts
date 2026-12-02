@@ -1222,7 +1222,7 @@ export const plDict = {
     "portable.loading": "Otwieranie everydashcam…",
     "portable.startupUnsupported": "Ta przeglądarka nie może otworzyć wersji offline. Zaktualizuj ją lub otwórz pełną wersję.",
     "portable.startupFailed": "Nie udało się otworzyć everydashcam. Pobierz plik ponownie lub otwórz pełną wersję.",
-    "portable.javascriptRequired": "Włącz JavaScript, aby otworzyć ten plik.",
+    "portable.javascriptRequired": "Kliknij plik dwukrotnie, aby otworzyć go w przeglądarce. Jeśli jest już otwarty, włącz JavaScript i odśwież stronę.",
     "portable.open.title": "Otwórz swoje nagrania",
     "portable.map.description": "Mapa ładuje się automatycznie, gdy masz dostęp do internetu. Jeśli nie uda się jej załadować, trasa pozostaje widoczna.",
     "portable.label": "Wersja offline",

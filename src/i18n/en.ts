@@ -1225,7 +1225,7 @@ export const enDict = {
     "portable.loading": "Opening everydashcam…",
     "portable.startupUnsupported": "This browser can’t open the offline version. Update it or open the full version.",
     "portable.startupFailed": "Couldn’t open everydashcam. Download the file again or open the full version.",
-    "portable.javascriptRequired": "Turn on JavaScript to open this file.",
+    "portable.javascriptRequired": "Double-click this file to open it in a browser. If it’s already open, turn on JavaScript and reload.",
     "portable.open.title": "Open your recordings",
     "portable.map.description": "The map loads automatically when you’re online. If it can’t load, the route stays visible.",
     "portable.label": "Offline edition",

@@ -1222,7 +1222,7 @@ export const ptDict = {
     "portable.loading": "Abrindo o everydashcam…",
     "portable.startupUnsupported": "Este navegador não consegue abrir a versão offline. Atualize-o ou abra a versão completa.",
     "portable.startupFailed": "Não foi possível abrir o everydashcam. Baixe o arquivo novamente ou abra a versão completa.",
-    "portable.javascriptRequired": "Ative o JavaScript para abrir este arquivo.",
+    "portable.javascriptRequired": "Clique duas vezes neste arquivo para abri-lo no navegador. Se já estiver aberto, ative o JavaScript e recarregue a página.",
     "portable.open.title": "Abra suas gravações",
     "portable.map.description": "O mapa carrega automaticamente quando há conexão. Se não puder carregar, a rota continua visível.",
     "portable.label": "Versão offline",
