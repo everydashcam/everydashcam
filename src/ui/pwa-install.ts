@@ -3,6 +3,7 @@
 
 import { createSubscribers } from "../subscribers.js";
 import { t } from "../i18n/index.js";
+import { readLocalStorage, removeLocalStorage, writeLocalStorage } from "../local-storage.js";
 import { createLogger } from "../log.js";
 import { buildLucideIcon, SVG_NS } from "./icons.js";
 import { activateModal, deactivateModal, wireBackdropDismiss } from "./modal-helper.js";
@@ -170,21 +171,13 @@ function checkInstalledRelatedAppsOnce(): Promise<boolean | null> {
 
 /** Stores the "this origin has an installed PWA somewhere" flag. */
 function setInstalledSignal(): void {
-    try {
-        localStorage.setItem(STORAGE_INSTALLED_SIGNAL, "1");
-    } catch {
-        // private mode - signal won't survive reload, but matchMedia will
-        // still cover the in-window case.
-    }
+    // Private mode drops the write; matchMedia still covers the in-window case.
+    writeLocalStorage(STORAGE_INSTALLED_SIGNAL, "1");
 }
 
 /** Reads the cross-window installed signal. */
 function hasInstalledSignal(): boolean {
-    try {
-        return localStorage.getItem(STORAGE_INSTALLED_SIGNAL) === "1";
-    } catch {
-        return false;
-    }
+    return readLocalStorage(STORAGE_INSTALLED_SIGNAL) === "1";
 }
 
 /**
@@ -193,11 +186,7 @@ function hasInstalledSignal(): boolean {
  * never speculatively - the whole point of the signal is to survive a reload.
  */
 function clearInstalledSignal(): void {
-    try {
-        localStorage.removeItem(STORAGE_INSTALLED_SIGNAL);
-    } catch {
-        // private mode - nothing was persisted anyway.
-    }
+    removeLocalStorage(STORAGE_INSTALLED_SIGNAL);
 }
 
 /**
@@ -465,11 +454,7 @@ function showToast(): void {
     const banner = getBanner();
     if (!banner) return;
     banner.hidden = false;
-    try {
-        localStorage.setItem(STORAGE_TOAST_SHOWN, "1");
-    } catch {
-        // private mode - the toast fired in this session, retry next time.
-    }
+    writeLocalStorage(STORAGE_TOAST_SHOWN, "1");
 }
 
 /**
@@ -549,12 +534,7 @@ export function initPwaInstall(): void {
     });
     $btn("install-banner-dismiss")?.addEventListener("click", () => {
         hideBanner();
-        try {
-            localStorage.setItem(STORAGE_TOAST_DISMISSED_AT, String(Date.now()));
-        } catch {
-            // private mode - dismiss will not survive a reload; the toast is
-            // already closed in the current session.
-        }
+        writeLocalStorage(STORAGE_TOAST_DISMISSED_AT, String(Date.now()));
     });
 
     // Chromium - wait for the event. preventDefault() is mandatory, otherwise

@@ -7,6 +7,7 @@
 // Not shown on DnD: the user consciously dropped a folder into the window and
 // the browser shows no prompts in that flow.
 
+import { readLocalStorage, writeLocalStorage } from "../local-storage.js";
 import { createLogger } from "../log.js";
 import { dom } from "./dom.js";
 import { createModalResult } from "./modal-result.js";
@@ -25,12 +26,7 @@ const modalResult = createModalResult<boolean>();
  * -> true (safe fallback: the modal shows an extra time but does not block).
  */
 export function shouldShowUploadWarning(): boolean {
-    let raw: string | null;
-    try {
-        raw = localStorage.getItem(STORAGE_KEY);
-    } catch {
-        return true;
-    }
+    const raw = readLocalStorage(STORAGE_KEY);
     if (raw === null) return true;
     const shownAt = Number(raw);
     if (!Number.isFinite(shownAt)) return true;
@@ -44,10 +40,8 @@ export function shouldShowUploadWarning(): boolean {
  * not just "seen".
  */
 function markSeen(): void {
-    try {
-        localStorage.setItem(STORAGE_KEY, String(Date.now()));
-    } catch (err) {
-        log.warn("could not persist shown-at", err);
+    if (!writeLocalStorage(STORAGE_KEY, String(Date.now()))) {
+        log.warn("could not persist shown-at");
     }
 }
 

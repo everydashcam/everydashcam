@@ -88,10 +88,8 @@ function isTourDone(id: OnboardTourId): boolean {
 
 /** Marks a tour as seen-for-good (complete or skip). "Later" never calls this. */
 function markTourDone(id: OnboardTourId): void {
-    try {
-        localStorage.setItem(storageKey(id), "1");
-    } catch (err) {
-        log.warn("could not persist onboarding flag", err);
+    if (!writeLocalStorage(storageKey(id), "1")) {
+        log.warn("could not persist onboarding flag");
     }
 }
 
