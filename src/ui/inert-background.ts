@@ -3,32 +3,41 @@ interface InertOwner {
     original: boolean;
 }
 
-// Fullscreen and a dialog can isolate the same background at once. Releasing
-// either owner must not make the other's background interactive.
+// Fullscreen, dialogs and the mobile drawer can isolate the same element at
+// once. Ref-counting owners keeps releasing one from making another's
+// background interactive or restoring a stale inert flag.
 const owners = new Map<HTMLElement, InertOwner>();
 
+export function acquireInert(element: HTMLElement): () => void {
+    let released = false;
+    let owner = owners.get(element);
+    if (!owner) {
+        owner = { count: 0, original: element.inert };
+        owners.set(element, owner);
+    }
+    owner.count++;
+    element.inert = true;
+    return () => {
+        if (released) return;
+        released = true;
+        const current = owners.get(element);
+        if (!current) return;
+        if (--current.count === 0) {
+            element.inert = current.original;
+            owners.delete(element);
+        }
+    };
+}
+
 export function isolateBackground(active: HTMLElement, exclude?: (element: HTMLElement) => boolean): () => void {
-    const acquired: HTMLElement[] = [];
+    const releases: Array<() => void> = [];
     for (let child: Element = active; child.parentElement; child = child.parentElement) {
         for (const sibling of child.parentElement.children) {
             if (sibling === child || !(sibling instanceof HTMLElement) || exclude?.(sibling)) continue;
-            let owner = owners.get(sibling);
-            if (!owner) {
-                owner = { count: 0, original: sibling.inert };
-                owners.set(sibling, owner);
-            }
-            owner.count++;
-            sibling.inert = true;
-            acquired.push(sibling);
+            releases.push(acquireInert(sibling));
         }
     }
     return () => {
-        for (const element of acquired.splice(0)) {
-            const owner = owners.get(element)!;
-            if (--owner.count === 0) {
-                element.inert = owner.original;
-                owners.delete(element);
-            }
-        }
+        for (const release of releases.splice(0)) release();
     };
 }

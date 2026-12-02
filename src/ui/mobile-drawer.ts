@@ -14,6 +14,7 @@ import { createSubscribers } from "../subscribers.js";
 import { dom } from "./dom.js";
 import { subscribeExportState } from "./export-state.js";
 import { flipCollapse } from "./flip.js";
+import { acquireInert } from "./inert-background.js";
 import { isMobileLayout, MOBILE_LAYOUT_QUERY } from "./media-queries.js";
 import { focusableWithin } from "./modal-helper.js";
 import { state } from "./state.js";
@@ -28,7 +29,7 @@ const placementListeners = createSubscribers<[]>("trip-list-placement");
  * the full-screen browse list or the open drawer.
  */
 export function isTripListOnScreen(): boolean {
-    if (!isMobileViewport()) return true;
+    if (!isMobileLayout()) return true;
     const browsing =
         document.body.classList.contains("browsing") && !document.body.classList.contains("preparing-trip");
     return browsing || dom.sidebar.dataset.drawerOpen === "true";
@@ -43,10 +44,6 @@ export function subscribeTripListPlacement(listener: () => void): () => void {
 // browse -> watch transition. Later trip switches happen from the open drawer,
 // where the close direction is already obvious - replaying it would annoy.
 let collapseShown = false;
-
-function isMobileViewport(): boolean {
-    return window.matchMedia(MOBILE_LAYOUT_QUERY).matches;
-}
 
 function isPlayerExpanded(): boolean {
     return dom.playerWrap.classList.contains("player-expanded");
@@ -79,12 +76,13 @@ export function closeStrandedDrawer(): void {
     setDrawerOpen(false);
 }
 
-// Toggle the standard `inert` attribute (removes from tab order + a11y tree).
-// Set via attribute, not the HTMLElement.inert property, to stay independent of
-// the TS lib version.
-function setInert(el: HTMLElement, on: boolean): void {
-    if (on) el.setAttribute("inert", "");
-    else el.removeAttribute("inert");
+let releaseSidebarInert: (() => void) | null = null;
+let releaseViewerInert: (() => void) | null = null;
+
+function syncInertHold(el: HTMLElement, hold: (() => void) | null, on: boolean): (() => void) | null {
+    if (on) return hold ?? acquireInert(el);
+    hold?.();
+    return null;
 }
 
 /**
@@ -104,12 +102,16 @@ function setInert(el: HTMLElement, on: boolean): void {
  *   - browse full-screen list and ordinary desktop: everything live.
  */
 export function syncDrawerA11y(): void {
-    const mobile = isMobileViewport();
+    const mobile = isMobileLayout();
     const browsing =
         document.body.classList.contains("browsing") && !document.body.classList.contains("preparing-trip");
     const open = dom.sidebar.dataset.drawerOpen === "true";
-    setInert(dom.sidebar, mobile ? !browsing && !open : state.exportModeOpen);
-    setInert(dom.viewer, open && (mobile || isDesktopListOverlay()));
+    releaseSidebarInert = syncInertHold(
+        dom.sidebar,
+        releaseSidebarInert,
+        mobile ? !browsing && !open : state.exportModeOpen,
+    );
+    releaseViewerInert = syncInertHold(dom.viewer, releaseViewerInert, open && (mobile || isDesktopListOverlay()));
     placementListeners.emit();
 }
 
@@ -130,7 +132,7 @@ export function syncBrowseState(): void {
     if (
         wasBrowsing &&
         !browsingNow &&
-        isMobileViewport() &&
+        isMobileLayout() &&
         !collapseShown &&
         !document.body.classList.contains("preparing-trip")
     ) {
@@ -221,7 +223,7 @@ export function setDrawerOpen(open: boolean): void {
     if (open && !wasOpen) {
         (focusableWithin(dom.sidebar)[0] ?? dom.sidebar).focus({ preventScroll: true });
     } else if (!open && wasOpen && !isPlayerExpanded() && dom.sidebar.contains(document.activeElement)) {
-        if (isMobileViewport()) dom.topbarBurger.focus();
+        if (isMobileLayout()) dom.topbarBurger.focus();
         else if (isDesktopListOverlay()) dom.sidebarToggle.focus();
     }
 }

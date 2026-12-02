@@ -236,6 +236,29 @@ test.describe("mobile portrait, touch pointer", () => {
         expect(geometry.favouriteLeft, "the star is tappable left of its icon").toBe("trip-fav");
         expect(geometry.favouriteBelow, "the star is tappable below its icon").toBe("trip-fav");
     });
+
+    test("resizing across mobile/desktop breakpoint preserves modal inert state", async ({ page }) => {
+        await loadTrip(page, SAMPLE_70MAI);
+        // The browse->watch FLIP briefly mounts an aria-hidden clone of #sidebar.
+        const sidebar = page.locator("#sidebar:not([aria-hidden='true'])");
+        const viewer = page.locator(".viewer");
+        const isInert = (locator: ReturnType<Page["locator"]>) => locator.evaluate((el) => !!el.closest("[inert]"));
+        await expect(sidebar, "closed off-canvas drawer is inert on mobile").toHaveAttribute("inert", "");
+
+        await page.locator("#settings-btn").click();
+        await expect(page.locator("#settings-modal")).toBeVisible();
+        await expect.poll(() => isInert(sidebar)).toBe(true);
+        await expect.poll(() => isInert(viewer)).toBe(true);
+
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await expect.poll(() => isInert(sidebar), "breakpoint change keeps sidebar inert behind modal").toBe(true);
+        await expect.poll(() => isInert(viewer), "breakpoint change keeps viewer inert behind modal").toBe(true);
+
+        await page.keyboard.press("Escape");
+        await expect(page.locator("#settings-modal")).toBeHidden();
+        await expect.poll(() => isInert(sidebar), "closing modal on desktop clears inert cleanly").toBe(false);
+        await expect.poll(() => isInert(viewer)).toBe(false);
+    });
 });
 
 test.describe("mobile landscape", () => {
