@@ -28,6 +28,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     {
+        id: "2026-12-03.1",
+        category: "improvement",
+        text: {
+            en: "Various performance and reliability improvements.",
+            ru: "Улучшены производительность и стабильность работы.",
+            de: "Leistung und Zuverlässigkeit wurden an mehreren Stellen verbessert.",
+            es: "Varias mejoras de rendimiento y fiabilidad.",
+            fr: "Diverses améliorations des performances et de la fiabilité.",
+            pl: "Wprowadzono kilka ulepszeń wydajności i niezawodności.",
+            pt: "Várias melhorias de desempenho e confiabilidade.",
+            zh: "多项性能和稳定性改进。",
+            ja: "パフォーマンスと安定性を改善しました。",
+            ko: "성능과 안정성을 개선했어요.",
+        },
+    },
+    {
         id: "2026-11-29.1",
         category: "support",
         text: {
