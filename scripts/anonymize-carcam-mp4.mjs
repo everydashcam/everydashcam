@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { decryptLigoGps } from "../src/parsers/internal/ligogps-cipher.ts";
-import { box, fourCC, u32be } from "./_mp4-fixture.mjs";
+import { box, findBox, fourCC, iterBoxes, u32be, walkPath } from "./_mp4-fixture.mjs";
 // Anonymize CARCAM 4CH 360-WiFi MP4 into a public-safe fixture:
 // 1. Parse the MP4 -> find the meta-track with LigoGPS samples (sampleSize ~184).
 // 2. Take the first N samples, decrypt each, replace lat/lon/datetime with a
@@ -18,39 +18,6 @@ import { box, fourCC, u32be } from "./_mp4-fixture.mjs";
 import { openSync, readSync, closeSync, statSync, writeFileSync } from "node:fs";
 
 const SCAN_HEAD_LIMIT = 16 << 20;
-
-// ===== MP4 walker (minimal) =====
-
-function* iterBoxes(buf, start, end) {
-    let pos = start;
-    while (pos + 8 <= end) {
-        let size = buf.readUInt32BE(pos);
-        const t = buf.toString("ascii", pos + 4, pos + 8);
-        let header = 8;
-        if (size === 1) {
-            if (pos + 16 > end) return;
-            const hi = buf.readUInt32BE(pos + 8);
-            const lo = buf.readUInt32BE(pos + 12);
-            size = hi * 0x100000000 + lo;
-            header = 16;
-        } else if (size === 0) size = end - pos;
-        if (size < header || pos + size > end) return;
-        yield { type: t, start: pos, end: pos + size, payloadStart: pos + header };
-        pos += size;
-    }
-}
-function findBox(buf, start, end, type) {
-    for (const b of iterBoxes(buf, start, end)) if (b.type === type) return b;
-    return null;
-}
-function walkPath(buf, root, ...types) {
-    let cur = root;
-    for (const t of types) {
-        if (!cur) return null;
-        cur = findBox(buf, cur.payloadStart, cur.end, t);
-    }
-    return cur;
-}
 
 // ===== LigoGPS encrypt =====
 

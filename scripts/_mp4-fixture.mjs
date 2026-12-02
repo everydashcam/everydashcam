@@ -72,3 +72,40 @@ export function findByteOffsets(bytes, marker, end = bytes.length) {
     }
     return offsets;
 }
+
+export function* iterBoxes(buf, start, end) {
+    let pos = start;
+    while (pos + 8 <= end) {
+        let size = buf.readUInt32BE(pos);
+        const type = buf.toString("ascii", pos + 4, pos + 8);
+        let header = 8;
+        if (size === 1) {
+            if (pos + 16 > end) return;
+            const hi = buf.readUInt32BE(pos + 8);
+            const lo = buf.readUInt32BE(pos + 12);
+            size = hi * 0x100000000 + lo;
+            header = 16;
+        } else if (size === 0) {
+            size = end - pos;
+        }
+        if (size < header || pos + size > end) return;
+        yield { type, start: pos, end: pos + size, payloadStart: pos + header };
+        pos += size;
+    }
+}
+
+export function findBox(buf, start, end, type) {
+    for (const b of iterBoxes(buf, start, end)) {
+        if (b.type === type) return b;
+    }
+    return null;
+}
+
+export function walkPath(buf, root, ...types) {
+    let cur = root;
+    for (const type of types) {
+        if (!cur) return null;
+        cur = findBox(buf, cur.payloadStart, cur.end, type);
+    }
+    return cur;
+}
