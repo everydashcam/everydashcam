@@ -30,8 +30,16 @@
 
 import { throwIfCancelled } from "../../abort-signals.js";
 import { forwardFillBearingsIfAllZero } from "../../parser.js";
+import { utcMillisecondsFromParts } from "../internal/calendar.js";
 import { isCoordinateInRange } from "../internal/ddmm.js";
-import { type GpsRecord, type ParsedRecords, type SkippedLine, type VendorFile, WrongFormatError } from "../types.js";
+import {
+    type GpsRecord,
+    KMH_TO_MS,
+    type ParsedRecords,
+    type SkippedLine,
+    type VendorFile,
+    WrongFormatError,
+} from "../types.js";
 import type { Primitive } from "./types.js";
 
 const FORMAT_ID = "csv-70mai-dated";
@@ -40,7 +48,6 @@ const FORMAT_ID = "csv-70mai-dated";
 // because copies and exports rename the log while its rows stay self-identifying.
 const RX_TEXT_NAME = /\.txt$/i;
 const FIELDS_PER_ROW = 8;
-const KMH_TO_MS = 1 / 3.6;
 const RX_TIMESTAMP = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/;
 const RX_SPEED = /^(\d+)km\/h$/;
 const RX_COORDINATE = /^-?\d+(?:\.\d+)?$/;
@@ -187,27 +194,15 @@ function parseRow(raw: string): RowResult {
 function parseUtcTimestamp(value: string): number | null {
     const match = RX_TIMESTAMP.exec(value);
     if (!match) return null;
-    const [year, month, day, hour, minute, second] = match.slice(1).map(Number) as [
-        number,
-        number,
-        number,
-        number,
-        number,
-        number,
-    ];
-    const ms = Date.UTC(year, month - 1, day, hour, minute, second);
-    const date = new Date(ms);
-    if (
-        date.getUTCFullYear() !== year ||
-        date.getUTCMonth() !== month - 1 ||
-        date.getUTCDate() !== day ||
-        date.getUTCHours() !== hour ||
-        date.getUTCMinutes() !== minute ||
-        date.getUTCSeconds() !== second
-    ) {
-        return null;
-    }
-    return ms / 1000;
+    const ms = utcMillisecondsFromParts(
+        Number(match[1]),
+        Number(match[2]),
+        Number(match[3]),
+        Number(match[4]),
+        Number(match[5]),
+        Number(match[6]),
+    );
+    return ms === null ? null : ms / 1000;
 }
 
 // Export for synthetic edge-case tests.
