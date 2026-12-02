@@ -12,7 +12,7 @@ export const TS_SYNC = 0x47;
 
 // H.222.0 2.4.3.2-2.4.3.5: AFC=0 is reserved; an adaptation field must
 // fit inside its 188-byte packet. TEI/scrambling do not change packet framing.
-function hasTsHeader(bytes: Uint8Array, offset: number): boolean {
+export function hasTsHeader(bytes: Uint8Array, offset: number): boolean {
     if (offset + 4 > bytes.length || bytes[offset] !== TS_SYNC) return false;
     const control = (bytes[offset + 3]! >> 4) & 3;
     if (control === 1) return true;

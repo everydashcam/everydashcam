@@ -4,6 +4,7 @@
 // AV readers must exclude it to preserve packet sync; GPS parsing reads it
 // separately. Layout and dialect constraints: docs/format-ligogps-trailer-ts.md.
 
+import { hasTsHeader, TS_SIZE } from "./parsers/internal/ts-walk.js";
 import { isTransportStreamName } from "./video-format-names.js";
 
 export interface TsGpsTrailer {
@@ -15,8 +16,7 @@ export interface TsGpsTrailer {
     unindexedRecordsOffset?: number;
 }
 
-const TS_PACKET = 188;
-const TS_SYNC_BYTE = 0x47;
+const TS_PACKET = TS_SIZE;
 const TS_SYNC_RUN = 4;
 const TS_SUFFIX_SCAN_PACKETS = 256;
 const MAX_TS_SUFFIX_BYTES = 16 * 1024 * 1024;
@@ -289,14 +289,7 @@ async function endsWithTsPackets(blob: Blob): Promise<boolean> {
 
 function hasTsSyncRun(bytes: Uint8Array, start: number): boolean {
     for (let i = 0; i < TS_SYNC_RUN; i++) {
-        const packet = start + i * TS_PACKET;
-        if (bytes[packet] !== TS_SYNC_BYTE) return false;
-        // Transport errors do not break packet alignment.
-        const adaptationControl = (bytes[packet + 3]! >> 4) & 3;
-        if (adaptationControl === 0) return false;
-        const adaptationLength = bytes[packet + 4]!;
-        if (adaptationControl === 2 && adaptationLength !== 183) return false;
-        if (adaptationControl === 3 && adaptationLength > 182) return false;
+        if (!hasTsHeader(bytes, start + i * TS_PACKET)) return false;
     }
     return true;
 }

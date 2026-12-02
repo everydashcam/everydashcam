@@ -8,7 +8,7 @@
 // (0x06). Real DTS must remain available for stream-copy export even when the
 // browser cannot decode it.
 
-import { pesBodyExtent, TS_SIZE, walkTsPackets } from "./parsers/internal/ts-walk.js";
+import { pesBodyExtent, pesStartPid, TS_SIZE, walkTsPackets } from "./parsers/internal/ts-walk.js";
 
 const PAT_PID = 0;
 const PAT_TABLE_ID = 0x00;
@@ -74,9 +74,8 @@ function firstProgramMapPid(bytes: Uint8Array, sectionStart: number, sectionEnd:
 function locateFirstProgramMap(bytes: Uint8Array): ProgramMapSection | null {
     let programMapPid: number | null = null;
     for (const packet of walkTsPackets(bytes)) {
-        const flags = bytes[packet + 1]!;
-        if ((flags & 0x40) === 0) continue;
-        const pid = ((flags & 0x1f) << 8) | bytes[packet + 2]!;
+        const pid = pesStartPid(bytes, packet);
+        if (pid === null) continue;
         const adaptationControl = (bytes[packet + 3]! >> 4) & 0x03;
         if ((adaptationControl & 0x01) === 0) continue;
         const packetEnd = packet + TS_SIZE;
