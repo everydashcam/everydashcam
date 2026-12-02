@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { decryptLigoGps } from "../src/parsers/internal/ligogps-cipher.ts";
 import { box, fourCC, u32be } from "./_mp4-fixture.mjs";
 // Anonymize CARCAM 4CH 360-WiFi MP4 into a public-safe fixture:
 // 1. Parse the MP4 -> find the meta-track with LigoGPS samples (sampleSize ~184).
@@ -51,66 +52,7 @@ function walkPath(buf, root, ...types) {
     return cur;
 }
 
-// ===== LigoGPS decrypt + encrypt =====
-
-function decryptLigoGps(chunk) {
-    if (chunk.length < 8) return null;
-    const num = chunk.readUInt32LE(4);
-    if (num < 4) return null;
-    const len = Math.min(num, 0x84);
-    if (chunk.length < 8 + len) return null;
-    const inBuf = chunk.subarray(8, 8 + len);
-    const out = [];
-    let i = 0;
-    while (i < inBuf.length) {
-        const b = inBuf[i++];
-        const steering = b & 0xe0;
-        if (steering >= 0xc0) {
-            if (i + 4 > inBuf.length) return null;
-            const a = inBuf[i++],
-                c = inBuf[i++],
-                d = inBuf[i++],
-                e = inBuf[i++];
-            out.push(((a | (b & 0x01)) ^ 0x20) & 0xff);
-            out.push(((c | (b & 0x02)) ^ 0x20) & 0xff);
-            out.push(((d | (b & 0x0c)) ^ 0x20) & 0xff);
-            out.push(((e ^ 0x20) | (b & 0x30)) & 0xff);
-        } else if (steering >= 0x40) {
-            if (i + 3 > inBuf.length) return null;
-            const a = inBuf[i++],
-                c = inBuf[i++],
-                d = inBuf[i++];
-            if (steering === 0x40) {
-                out.push(0x20);
-                out.push(((a | (b & 0x01)) ^ 0x20) & 0xff);
-                out.push(((c | (b & 0x06)) ^ 0x20) & 0xff);
-                out.push(((d | (b & 0x18)) ^ 0x20) & 0xff);
-            } else if (steering === 0x60) {
-                out.push(((a | (b & 0x03)) ^ 0x20) & 0xff);
-                out.push(0x20);
-                out.push(((c | (b & 0x04)) ^ 0x20) & 0xff);
-                out.push(((d | (b & 0x18)) ^ 0x20) & 0xff);
-            } else if (steering === 0x80) {
-                out.push(((a | (b & 0x03)) ^ 0x20) & 0xff);
-                out.push(((c | (b & 0x0c)) ^ 0x20) & 0xff);
-                out.push(0x20);
-                out.push(((d | (b & 0x10)) ^ 0x20) & 0xff);
-            } else {
-                out.push(((a | (b & 0x01)) ^ 0x20) & 0xff);
-                out.push(((c | (b & 0x06)) ^ 0x20) & 0xff);
-                out.push(((d | (b & 0x18)) ^ 0x20) & 0xff);
-                out.push(0x20);
-            }
-        } else if (steering === 0x00) {
-            if (i + 1 > inBuf.length) return null;
-            const a = inBuf[i++];
-            out.push((a | (b & 0x13)) & 0xff);
-        } else {
-            return null;
-        }
-    }
-    return Buffer.from(out);
-}
+// ===== LigoGPS encrypt =====
 
 // Encode ASCII -> encrypted body. Uses the b=0xc0 4-byte branch:
 // all masks are zero when b=0xc0, so output[i] = input[i] ^ 0x20.
@@ -263,10 +205,9 @@ for (let i = 0; i < ligoSamples.length && newSamples.length < numSamples; i++) {
     readSync(fd, orig, 0, s.size, s.offset);
     const chunkOff = findLigoGpsChunkOffset(orig);
     if (chunkOff === null) continue;
-    const chunkLen = Math.min(s.size - chunkOff, 0x84);
-    const decrypted = decryptLigoGps(orig.subarray(chunkOff, chunkOff + chunkLen));
+    const decrypted = decryptLigoGps(orig.subarray(chunkOff));
     if (!decrypted) continue;
-    const anonText = anonymizeText(decrypted, processed);
+    const anonText = anonymizeText(Buffer.from(decrypted), processed);
     const reEncrypted = encodeLigoGps(anonText.toString("ascii"));
 
     // Re-build sample: zeros preamble (chunkOff bytes) + LIGOGPSINFO header

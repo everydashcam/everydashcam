@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { decryptLigoGps, LIGO_MAX_CIPHER_BODY } from "../src/parsers/internal/ligogps-cipher.ts";
 import { u32le } from "./_mp4-fixture.mjs";
 // Anonymizes an MPEG-TS recording with an enciphered, fuzzed LigoGPS PES
 // (docs/format-ligogps-ts-pes.md) into a snapshot fixture.
@@ -40,7 +41,6 @@ const TS_SYNC = 0x47;
 const FUZZ_SCALE = 1.15368;
 const GPS_STREAM_TYPE = 0x82;
 const CHUNK_OFFSET = 20; // '####' after LIGOGPSINFO + nine header bytes
-const MAX_CIPHER = 0x84;
 const SCAN_LIMIT = 256 * 1024 * 1024;
 // Reject extra fields instead of copying unknown private bytes into a fixture.
 const RECORD_RX =
@@ -192,12 +192,12 @@ function anonymizeGpsPacket(source, index) {
     ) {
         throw new Error(`gps pes ${index}: unexpected chunk header`);
     }
-    const plain = decrypt(body.subarray(CHUNK_OFFSET));
+    const plain = decryptLigoGps(body.subarray(CHUNK_OFFSET));
     if (plain === null) throw new Error(`gps pes ${index}: decrypt failed`);
     const text = Buffer.from(plain).toString("latin1");
     const scrubbed = scrubRecord(text);
     const cipher = encrypt(Buffer.from(scrubbed, "latin1"));
-    const roundTrip = decrypt(Buffer.concat([Buffer.from("####"), u32le(cipher.length), cipher]));
+    const roundTrip = decryptLigoGps(Buffer.concat([Buffer.from("####"), u32le(cipher.length), cipher]));
     if (roundTrip === null || Buffer.from(roundTrip).toString("latin1") !== scrubbed) {
         throw new Error(`gps pes ${index}: re-encipher round trip failed`);
     }
@@ -247,51 +247,7 @@ function scrubRecord(text) {
         .replace(/(km\/h -?[\d.]+ )(-?[\d.]+)/, (_m, lead, altitude) => lead + altitude.replace(/\d/g, "0"));
 }
 
-// ExifTool LigoGPS.pm DecryptLigoGPS, same port as src/parsers/internal/ligogps.ts.
-function decrypt(chunk) {
-    if (chunk.length < 8) return null;
-    let num = chunk.readUInt32LE(4);
-    if (num < 4) return null;
-    if (num > MAX_CIPHER) num = MAX_CIPHER;
-    if (chunk.length < 8 + num) return null;
-    const input = chunk.subarray(8, 8 + num);
-    const out = [];
-    let i = 0;
-    while (i < input.length) {
-        const b = input[i++];
-        const steering = b & 0xe0;
-        if (steering >= 0xc0) {
-            if (i + 4 > input.length) return null;
-            const [a, c, d, e] = input.subarray(i, i + 4);
-            i += 4;
-            out.push(
-                (a | (b & 0x01)) ^ 0x20,
-                (c | (b & 0x02)) ^ 0x20,
-                (d | (b & 0x0c)) ^ 0x20,
-                (e ^ 0x20) | (b & 0x30),
-            );
-        } else if (steering >= 0x40) {
-            if (i + 3 > input.length) return null;
-            const [a, c, d] = input.subarray(i, i + 3);
-            i += 3;
-            if (steering === 0x40)
-                out.push(0x20, (a | (b & 0x01)) ^ 0x20, (c | (b & 0x06)) ^ 0x20, (d | (b & 0x18)) ^ 0x20);
-            else if (steering === 0x60)
-                out.push((a | (b & 0x03)) ^ 0x20, 0x20, (c | (b & 0x04)) ^ 0x20, (d | (b & 0x18)) ^ 0x20);
-            else if (steering === 0x80)
-                out.push((a | (b & 0x03)) ^ 0x20, (c | (b & 0x0c)) ^ 0x20, 0x20, (d | (b & 0x10)) ^ 0x20);
-            else out.push((a | (b & 0x01)) ^ 0x20, (c | (b & 0x06)) ^ 0x20, (d | (b & 0x18)) ^ 0x20, 0x20);
-        } else if (steering === 0x00) {
-            if (i + 1 > input.length) return null;
-            out.push(input[i++] | (b & 0x13));
-        } else {
-            return null;
-        }
-    }
-    return Uint8Array.from(out);
-}
-
-// Inverse of decrypt. Each branch hides some low bits of its output bytes in
+// Inverse of decryptLigoGps. Each branch hides some low bits of its output bytes in
 // the control byte; a 4-byte group with a space costs 4 cipher bytes, any
 // other 4-byte group 5, a single byte 2. Shortest encoding by dynamic
 // programming, so a record stays within the 0x84 cipher cap.
@@ -346,6 +302,6 @@ function encrypt(plain) {
         i += size;
     }
     const cipher = Buffer.from(out.map((b) => b & 0xff));
-    if (cipher.length > MAX_CIPHER) throw new Error(`cipher ${cipher.length} bytes exceeds the 0x84 cap`);
+    if (cipher.length > LIGO_MAX_CIPHER_BODY) throw new Error(`cipher ${cipher.length} bytes exceeds the 0x84 cap`);
     return cipher;
 }
