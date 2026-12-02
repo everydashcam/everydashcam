@@ -23,6 +23,7 @@ import { getLogBuffer } from "./log.js";
 import { capabilitySignature, detectCapabilities } from "./capabilities.js";
 import { collectGraphicsDiagnostics, type GraphicsDiagnostics } from "./graphics-diagnostics.js";
 import { tripAllCandidates, type VideoCandidate } from "./trips.js";
+import { pad2 } from "./ui/date-format.js";
 import { mainChannel, state } from "./ui/state.js";
 import { APP_VERSION } from "./version.js";
 
@@ -417,6 +418,5 @@ export function serializePlaybackProbe(probe: PlaybackProbe | "pending"): string
 /** UTC timestamp slug `YYYY-MM-DD-HHMM` for downloadable artifact filenames
  *  (the report .txt name; see ui/feedback.ts reportFilename). */
 export function utcTimestampSlug(ts: Date = new Date()): string {
-    const z = (n: number) => String(n).padStart(2, "0");
-    return `${ts.getUTCFullYear()}-${z(ts.getUTCMonth() + 1)}-${z(ts.getUTCDate())}-${z(ts.getUTCHours())}${z(ts.getUTCMinutes())}`;
+    return `${ts.getUTCFullYear()}-${pad2(ts.getUTCMonth() + 1)}-${pad2(ts.getUTCDate())}-${pad2(ts.getUTCHours())}${pad2(ts.getUTCMinutes())}`;
 }

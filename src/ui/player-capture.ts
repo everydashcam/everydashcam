@@ -33,6 +33,7 @@ import { ensureOverlayFontsReady } from "../transcode/overlay-styles.js";
 import { drawTelemetryOverlays } from "../transcode/telemetry-overlays.js";
 import type { OverlayPipelineArgs, WatermarkAnchor } from "../transcode/types.js";
 import { drawWatermark, ensureWatermarkFontReady } from "../transcode/watermark.js";
+import { pad2 } from "./date-format.js";
 import { displayClockDate, type Trip } from "../trips.js";
 import { activeEffectiveBlurRegions, previewExportStartSec } from "./blur-effective.js";
 import { cameraExportAspect } from "./camera-aspect.js";
@@ -714,11 +715,11 @@ function makeStillFilename(
     const unixSec = tripStartUtcSec !== null ? tripStartUtcSec + tripCurrentSec : Date.now() / 1000;
     const d = displayClockDate(unixSec, cameraTzSec);
     const yy = d.getUTCFullYear().toString().padStart(4, "0");
-    const mo = (d.getUTCMonth() + 1).toString().padStart(2, "0");
-    const dd = d.getUTCDate().toString().padStart(2, "0");
-    const hh = d.getUTCHours().toString().padStart(2, "0");
-    const mi = d.getUTCMinutes().toString().padStart(2, "0");
-    const ss = d.getUTCSeconds().toString().padStart(2, "0");
+    const mo = pad2(d.getUTCMonth() + 1);
+    const dd = pad2(d.getUTCDate());
+    const hh = pad2(d.getUTCHours());
+    const mi = pad2(d.getUTCMinutes());
+    const ss = pad2(d.getUTCSeconds());
     return `everydashcam_${yy}${mo}${dd}_${hh}${mi}${ss}_${label}.jpg`;
 }
 

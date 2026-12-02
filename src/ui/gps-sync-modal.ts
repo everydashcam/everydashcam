@@ -19,7 +19,7 @@ import { t } from "../i18n/index.js";
 import { contentToWallUtc, type Trip } from "../trips.js";
 
 import { getTripCameraTimezoneState, setTripCameraTimezone } from "./camera-timezone.js";
-import { formatDateTime, subscribeDateFormatChange } from "./date-format.js";
+import { formatDateTime, pad2, subscribeDateFormatChange } from "./date-format.js";
 import { dom } from "./dom.js";
 import { initGpsSyncLaunchers } from "./gps-sync-controls.js";
 import { requestGpsSyncSurfaceRefresh } from "./gps-sync-refresh.js";
@@ -129,9 +129,7 @@ export function syncGpsSyncDialog(): void {
 
 function formatTimezoneOffset(offsetSec: number): string {
     const minutes = Math.round(Math.abs(offsetSec) / 60);
-    const hours = String(Math.floor(minutes / 60)).padStart(2, "0");
-    const remainder = String(minutes % 60).padStart(2, "0");
-    return `UTC${offsetSec < 0 ? "−" : "+"}${hours}:${remainder}`;
+    return `UTC${offsetSec < 0 ? "−" : "+"}${pad2(Math.floor(minutes / 60))}:${pad2(minutes % 60)}`;
 }
 
 function initTimezoneOptions(): void {

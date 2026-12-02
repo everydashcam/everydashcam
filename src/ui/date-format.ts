@@ -76,7 +76,7 @@ export function cachedDateTimeFormat(locale: string, options: Intl.DateTimeForma
     return formatter;
 }
 
-const pad2 = (value: number): string => String(value).padStart(2, "0");
+export const pad2 = (value: number): string => String(value).padStart(2, "0");
 const isoYear = (year: number): string => String(year).padStart(4, "0");
 
 /** ISO 8601 calendar date, whatever the setting: "2026-10-31". */

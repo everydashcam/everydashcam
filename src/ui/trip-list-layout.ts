@@ -6,6 +6,7 @@
 
 import { displayClockDate } from "../trips.js";
 import type { Trip } from "../trips.js";
+import { pad2 } from "./date-format.js";
 
 /** One displayed trip together with its index in state.trips. */
 export interface TripListEntry {
@@ -137,8 +138,6 @@ export function foldParkingRuns(
     flushRun();
     return nodes;
 }
-
-const pad2 = (value: number): string => String(value).padStart(2, "0");
 
 /** Canonical layout key for a calendar day (`d:YYYY-MM-DD`, 0-based `month0`). */
 export function tripDayKeyFromParts(year: number, month0: number, day: number): string {

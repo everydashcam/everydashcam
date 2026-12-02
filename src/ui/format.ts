@@ -15,7 +15,7 @@ import {
 } from "../trips.js";
 import { formatDistanceFromKm, getUnits } from "../units-pref.js";
 
-import { formatClock, formatDate, formatDateTime, formatWeekday } from "./date-format.js";
+import { formatClock, formatDate, formatDateTime, formatWeekday, pad2 } from "./date-format.js";
 import type { TripSortKey } from "./state.js";
 
 /** True when both display-clock dates (displayClockDate) fall on the same calendar day. */
@@ -325,9 +325,8 @@ export function formatTime(seconds: number, padMinutes = false): string {
     const h = Math.floor(total / 3600);
     const m = Math.floor((total % 3600) / 60);
     const s = total % 60;
-    const pad = (n: number): string => String(n).padStart(2, "0");
-    if (h > 0) return `${h}:${pad(m)}:${pad(s)}`;
-    return `${padMinutes ? pad(m) : m}:${pad(s)}`;
+    if (h > 0) return `${h}:${pad2(m)}:${pad2(s)}`;
+    return `${padMinutes ? pad2(m) : m}:${pad2(s)}`;
 }
 
 const numberFormatters = new Map<string, Intl.NumberFormat>();
@@ -407,11 +406,15 @@ export function formatShortDistance(meters: number): string {
     return `${formatNumber(meters / 1000, 1)} ${t("units.km")}`;
 }
 
+function formatByteScale(bytes: number, mbDecimals: number): string {
+    if (bytes < 1024 * 1024) return `${formatNumber(bytes / 1024)} ${t("units.kb")}`;
+    if (bytes < 1024 * 1024 * 1024) return `${formatNumber(bytes / 1024 / 1024, mbDecimals)} ${t("units.mb")}`;
+    return `${formatNumber(bytes / 1024 / 1024 / 1024, 2)} ${t("units.gb")}`;
+}
+
 /** Human-readable file size: bytes → KB/MB/GB via localized unit keys. */
 export function formatBytes(b: number): string {
-    if (b < 1024 * 1024) return `${formatNumber(b / 1024)} ${t("units.kb")}`;
-    if (b < 1024 * 1024 * 1024) return `${formatNumber(b / 1024 / 1024)} ${t("units.mb")}`;
-    return `${formatNumber(b / 1024 / 1024 / 1024, 2)} ${t("units.gb")}`;
+    return formatByteScale(b, 0);
 }
 
 /**
@@ -422,11 +425,7 @@ export function formatBytes(b: number): string {
  * The caller appends the "/s".
  */
 export function formatRateBytes(bytesPerSecond: number): string {
-    if (bytesPerSecond < 1024 * 1024) return `${formatNumber(bytesPerSecond / 1024)} ${t("units.kb")}`;
-    if (bytesPerSecond < 1024 * 1024 * 1024) {
-        return `${formatNumber(bytesPerSecond / 1024 / 1024, 1)} ${t("units.mb")}`;
-    }
-    return `${formatNumber(bytesPerSecond / 1024 / 1024 / 1024, 2)} ${t("units.gb")}`;
+    return formatByteScale(bytesPerSecond, 1);
 }
 
 /**
@@ -480,10 +479,9 @@ export function randomFilenameSuffix(length = 4): string {
  *  (for same-day end timestamps). `d` is a displayClockDate - UTC fields carry
  *  the display clock. */
 function formatClockForFilename(d: Date, withDate: boolean): string {
-    const pad = (n: number): string => String(n).padStart(2, "0");
-    const time = `${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}`;
+    const time = `${pad2(d.getUTCHours())}${pad2(d.getUTCMinutes())}${pad2(d.getUTCSeconds())}`;
     if (!withDate) return time;
-    return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}_${time}`;
+    return `${d.getUTCFullYear()}${pad2(d.getUTCMonth() + 1)}${pad2(d.getUTCDate())}_${time}`;
 }
 
 // Labels are re-localized on each call (cheap, one Map lookup) to stay in sync with the current language.
