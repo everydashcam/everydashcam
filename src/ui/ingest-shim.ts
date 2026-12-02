@@ -45,21 +45,13 @@ import {
 } from "../workers/ingest-protocol.js";
 import { createTypedWorkerClient } from "../workers/_protocol/worker-client.js";
 import { isWorkerUnavailableError } from "../workers/_protocol/worker-error.js";
-import { createTypedWorkerPool } from "../workers/_protocol/worker-pool.js";
+import { createTypedWorkerPool, workerPoolCapacity } from "../workers/_protocol/worker-pool.js";
 
 const log = createLogger("ingest-shim");
 
-function poolCapacity(): number {
-    // Same heuristic as gps-extract-shim: reserve one core for main thread
-    // and concurrent workers (transcode, frame-extract, mse). Cap at 4 -
-    // higher numbers trash mobile SD IO without speedup.
-    const hc = typeof navigator !== "undefined" ? (navigator.hardwareConcurrency ?? 4) : 4;
-    return Math.max(1, Math.min(hc - 1, 4));
-}
-
 const pool = createTypedWorkerPool<IngestWorkerContract>({
     name: "ingest",
-    capacity: poolCapacity(),
+    capacity: workerPoolCapacity(),
     factory: (idx, opts) => {
         const worker = new Worker(new URL("../workers/ingest-worker.ts", import.meta.url), {
             type: "module",
@@ -113,7 +105,7 @@ export async function classifyFilesViaPool(
 
     // Shard non-video files evenly across pool slots. Each shard ships
     // knownVideoNames once instead of per-file.
-    const cap = poolCapacity();
+    const cap = workerPoolCapacity();
     const shards = Math.min(cap, nonVideo.length);
     const chunks: VendorFile[][] = Array.from({ length: shards }, () => []);
     for (let i = 0; i < nonVideo.length; i++) {

@@ -30,7 +30,7 @@ import type { Trip, VideoCandidate } from "../trips.js";
 import { tripAllCandidates } from "../trips.js";
 import { PREVIEW_REQUEST_EXTRACT, type PreviewExtractRequestData } from "../workers/preview-protocol.js";
 import { createTypedWorkerClient } from "../workers/_protocol/worker-client.js";
-import { createTypedWorkerPool } from "../workers/_protocol/worker-pool.js";
+import { createTypedWorkerPool, workerPoolCapacity } from "../workers/_protocol/worker-pool.js";
 import { requiresMseBackend } from "./player-video-src.js";
 import { nextTripForPreview } from "./trip-preview-order.js";
 import { createPreviewQueue } from "./trip-preview-queue.js";
@@ -49,11 +49,7 @@ const log = createLogger("preview");
  * fewer slots, mirroring the indexer pool. Not measured on Intel integrated
  * graphics.
  */
-function previewPoolCapacity(): number {
-    const hardwareConcurrency = typeof navigator !== "undefined" ? (navigator.hardwareConcurrency ?? 4) : 4;
-    return Math.max(1, Math.min(hardwareConcurrency - 1, 3));
-}
-const previewPoolSize = previewPoolCapacity();
+const previewPoolSize = workerPoolCapacity(3);
 const previewQueue = createPreviewQueue(previewPoolSize);
 
 /** Player play/pause bridge: true while a trip actively plays. Idempotent. */

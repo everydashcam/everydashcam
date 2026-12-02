@@ -28,6 +28,17 @@ import {
 
 const log = createLogger("worker-pool");
 
+/**
+ * Computes a bounded worker pool size from navigator.hardwareConcurrency:
+ * reserves one core for the main thread and sibling workers (MSE, transcode,
+ * frame-extract) and caps at `cap` (default 4) so extra slots do not trash
+ * shared mobile SD/UFS I/O.
+ */
+export function workerPoolCapacity(cap = 4): number {
+    const hc = typeof navigator !== "undefined" ? (navigator.hardwareConcurrency ?? 4) : 4;
+    return Math.max(1, Math.min(hc - 1, cap));
+}
+
 /** Constructor options for createWorkerPool. */
 export interface WorkerPoolOptions {
     /** Short name for logs only (e.g. "gps-extract", "preview"). */

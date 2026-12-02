@@ -26,7 +26,7 @@ import {
     type IndexerRepair,
 } from "./workers/indexer-protocol.js";
 import { createTypedWorkerClient } from "./workers/_protocol/worker-client.js";
-import { createTypedWorkerPool } from "./workers/_protocol/worker-pool.js";
+import { createTypedWorkerPool, workerPoolCapacity } from "./workers/_protocol/worker-pool.js";
 
 const log = createLogger("indexer");
 
@@ -65,18 +65,9 @@ interface BatchContext {
 const activeBatches: Map<string, BatchContext> = new Map();
 let nextBatchId = 1;
 
-function poolCapacity(): number {
-    // Same reservation as the GPS and ingest pools: one core for the main
-    // thread and the other workers, capped where more slots only add IO
-    // contention on shared mobile storage. Slots spawn lazily, so an MP4-only
-    // card still pays for a single worker.
-    const hc = typeof navigator !== "undefined" ? (navigator.hardwareConcurrency ?? 4) : 4;
-    return Math.max(1, Math.min(hc - 1, 4));
-}
-
 const pool = createTypedWorkerPool<IndexerWorkerContract>({
     name: "indexer",
-    capacity: poolCapacity(),
+    capacity: workerPoolCapacity(),
     factory: (idx, opts) => {
         // The worker `name` option must be a static literal so vite's
         // worker-import-meta-url plugin can resolve it at build time.

@@ -27,7 +27,7 @@ import {
     type ProgressNotificationData,
 } from "../workers/gps-extract-protocol.js";
 import { createTypedWorkerClient } from "../workers/_protocol/worker-client.js";
-import { createTypedWorkerPool } from "../workers/_protocol/worker-pool.js";
+import { createTypedWorkerPool, workerPoolCapacity } from "../workers/_protocol/worker-pool.js";
 import {
     buildGpsExtractShardRequest,
     mergeSettledGpsExtractShards,
@@ -39,15 +39,6 @@ export { mergeEmbeddedResults } from "./gps-extract-artifacts.js";
 const log = createLogger("gps-extract-shim");
 
 type EmbeddedGpsProgressCallback = (done: number, total: number, file: VendorFile) => void;
-
-function poolCapacity(): number {
-    // Reserve one core for the main thread and other workers (mse, transcode,
-    // frame-extract). hardwareConcurrency reports logical cores, including
-    // SMT/HT - on a phone Safari reports 4-8 on quad/octa-core, on desktop
-    // 8-16. Capping at 4 prevents IO trashing on shared SD/UFS.
-    const hc = typeof navigator !== "undefined" ? (navigator.hardwareConcurrency ?? 4) : 4;
-    return Math.max(1, Math.min(hc - 1, 4));
-}
 
 /** Converts the caller's storage policy into this batch's worker count. */
 export function gpsExtractShardCount(videoCount: number, requestedConcurrency: number, capacity: number): number {
@@ -65,7 +56,7 @@ let activeToken = 0;
 
 const pool = createTypedWorkerPool<GpsExtractWorkerContract>({
     name: "gps-extract",
-    capacity: poolCapacity(),
+    capacity: workerPoolCapacity(),
     factory: (idx, opts) => {
         // The worker `name` option must be a static literal so vite's
         // worker-import-meta-url plugin can resolve it at build time. The
@@ -114,7 +105,7 @@ export function dispatchParseVideoEmbeddedGpsViaWorker(
     // Keyed by the full vendorFileKey identity - see protocol note.
     prebuiltMoovByPath?: Map<string, Uint8Array>,
 ): Promise<DispatchedEmbeddedGpsResult> {
-    const cap = poolCapacity();
+    const cap = workerPoolCapacity();
     const videoCount = classified.filter((c) => c.role === "video").length;
     const effectiveShards = gpsExtractShardCount(videoCount, concurrency, cap);
     const chunks = shardByCloneAffinity(classified, effectiveShards);
