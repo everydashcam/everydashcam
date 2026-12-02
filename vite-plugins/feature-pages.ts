@@ -29,6 +29,7 @@ import { buildSeoAlternates, renderSeoAlternates } from "./seo-alternates.js";
 import type { Lang } from "../src/i18n/index.js";
 import { getDefaultSeoLocale, getIndexableSeoLocales, getSeoLocaleByLang } from "../src/i18n/seo-config.js";
 import { canonicalLocaleUrl, canonicalOriginForLocale } from "./deployment-profile.js";
+import { registerDevHtmlMiddleware } from "./dev-html-middleware.js";
 import { COMMUNITY_FEATURE_CONTENT, COMMUNITY_FEATURE_LABELS } from "./feature-pages-content.js";
 import { escapeText, stringifyJsonLd } from "./html-utils.js";
 import type { SeoBuildOptions } from "./seo-prerender.js";
@@ -895,16 +896,9 @@ export function featurePagesPlugin(options: SeoBuildOptions = {}): Plugin {
             }
         },
         configureServer(server) {
-            server.middlewares.use((req, res, next) => {
-                const rawUrl = req.url ?? "/";
-                const pathOnly = rawUrl.split("?")[0] ?? "/";
+            registerDevHtmlMiddleware(server, "feature-pages", (pathOnly) => {
                 const match = matchFeatureRoute(pathOnly);
-                if (!match) {
-                    next();
-                    return;
-                }
-                res.setHeader("Content-Type", "text/html; charset=utf-8");
-                res.end(renderFeaturePage(match.page, match.lang, options));
+                return match ? renderFeaturePage(match.page, match.lang, options) : null;
             });
         },
     };

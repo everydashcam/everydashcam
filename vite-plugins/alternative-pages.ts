@@ -31,6 +31,7 @@ import { buildSeoAlternates, renderSeoAlternates } from "./seo-alternates.js";
 import type { Lang } from "../src/i18n/index.js";
 import { getDefaultSeoLocale, getIndexableSeoLocales, getSeoLocaleByLang } from "../src/i18n/seo-config.js";
 import { canonicalLocaleUrl, canonicalOriginForLocale } from "./deployment-profile.js";
+import { registerDevHtmlMiddleware } from "./dev-html-middleware.js";
 import { COMMUNITY_ALT_CONTENT, COMMUNITY_ALT_INDEX, COMMUNITY_ALT_LABELS } from "./alternative-pages-content.js";
 import { renderFeatureLinksHtml } from "./feature-links.js";
 import { escapeAttr, escapeText, stringifyJsonLd } from "./html-utils.js";
@@ -885,33 +886,12 @@ export function alternativePagesPlugin(options: SeoBuildOptions = {}): Plugin {
             }
         },
         configureServer(server) {
-            // Same dev middleware shape as vendor-pages: render /alternatives/*
-            // on the fly so the URLs work under `npm run dev` instead of falling
-            // through to the SPA index.html.
-            server.middlewares.use((req, res, next) => {
-                if (req.method !== "GET" && req.method !== "HEAD") return next();
-                const rawUrl = req.url ?? "/";
-                const pathOnly = rawUrl.split(/[?#]/, 1)[0] ?? "/";
+            registerDevHtmlMiddleware(server, "alternative-pages", (pathOnly) => {
                 const result = matchAlternativeRoute(pathOnly);
-                if (!result) return next();
-
-                let body: string;
-                try {
-                    body =
-                        result.kind === "index"
-                            ? renderAlternativesIndexPage(result.lang, options)
-                            : renderAlternativePage(result.competitor, result.lang, options);
-                } catch (err) {
-                    server.config.logger.error(
-                        `[alternative-pages] failed to render ${pathOnly}: ${err instanceof Error ? err.message : String(err)}`,
-                    );
-                    return next();
-                }
-
-                res.statusCode = 200;
-                res.setHeader("Content-Type", "text/html; charset=utf-8");
-                res.setHeader("Cache-Control", "no-store");
-                res.end(req.method === "HEAD" ? "" : body);
+                if (!result) return null;
+                return result.kind === "index"
+                    ? renderAlternativesIndexPage(result.lang, options)
+                    : renderAlternativePage(result.competitor, result.lang, options);
             });
         },
     };

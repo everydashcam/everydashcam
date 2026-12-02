@@ -37,6 +37,7 @@ import {
     type SeoLocale,
 } from "../src/i18n/seo-config.js";
 import { canonicalLocaleUrl, canonicalOriginForLocale } from "./deployment-profile.js";
+import { registerDevHtmlMiddleware } from "./dev-html-middleware.js";
 import { buildSeoAlternates, renderSeoAlternates } from "./seo-alternates.js";
 import { escapeText, stringifyJsonLd } from "./html-utils.js";
 import { renderHubCta } from "./hub-cta.js";
@@ -778,39 +779,13 @@ export function vendorPagesPlugin(options: SeoBuildOptions = {}): Plugin {
         },
         configureServer(server) {
             // Dev middleware: render vendor pages on the fly so the same URLs
-            // that work in production also work under `npm run dev`. Without
-            // this, /cameras/70mai/ falls through to the SPA index.html and
-            // the user sees the landing page instead of the vendor page.
-            //
-            // We render plain static HTML (no vite-client / HMR injection
-            // because vendor pages don't run the app bundle). If the user
-            // edits a translation in vendor-pages.ts, vite restart picks it up.
-            server.middlewares.use((req, res, next) => {
-                if (req.method !== "GET" && req.method !== "HEAD") return next();
-                const rawUrl = req.url ?? "/";
-                const pathOnly = rawUrl.split(/[?#]/, 1)[0] ?? "/";
+            // that work in production also work under `npm run dev`.
+            registerDevHtmlMiddleware(server, "vendor-pages", (pathOnly) => {
                 const result = matchVendorRoute(pathOnly);
-                if (!result) return next();
-
-                let body: string;
-                try {
-                    body =
-                        result.kind === "index"
-                            ? renderCamerasIndexPage(result.lang, options)
-                            : renderVendorPage(result.vendor, result.lang, options);
-                } catch (err) {
-                    // Don't crash the dev server on a render error - log and
-                    // fall through to SPA fallback so the user can fix it.
-                    server.config.logger.error(
-                        `[vendor-pages] failed to render ${pathOnly}: ${err instanceof Error ? err.message : String(err)}`,
-                    );
-                    return next();
-                }
-
-                res.statusCode = 200;
-                res.setHeader("Content-Type", "text/html; charset=utf-8");
-                res.setHeader("Cache-Control", "no-store");
-                res.end(req.method === "HEAD" ? "" : body);
+                if (!result) return null;
+                return result.kind === "index"
+                    ? renderCamerasIndexPage(result.lang, options)
+                    : renderVendorPage(result.vendor, result.lang, options);
             });
         },
     };
