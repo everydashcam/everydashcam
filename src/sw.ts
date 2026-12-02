@@ -195,8 +195,10 @@ const pages = new NetworkFirst({
                 // Workbox's networkTimeoutSeconds waits for the network when
                 // this exact page has no cached response. Bound that miss too,
                 // so an unreachable deep link falls back to its locale shell.
+                // Keep a cancellable timer rather than AbortSignal.timeout():
+                // fetchDidSucceed clears it once headers arrive so a slow body
+                // can finish streaming without timing out mid-transfer.
                 const controller = new AbortController();
-                // AbortSignal.any is newer than our supported Safari/Chromium.
                 const abort = () => controller.abort();
                 if (request.signal.aborted) abort();
                 else request.signal.addEventListener("abort", abort, { once: true });

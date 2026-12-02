@@ -92,11 +92,9 @@ async function fetchProbe(provider: MapProvider): Promise<boolean> {
     } else {
         url = PROBE_URLS[provider];
     }
-    const ctrl = new AbortController();
-    const timeoutId = setTimeout(() => ctrl.abort("timeout"), MAP_PROVIDER_REQUEST_TIMEOUT_MS);
     try {
         const response = await fetch(url, {
-            signal: ctrl.signal,
+            signal: AbortSignal.timeout(MAP_PROVIDER_REQUEST_TIMEOUT_MS),
             // An old cached tile cannot prove the service is reachable now.
             cache: "no-store",
         });
@@ -117,8 +115,6 @@ async function fetchProbe(provider: MapProvider): Promise<boolean> {
         );
     } catch {
         return false;
-    } finally {
-        clearTimeout(timeoutId);
     }
 }
 

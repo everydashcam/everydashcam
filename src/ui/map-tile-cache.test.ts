@@ -25,6 +25,19 @@ function bytes(...values: number[]): ArrayBuffer {
     return new Uint8Array(values).buffer;
 }
 
+// Node's native AbortSignal.timeout() uses a libuv timer outside Vitest's fake
+// timers; bridge it onto the faked setTimeout in tests that assert exact deadlines.
+function useFakeTimeoutSignals(): void {
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) => {
+        const controller = new AbortController();
+        setTimeout(
+            () => controller.abort(new DOMException("The operation was aborted due to timeout", "TimeoutError")),
+            ms,
+        );
+        return controller.signal;
+    });
+}
+
 describe("shared map tile cache", () => {
     beforeEach(() => {
         _resetForTests();
@@ -33,6 +46,7 @@ describe("shared map tile cache", () => {
     });
 
     afterEach(() => {
+        vi.restoreAllMocks();
         vi.useRealTimers();
         vi.unstubAllGlobals();
     });
@@ -319,6 +333,7 @@ describe("shared map tile cache", () => {
 
     it("times out a provider request instead of waiting for the browser", async () => {
         vi.useFakeTimers();
+        useFakeTimeoutSignals();
         vi.stubGlobal(
             "fetch",
             vi.fn(
@@ -426,6 +441,7 @@ describe("shared map tile cache", () => {
 
     it("starts the Yandex network deadline after a long queue wait", async () => {
         vi.useFakeTimers();
+        useFakeTimeoutSignals();
         vi.setSystemTime(0);
         let lastSignal: AbortSignal | null | undefined;
         const fetcher = vi.fn((url: string, init?: RequestInit) => {

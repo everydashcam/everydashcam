@@ -6,6 +6,7 @@
 
 import type { AddProtocolAction, RequestParameters, RequestTransformFunction } from "maplibre-gl";
 
+import { combineAbortSignals } from "../abort-signals.js";
 import { reportMapTileNetworkError, reportMapTilesOk } from "./connectivity.js";
 import { getMapProvider, MAP_PROVIDER_REQUEST_TIMEOUT_MS, mapProviderForTileUrl } from "./map-provider.js";
 
@@ -138,12 +139,9 @@ async function fetchTile(url: string, signal: AbortSignal, type?: RequestParamet
     if (mapProviderForTileUrl(url) === "yandex") await waitForYandexRequest(signal);
     if (signal.aborted) throw abortError(signal.reason);
     // Queueing is not a network failure: start the deadline only after admission.
-    const requestController = new AbortController();
-    const forwardAbort = () => requestController.abort(signal.reason);
-    signal.addEventListener("abort", forwardAbort, { once: true });
-    const timeoutId = setTimeout(() => requestController.abort("timeout"), MAP_PROVIDER_REQUEST_TIMEOUT_MS);
+    const combined = combineAbortSignals([signal, AbortSignal.timeout(MAP_PROVIDER_REQUEST_TIMEOUT_MS)]);
     try {
-        const response = await fetch(url, { signal: requestController.signal });
+        const response = await fetch(url, { signal: combined.signal });
         if (!response.ok) throw tileRequestError(url, response.status, response.statusText);
         const payload = {
             data: await response.arrayBuffer(),
@@ -163,14 +161,20 @@ async function fetchTile(url: string, signal: AbortSignal, type?: RequestParamet
         const status = err instanceof Error && "status" in err && typeof err.status === "number" ? err.status : 0;
         const shouldRetry = status === 0 || status === 408 || status === 429 || status >= 500;
         if (shouldRetry && mapProviderForTileUrl(url) === getMapProvider()) reportMapTileNetworkError();
-        if (requestController.signal.aborted && requestController.signal.reason === "timeout") {
+        const reason: unknown = combined.signal.reason;
+        if (
+            combined.signal.aborted &&
+            typeof reason === "object" &&
+            reason !== null &&
+            "name" in reason &&
+            reason.name === "TimeoutError"
+        ) {
             throw tileRequestError(url, 0, "timeout", err);
         }
         if (err instanceof Error && "url" in err) throw err;
         throw tileRequestError(url, 0, "", err);
     } finally {
-        clearTimeout(timeoutId);
-        signal.removeEventListener("abort", forwardAbort);
+        combined.dispose();
     }
 }
 
