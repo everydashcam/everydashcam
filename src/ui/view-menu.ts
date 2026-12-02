@@ -13,7 +13,7 @@
 
 import { readLocalStorageJson, writeLocalStorageJson } from "../local-storage.js";
 import { createSubscribers } from "../subscribers.js";
-import { isAnyModalOpen } from "./modal-helper.js";
+import { focusableWithin, isAnyModalOpen } from "./modal-helper.js";
 import { initPlayerPopoverPosition } from "./player-popover.js";
 import { createPopover } from "./popover-lifecycle.js";
 
@@ -256,13 +256,7 @@ export function initViewMenu(opts: ViewMenuOptions): () => void {
         // A dialog takes focus on opening. A radio group is reached through
         // its checked option, the one in the tab order.
         afterOpen: () => {
-            const first = [...opts.popover.querySelectorAll<HTMLElement>("button, input, select, [tabindex]")].find(
-                (control) =>
-                    control.tabIndex >= 0 &&
-                    !(control as HTMLButtonElement).disabled &&
-                    control.getClientRects().length > 0,
-            );
-            first?.focus();
+            focusableWithin(opts.popover)[0]?.focus();
         },
     });
     function togglePopover(force?: boolean): void {
