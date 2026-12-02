@@ -237,27 +237,45 @@ test.describe("mobile portrait, touch pointer", () => {
         expect(geometry.favouriteBelow, "the star is tappable below its icon").toBe("trip-fav");
     });
 
-    test("resizing across mobile/desktop breakpoint preserves modal inert state", async ({ page }) => {
+    test("resizing across mobile/desktop breakpoint preserves viewport-fullscreen inert on sidebar", async ({
+        page,
+    }) => {
         await loadTrip(page, SAMPLE_70MAI);
         // The browse->watch FLIP briefly mounts an aria-hidden clone of #sidebar.
         const sidebar = page.locator("#sidebar:not([aria-hidden='true'])");
-        const viewer = page.locator(".viewer");
-        const isInert = (locator: ReturnType<Page["locator"]>) => locator.evaluate((el) => !!el.closest("[inert]"));
-        await expect(sidebar, "closed off-canvas drawer is inert on mobile").toHaveAttribute("inert", "");
+        await expect(sidebar, "closed off-canvas drawer sets inert directly on sidebar").toHaveAttribute("inert", "");
 
-        await page.locator("#settings-btn").click();
-        await expect(page.locator("#settings-modal")).toBeVisible();
-        await expect.poll(() => isInert(sidebar)).toBe(true);
-        await expect.poll(() => isInert(viewer)).toBe(true);
+        // Force viewport-fullscreen fallback so both the closed drawer and
+        // isolateBackground(playerWrap) hold inert directly on #sidebar.
+        await page.evaluate(() => {
+            Object.defineProperty(Element.prototype, "requestFullscreen", { configurable: true, value: undefined });
+            Object.defineProperty(Document.prototype, "fullscreenEnabled", { configurable: true, get: () => false });
+        });
+        let fsEntry = page.locator("#player-fullscreen");
+        if (!(await fsEntry.isVisible())) {
+            const label = (await fsEntry.getAttribute("aria-label")) ?? "";
+            await page.locator("#player-overflow").click();
+            fsEntry = page.locator("#player-overflow-menu").getByRole("button", { name: label, exact: true });
+            await expect(fsEntry).toBeVisible();
+        }
+        await fsEntry.click();
+        await expect(page.locator("#player-wrap")).toHaveClass(/player-viewport/);
+        await expect(sidebar, "viewport fullscreen keeps sidebar directly inert").toHaveAttribute("inert", "");
 
+        // Crossing to desktop releases the mobile drawer's hold; the fullscreen
+        // owner must keep #sidebar's own inert attribute intact.
         await page.setViewportSize({ width: 1280, height: 800 });
-        await expect.poll(() => isInert(sidebar), "breakpoint change keeps sidebar inert behind modal").toBe(true);
-        await expect.poll(() => isInert(viewer), "breakpoint change keeps viewer inert behind modal").toBe(true);
+        await expect(sidebar, "breakpoint change keeps sidebar inert while fullscreen is active").toHaveAttribute(
+            "inert",
+            "",
+        );
 
-        await page.keyboard.press("Escape");
-        await expect(page.locator("#settings-modal")).toBeHidden();
-        await expect.poll(() => isInert(sidebar), "closing modal on desktop clears inert cleanly").toBe(false);
-        await expect.poll(() => isInert(viewer)).toBe(false);
+        await page.locator("#player-fullscreen-exit").click();
+        await expect(page.locator("#player-wrap")).not.toHaveClass(/player-expanded/);
+        await expect(sidebar, "exiting fullscreen on desktop clears sidebar inert cleanly").not.toHaveAttribute(
+            "inert",
+            "",
+        );
     });
 });
 
