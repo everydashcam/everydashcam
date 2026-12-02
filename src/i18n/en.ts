@@ -1,8 +1,8 @@
-// English dictionary. Tone follows .claude/rules/voice.md:
-// short sentences, direct and warm, no buzzwords, no emoji unless they
-// already carried meaning in RU (warning marker, checkmark).
-
-import type { I18nKey } from "./keys.js";
+// English dictionary. Source of truth for UI copy and the I18nKey set
+// (derived via `keyof typeof enDict` in keys.ts). Tone follows
+// .claude/rules/voice.md: short sentences, direct and warm, no buzzwords,
+// no emoji unless they already carried meaning in RU (warning marker,
+// checkmark).
 
 export const enDict = {
     "settings.export.section": "Export",
@@ -1167,7 +1167,10 @@ export const enDict = {
     "caps.notice.editor": "Editing, export and previews need a newer browser. Watching recordings still works. Update to turn them on.",
     "caps.notice.insecureContext": "Editing, export and previews need a secure connection. Watching recordings still works. Open the app over HTTPS or on localhost to turn them on.",
     "caps.notice.decode": "This browser can't play the video format most dashcams record. Try Chrome or Edge, or install your system's video codecs.",
-    // Onboarding tours (see keys.ts onboard.*).
+    // Onboarding tours (src/ui/onboarding.ts). Four guided "spotlight" tours
+    // (ingest / player / export / multichannel), each <=4 short steps. Shared
+    // controls first, then per-tour step title/body pairs. ICU params in
+    // onboard.counter: {current}, {total}.
     "onboard.next": "Next",
     "onboard.back": "Back",
     "onboard.done": "Got it",
@@ -1236,4 +1239,4 @@ export const enDict = {
     "portable.reset.note": "Browser permissions and your notes backups stay unchanged.",
     "portable.export.memory": "This browser needs to prepare the whole clip before downloading. Very large clips may not save.",
     "portable.export.tooLargeForMemory": "This clip is too large for this browser. Try a shorter clip or use the full version.",
-} satisfies Record<I18nKey, string>;
+} satisfies Record<string, string>;

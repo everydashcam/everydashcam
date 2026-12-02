@@ -8,8 +8,8 @@
 
 import type { I18nKey } from "./keys.js";
 
-// satisfies checks the object holds exactly the I18nKey key set (no
-// more, no less). Adding a key in keys.ts stops this file compiling
+// satisfies checks the object holds exactly the I18nKey key set from en.ts
+// (no more, no less). Adding a key in en.ts stops this file compiling
 // until its translation is added.
 export const ruDict = {
     "settings.export.section": "Экспорт",
@@ -1171,7 +1171,7 @@ export const ruDict = {
     "caps.notice.editor": "Для монтажа, экспорта и предпросмотра нужен браузер новее. Смотреть записи уже можно. Обнови браузер, чтобы включить остальные возможности.",
     "caps.notice.insecureContext": "Для монтажа, экспорта и предпросмотра нужно защищённое соединение. Смотреть записи уже можно. Открой приложение по HTTPS или на localhost, чтобы включить остальные возможности.",
     "caps.notice.decode": "Этот браузер не воспроизводит формат видео, в котором пишет большинство регистраторов. Попробуй Chrome или Edge либо установи системные кодеки.",
-    // Onboarding tours (see keys.ts onboard.*).
+    // Onboarding tours (see en.ts onboard.*).
     "onboard.next": "Дальше",
     "onboard.back": "Назад",
     "onboard.done": "Понятно",

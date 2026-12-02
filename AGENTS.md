@@ -142,7 +142,8 @@ When updating dependencies, keep coupled packages aligned: `rolldown` within
 
 - UI copy goes through `src/i18n/`, never literals. English owns meaning; Russian
   and English UI copy ship together, and all shipped dictionaries keep key parity with
-  `src/i18n/keys.ts`. Follow the voice guide in the task table below.
+  `src/i18n/en.ts` (enforced via `I18nKey` in `src/i18n/keys.ts`). Follow the voice
+  guide in the task table below.
 - Camera landing pages require English as the common fallback. Other languages,
   including Russian, follow each brand's audience and the explicit locale list in
   `vite-plugins/supported-brands.ts`. Every published locale needs reviewed

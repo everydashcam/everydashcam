@@ -67,7 +67,7 @@ function getEl<T extends HTMLElement>(sel: string): T | null {
     return m.querySelector<T>(sel);
 }
 
-/** Valid preset keys - whitelist matches i18n/keys.ts (feedback.step1.preset.*). Unknown presets are ignored so t() does not throw MissingValueError on a corrupt data-attribute. */
+/** Valid preset keys - whitelist matches i18n/en.ts (feedback.step1.preset.*). Unknown presets are ignored so t() does not throw MissingValueError on a corrupt data-attribute. */
 const VALID_PRESETS = ["load", "video", "map", "chart", "export", "other", "gps", "cameras"] as const;
 type ValidPreset = (typeof VALID_PRESETS)[number];
 function isValidPreset(p: string): p is ValidPreset {

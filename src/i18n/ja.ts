@@ -1177,7 +1177,7 @@ export const jaDict = {
     "caps.notice.editor": "編集・書き出し・プレビューには新しいブラウザが必要です。録画の視聴は引き続き使えます。有効にするにはブラウザを更新してください。",
     "caps.notice.insecureContext": "編集・書き出し・プレビューには安全な接続が必要です。録画の視聴は引き続き使えます。有効にするには HTTPS または localhost でアプリを開いてください。",
     "caps.notice.decode": "このブラウザは、多くのドラレコが記録する動画形式を再生できません。Chrome か Edge を試すか、システムの動画コーデックをインストールしてください。",
-    // Onboarding tours (see keys.ts onboard.*).
+    // Onboarding tours (see en.ts onboard.*).
     "onboard.next": "次へ",
     "onboard.back": "戻る",
     "onboard.done": "わかりました",

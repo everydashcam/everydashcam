@@ -1163,7 +1163,7 @@ export const zhDict = {
     "caps.notice.editor": "剪辑、导出和预览需要更新的浏览器。观看录像照常可用。更新后即可启用这些功能。",
     "caps.notice.insecureContext": "剪辑、导出和预览需要安全连接。观看录像照常可用。通过 HTTPS 或在 localhost 打开应用即可启用这些功能。",
     "caps.notice.decode": "此浏览器无法播放大多数行车记录仪录制的视频格式。请试试 Chrome 或 Edge，或安装系统的视频解码器。",
-    // Onboarding tours (see keys.ts onboard.*).
+    // Onboarding tours (see en.ts onboard.*).
     "onboard.next": "下一步",
     "onboard.back": "返回",
     "onboard.done": "明白了",

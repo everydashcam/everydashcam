@@ -1165,7 +1165,7 @@ export const ptDict = {
     "caps.notice.editor": "Edição, exportação e prévias precisam de um navegador mais novo. Assistir às gravações continua funcionando. Atualize para liberar o resto.",
     "caps.notice.insecureContext": "Edição, exportação e prévias precisam de uma conexão segura. Assistir às gravações continua funcionando. Abra o aplicativo por HTTPS ou em localhost para liberar o resto.",
     "caps.notice.decode": "Este navegador não consegue reproduzir o formato de vídeo que a maioria das câmeras veiculares grava. Tente o Chrome ou o Edge, ou instale os codecs de vídeo do seu sistema.",
-    // Onboarding tours (see keys.ts onboard.*).
+    // Onboarding tours (see en.ts onboard.*).
     "onboard.next": "Próximo",
     "onboard.back": "Voltar",
     "onboard.done": "Entendi",

@@ -1165,7 +1165,7 @@ export const esDict = {
     "caps.notice.editor": "La edición, la exportación y las vistas previas necesitan un navegador más nuevo. Ver grabaciones sigue funcionando. Actualiza para activarlas.",
     "caps.notice.insecureContext": "La edición, la exportación y las vistas previas necesitan una conexión segura. Ver grabaciones sigue funcionando. Abre la aplicación por HTTPS o en localhost para activarlas.",
     "caps.notice.decode": "Este navegador no puede reproducir el formato de vídeo que graba la mayoría de las dashcams. Prueba Chrome o Edge, o instala los códecs de vídeo de tu sistema.",
-    // Onboarding tours (see keys.ts onboard.*).
+    // Onboarding tours (see en.ts onboard.*).
     "onboard.next": "Siguiente",
     "onboard.back": "Atrás",
     "onboard.done": "Vale",

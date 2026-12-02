@@ -1165,7 +1165,7 @@ export const frDict = {
     "caps.notice.editor": "L'édition, l'export et les aperçus demandent un navigateur plus récent. Le visionnage des enregistrements fonctionne quand même. Mets-le à jour pour activer le reste.",
     "caps.notice.insecureContext": "L'édition, l'export et les aperçus demandent une connexion sécurisée. Le visionnage des enregistrements fonctionne quand même. Ouvre l'application en HTTPS ou sur localhost pour activer le reste.",
     "caps.notice.decode": "Ce navigateur ne peut pas lire le format vidéo enregistré par la plupart des dashcams. Essaie Chrome ou Edge, ou installe les codecs vidéo de ton système.",
-    // Onboarding tours (see keys.ts onboard.*).
+    // Onboarding tours (see en.ts onboard.*).
     "onboard.next": "Suivant",
     "onboard.back": "Retour",
     "onboard.done": "Compris",

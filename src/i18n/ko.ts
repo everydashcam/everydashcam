@@ -1175,7 +1175,7 @@ export const koDict = {
     "caps.notice.editor": "편집, 내보내기, 미리보기에는 더 새로운 브라우저가 필요해요. 녹화 보기는 그대로 동작해요. 나머지를 켜려면 업데이트해요.",
     "caps.notice.insecureContext": "편집, 내보내기, 미리보기에는 보안 연결이 필요해요. 녹화 보기는 그대로 동작해요. 나머지를 켜려면 HTTPS 또는 localhost로 앱을 열어요.",
     "caps.notice.decode": "이 브라우저는 대부분의 블랙박스가 녹화하는 영상 형식을 재생할 수 없어요. Chrome이나 Edge를 써 보거나, 시스템 영상 코덱을 설치해 주세요.",
-    // Onboarding tours (see keys.ts onboard.*).
+    // Onboarding tours (see en.ts onboard.*).
     "onboard.next": "다음",
     "onboard.back": "돌아가기",
     "onboard.done": "확인했어요",

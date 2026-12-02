@@ -1165,7 +1165,7 @@ export const plDict = {
     "caps.notice.editor": "Montaż, eksport i podglądy wymagają nowszej przeglądarki. Oglądanie nagrań działa. Zaktualizuj, aby włączyć resztę.",
     "caps.notice.insecureContext": "Montaż, eksport i podglądy wymagają bezpiecznego połączenia. Oglądanie nagrań działa. Otwórz aplikację przez HTTPS albo na localhost, aby włączyć resztę.",
     "caps.notice.decode": "Ta przeglądarka nie odtwarza formatu wideo, w którym nagrywa większość wideorejestratorów. Spróbuj Chrome lub Edge albo zainstaluj kodeki wideo w systemie.",
-    // Onboarding tours (see keys.ts onboard.*).
+    // Onboarding tours (see en.ts onboard.*).
     "onboard.next": "Dalej",
     "onboard.back": "Wstecz",
     "onboard.done": "Jasne",

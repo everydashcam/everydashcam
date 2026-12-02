@@ -1163,7 +1163,7 @@ export const deDict = {
     "caps.notice.editor": "Bearbeiten, Export und Vorschauen brauchen einen neueren Browser. Aufnahmen ansehen geht weiterhin. Aktualisiere, um den Rest einzuschalten.",
     "caps.notice.insecureContext": "Bearbeiten, Export und Vorschauen brauchen eine sichere Verbindung. Aufnahmen ansehen geht weiterhin. Öffne die App über HTTPS oder auf localhost, um den Rest einzuschalten.",
     "caps.notice.decode": "Dieser Browser kann das Videoformat, das die meisten Dashcams aufnehmen, nicht abspielen. Probier Chrome oder Edge, oder installiere die Video-Codecs deines Systems.",
-    // Onboarding tours (see keys.ts onboard.*).
+    // Onboarding tours (see en.ts onboard.*).
     "onboard.next": "Weiter",
     "onboard.back": "Zurück",
     "onboard.done": "Alles klar",
