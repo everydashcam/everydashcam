@@ -15,6 +15,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+import { sleep } from "./_retry.mjs";
 
 // Direct per-engine endpoints. Order doesn't matter (Promise.all).
 export const ENGINES = [
@@ -42,26 +44,19 @@ export function parsePingArgs(argv, env = process.env) {
         }
     }
 
-    for (let i = 0; i < argv.length; i++) {
-        const arg = argv[i];
-        if (arg === "--all") {
-            all = true;
-        } else if (arg === "--urls-file") {
-            const next = argv[++i];
-            if (!next) throw new Error("missing value for --urls-file");
-            urlsFile = next;
-        } else if (arg.startsWith("--urls-file=")) {
-            urlsFile = arg.slice("--urls-file=".length);
-        } else if (arg === "--url") {
-            const next = argv[++i];
-            if (!next) throw new Error("missing value for --url");
-            urls.push(next.trim());
-        } else if (arg.startsWith("--url=")) {
-            urls.push(arg.slice("--url=".length).trim());
-        } else {
-            throw new Error(`unknown argument: ${arg}`);
-        }
-    }
+    const { values } = parseArgs({
+        args: argv,
+        allowPositionals: false,
+        strict: true,
+        options: {
+            all: { type: "boolean" },
+            "urls-file": { type: "string" },
+            url: { type: "string", multiple: true },
+        },
+    });
+    if (values.all) all = true;
+    if (values["urls-file"] !== undefined) urlsFile = values["urls-file"];
+    for (const url of values.url ?? []) urls.push(url.trim());
 
     if (all && (urlsFile || urls.length > 0)) {
         throw new Error("--all cannot be combined with --urls-file or --url");
@@ -153,7 +148,7 @@ async function waitForLiveKey(keyLocation, key) {
         }
         console.log(`indexnow: key file not live yet (${status}), attempt ${attempt}/${PREFLIGHT_ATTEMPTS}`);
         if (attempt < PREFLIGHT_ATTEMPTS) {
-            await new Promise((done) => setTimeout(done, PREFLIGHT_INTERVAL_MS));
+            await sleep(PREFLIGHT_INTERVAL_MS);
         }
     }
     return false;

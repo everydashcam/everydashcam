@@ -6,6 +6,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+import { retry } from "./_retry.mjs";
 
 const FINGERPRINTS_PATH = "seo-fingerprints.json";
 const MAX_ATTEMPTS = 3;
@@ -56,53 +58,46 @@ export function diffSeoFingerprints(previous, current, origin) {
 
 export async function fetchLiveFingerprints(origin, fetchImpl = fetch) {
     const url = new URL(`/${FINGERPRINTS_PATH}`, origin);
-    let lastError;
-    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-        try {
-            const res = await fetchImpl(url, {
-                redirect: "error",
-                cache: "no-store",
-                signal: AbortSignal.timeout(30_000),
-            });
-            const isHtml = /text\/html/i.test(res.headers.get("content-type") ?? "");
-            if (res.status === 404 || (res.ok && isHtml)) {
-                return { status: "missing", manifest: null };
-            }
-            if (res.ok) {
-                const json = await res.json();
-                return { status: "ok", manifest: parseSeoFingerprints(json) };
-            }
-            if (![408, 425, 429, 500, 502, 503, 504].includes(res.status)) {
+    try {
+        return await retry(
+            MAX_ATTEMPTS,
+            async () => {
+                const res = await fetchImpl(url, {
+                    redirect: "error",
+                    cache: "no-store",
+                    signal: AbortSignal.timeout(30_000),
+                });
+                const isHtml = /text\/html/i.test(res.headers.get("content-type") ?? "");
+                if (res.status === 404 || (res.ok && isHtml)) {
+                    return { status: "missing", manifest: null };
+                }
+                if (res.ok) {
+                    const json = await res.json();
+                    return { status: "ok", manifest: parseSeoFingerprints(json) };
+                }
                 throw new Error(`live ${url.pathname} returned HTTP ${res.status}`);
-            }
-            lastError = new Error(`live ${url.pathname} returned HTTP ${res.status}`);
-        } catch (err) {
-            lastError = err;
-        }
-        if (attempt + 1 < MAX_ATTEMPTS) {
-            await new Promise((done) => setTimeout(done, 250 * 2 ** attempt));
-        }
+            },
+            { delayMs: (attempt) => 250 * 2 ** (attempt - 1) },
+        );
+    } catch (error) {
+        return { status: "error", manifest: null, error };
     }
-    return { status: "error", manifest: null, error: lastError };
 }
 
 function parseCliArgs(argv) {
-    const positional = [];
-    let outPath = null;
-    for (let i = 0; i < argv.length; i++) {
-        const arg = argv[i];
-        if (arg === "--out") {
-            outPath = argv[++i] ?? null;
-        } else if (arg.startsWith("--out=")) {
-            outPath = arg.slice("--out=".length);
-        } else {
-            positional.push(arg);
-        }
-    }
-    const [distDir, origin] = positional;
-    if (!distDir || !origin) {
+    const { values, positionals } = parseArgs({
+        args: argv,
+        allowPositionals: true,
+        strict: true,
+        options: {
+            out: { type: "string" },
+        },
+    });
+    const [distDir, origin] = positionals;
+    if (!distDir || !origin || positionals.length > 2) {
         throw new Error("usage: node scripts/indexnow-diff.mjs <dist-dir> <origin> [--out <file>]");
     }
+    const outPath = values.out ?? null;
     const parsedOrigin = new URL(origin);
     if (
         parsedOrigin.protocol !== "https:" ||

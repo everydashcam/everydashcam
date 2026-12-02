@@ -2,6 +2,7 @@ import { matchesArtifactIntegrity } from "./_artifact-integrity.mjs";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { retry } from "./_retry.mjs";
 import { parsePortableManifest, portableDownloadPath, PORTABLE_PRIMARY_ORIGIN } from "../src/portable/manifest.mjs";
 
 async function request(origin, path, allowRedirect = false) {
@@ -56,18 +57,13 @@ async function verifyDownloads(expected, origin, allowDevelopment) {
 export async function verifyPublishedPortableDownloads(expected, origin, allowDevelopment = false) {
     // A fresh Pages deployment can expose old metadata or missing assets while
     // its custom domain propagates. Each retry validates the entire publication.
-    const attempts = 10;
-    for (let attempt = 1; attempt <= attempts; attempt++) {
-        try {
-            await verifyDownloads(expected, origin, allowDevelopment);
-            return;
-        } catch (err) {
-            if (attempt === attempts) throw err;
+    await retry(10, () => verifyDownloads(expected, origin, allowDevelopment), {
+        delayMs: 20_000,
+        onRetry: (err, attempt, attempts) => {
             const error = err instanceof Error ? err.message : String(err);
             console.warn("portable downloads: publication is not ready", { attempt, attempts, error });
-            await new Promise((resolve) => setTimeout(resolve, 20000));
-        }
-    }
+        },
+    });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

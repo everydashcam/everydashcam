@@ -5,6 +5,7 @@ import { MAX_HOSTED_ASSET_BYTES } from "../src/hosting-limits.mjs";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { retry } from "./_retry.mjs";
 import type { DeploymentAsset, DeploymentAssets } from "../vite-plugins/deployment-assets.ts";
 
 const MAX_METADATA_BYTES = 2 * 1024 * 1024;
@@ -85,14 +86,10 @@ class TransientDownloadError extends Error {}
 function download(url: URL, limit: number): Promise<Uint8Array>;
 function download(url: URL, limit: number, allowMissing: true): Promise<Uint8Array | undefined>;
 async function download(url: URL, limit: number, allowMissing = false): Promise<Uint8Array | undefined> {
-    for (let attempt = 0; ; attempt++) {
-        try {
-            return await downloadAttempt(url, limit, allowMissing);
-        } catch (error) {
-            if (!(error instanceof TransientDownloadError) || attempt + 1 === MAX_ATTEMPTS) throw error;
-            await new Promise((done) => setTimeout(done, 250 * 2 ** attempt));
-        }
-    }
+    return await retry(MAX_ATTEMPTS, () => downloadAttempt(url, limit, allowMissing), {
+        delayMs: (attempt) => 250 * 2 ** (attempt - 1),
+        shouldRetry: (error) => error instanceof TransientDownloadError,
+    });
 }
 
 async function downloadAttempt(url: URL, limit: number, allowMissing: boolean): Promise<Uint8Array | undefined> {
