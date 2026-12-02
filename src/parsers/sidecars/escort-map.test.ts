@@ -60,6 +60,17 @@ describe("parseMapText: happy path (synthetic)", () => {
         // mp4Filename is propagated to every record.
         expect(records.every((r) => r.mp4Filename === "20260511_0016_CAM.MP4")).toBe(true);
     });
+
+    it("ignores void and stationary rows when filling bearings", () => {
+        const text = [
+            "A,010125,120000,0100.0500,N,00200.0000,E,0.00,0.00,0.00,1.00;",
+            "V,010125,120001,0100.0400,N,00200.0100,E,50.00,0.00,0.00,1.00;",
+            "A,010125,120002,0100.0500,N,00200.0000,E,0.00,0.00,0.00,1.00;",
+        ].join("\n");
+        const { records } = parseMapText(text, "20260511_0016_CAM.MP4");
+        expect(records).toHaveLength(3);
+        expect(records.every((r) => r.bearingDeg === 0)).toBe(true);
+    });
 });
 
 describe("parseMapText: edge cases (synthetic)", () => {

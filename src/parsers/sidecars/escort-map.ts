@@ -34,11 +34,13 @@
 //      remainder is gravity + static bias. Same trick as in `mergeAccelSamples`
 //      for blackvue-3gf.
 //
-// Bearing is NOT in the file - computed from consecutive coordinates
-// (forward-azimuth). Endpoint records get the bearing of their only neighbour.
+// Bearing is NOT in the file - filled via the shared forwardFillBearingsIfAllZero
+// pass (honouring fix validity, minimum displacement and speed).
 
+import { forwardFillBearingsIfAllZero } from "../../parser.js";
 import type { GpsRecord, SidecarHandler, SkippedLine, VendorFile } from "../types.js";
 import { RX_DATE_SEQUENCE_CAM } from "../filename/_patterns.js";
+import { subtractAxisMean } from "../internal/accel-baseline.js";
 import { utcMillisecondsFromParts } from "../internal/calendar.js";
 import { parseNmeaCoord } from "../internal/nmea.js";
 import { matchByBasename } from "./_basename.js";
@@ -77,25 +79,8 @@ function parseTimeHHMMSS(s: string): { hour: number; minute: number; second: num
 }
 
 /**
- * Forward-azimuth in degrees [0..360) between two points on a sphere.
- * Used because `.map` has no course field - bearing is computed from
- * consecutive positions.
- */
-function computeBearingDeg(lat1: number, lon1: number, lat2: number, lon2: number): number {
-    const toRad = (d: number) => (d * Math.PI) / 180;
-    const phi1 = toRad(lat1);
-    const phi2 = toRad(lat2);
-    const dLambda = toRad(lon2 - lon1);
-    const y = Math.sin(dLambda) * Math.cos(phi2);
-    const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLambda);
-    const deg = (Math.atan2(y, x) * 180) / Math.PI;
-    return (deg + 360) % 360;
-}
-
-/**
  * Parses `.map` text. `mp4Filename` is set by the dispatcher from the
- * basename match. Bearing is back-filled from neighbours; endpoint records
- * (first / last) inherit the bearing of the only adjacent pair.
+ * basename match. Bearing is derived via the shared forward-fill pass.
  *
  * Exported for unit tests that need access to `skipped` (SidecarHandler.parse
  * returns only records).
@@ -163,7 +148,7 @@ export function parseMapText(text: string, mp4Filename: string): { records: GpsR
             active: statusFlag === "A",
             lat,
             lon,
-            bearingDeg: 0, // placeholder, filled by the neighbour pass below.
+            bearingDeg: 0, // filled by forwardFillBearingsIfAllZero below.
             speedMs,
             accelXg, // raw, gravity subtracted below.
             accelYg,
@@ -172,43 +157,20 @@ export function parseMapText(text: string, mp4Filename: string): { records: GpsR
         });
     }
 
-    // Gravity removal: per-axis mean. The sensor emits gravity + calibration
-    // bias (Z mean ~1.5g on real samples). Over a typical log (>1 min) real
-    // dynamics average to zero, so mean ~= gravity. On very short bursts
-    // (<10s active manoeuvre) this underestimates motion in the mean
+    // Gravity removal: per-axis mean across all records (including zero-accel
+    // rows, preserving the existing contract). The sensor emits gravity +
+    // calibration bias (Z mean ~1.5g on real samples). Over a typical log
+    // (>1 min) real dynamics average to zero, so mean ~= gravity. On very short
+    // bursts (<10s active manoeuvre) this underestimates motion in the mean
     // direction - acceptable trade-off versus not emitting accel at all.
     if (records.length > 0) {
-        let sx = 0;
-        let sy = 0;
-        let sz = 0;
-        for (const r of records) {
-            sx += r.accelXg;
-            sy += r.accelYg;
-            sz += r.accelZg;
-        }
-        const n = records.length;
-        const mx = sx / n;
-        const my = sy / n;
-        const mz = sz / n;
-        for (const r of records) {
-            r.accelXg -= mx;
-            r.accelYg -= my;
-            r.accelZg -= mz;
-        }
+        subtractAxisMean(
+            records,
+            records.map((r) => ({ x: r.accelXg, y: r.accelYg, z: r.accelZg })),
+        );
     }
 
-    // Bearing back-fill from consecutive pairs. First record gets
-    // bearing(0->1); last gets bearing(n-2->n-1). Single-record file stays at 0.
-    for (let i = 0; i < records.length; i++) {
-        const cur = records[i]!;
-        const next = i + 1 < records.length ? records[i + 1] : undefined;
-        const prev = i > 0 ? records[i - 1] : undefined;
-        if (next) {
-            cur.bearingDeg = computeBearingDeg(cur.lat, cur.lon, next.lat, next.lon);
-        } else if (prev) {
-            cur.bearingDeg = computeBearingDeg(prev.lat, prev.lon, cur.lat, cur.lon);
-        }
-    }
+    forwardFillBearingsIfAllZero(records);
 
     return { records, skipped };
 }
