@@ -25,7 +25,6 @@ import {
 import type { Trip } from "../trips.js";
 
 import { formatTime } from "./format.js";
-import { compositeOver, oklabRamp, parseHexRgb, type Rgb } from "./oklab-ramp.js";
 import type { themeColors } from "./theme.js";
 
 /** Lane thickness in CSS px. */
@@ -110,39 +109,50 @@ interface LaneRamps {
  *  change, so a stale palette's entry simply stops being used. */
 const laneRampsCache = new WeakMap<LaneColors, LaneRamps | null>();
 
+function colorMixRamp(track: string, target: string): string[] {
+    const ramp: string[] = [];
+    for (let step = 0; step <= RAMP_STEPS; step++) {
+        const trackPct = Number((((RAMP_STEPS - step) / RAMP_STEPS) * 100).toFixed(4));
+        ramp.push(`color-mix(in oklab, ${track} ${trackPct}%, ${target})`);
+    }
+    return ramp;
+}
+
+function acceptsColorMix(ctx: CanvasRenderingContext2D, sample: string): boolean {
+    ctx.fillStyle = "#010203";
+    const s1 = ctx.fillStyle;
+    ctx.fillStyle = sample;
+    if (ctx.fillStyle !== s1) return true;
+    ctx.fillStyle = "#fefdfc";
+    const s2 = ctx.fillStyle;
+    ctx.fillStyle = sample;
+    return ctx.fillStyle !== s2;
+}
+
 /**
  * The lane colour ramps for a palette, mixed in OKLab so a partial strength is
  * a lighter step of the lane's own hue: painting the full colour at partial
  * alpha blends in sRGB and turns the red pink and the green mint. Each ramp
  * starts at the grey track as it shows on the chart surface, so strength 0
- * matches the track. Null when a palette colour does not resolve to an opaque
- * sRGB colour; the lanes then fall back to alpha.
+ * matches the track. Null when the engine's canvas does not accept color-mix();
+ * the lanes then fall back to alpha.
  */
 function laneRamps(ctx: CanvasRenderingContext2D, colors: LaneColors): LaneRamps | null {
     const cached = laneRampsCache.get(colors);
     if (cached !== undefined) return cached;
-    // The canvas normalises any CSS colour syntax to #rrggbb, including the
-    // shorthands and names a CSS minifier may substitute in the tokens.
-    const resolve = (color: string): Rgb | null => {
-        ctx.fillStyle = color;
-        return parseHexRgb(String(ctx.fillStyle));
-    };
+    const track = `color-mix(in srgb, ${colors.chartTickText} ${BASE_ALPHA * 100}%, ${colors.chartSurface})`;
+    const brake = colorMixRamp(track, colors.inferredBrake);
+    const accel = colorMixRamp(track, colors.inferredAccel);
+    const turn = colorMixRamp(track, colors.inferredTurn);
     ctx.save();
-    const surface = resolve(colors.chartSurface);
-    const trackInk = resolve(colors.chartTickText);
-    const brake = resolve(colors.inferredBrake);
-    const accel = resolve(colors.inferredAccel);
-    const turn = resolve(colors.inferredTurn);
+    // Pass color-mix() strings directly to fillStyle without reading back:
+    // Chromium serializes OKLab mixes as oklab(...), not #rrggbb. Probe one
+    // mid-ramp entry per lane against sentinels so engines without canvas
+    // color-mix support fall back to the alpha path.
+    const supported =
+        acceptsColorMix(ctx, brake[1]!) && acceptsColorMix(ctx, accel[1]!) && acceptsColorMix(ctx, turn[1]!);
     ctx.restore();
-    let ramps: LaneRamps | null = null;
-    if (surface && trackInk && brake && accel && turn) {
-        const track = compositeOver(trackInk, BASE_ALPHA, surface);
-        ramps = {
-            brake: oklabRamp(track, brake, RAMP_STEPS),
-            accel: oklabRamp(track, accel, RAMP_STEPS),
-            turn: oklabRamp(track, turn, RAMP_STEPS),
-        };
-    }
+    const ramps: LaneRamps | null = supported ? { brake, accel, turn } : null;
     laneRampsCache.set(colors, ramps);
     return ramps;
 }
