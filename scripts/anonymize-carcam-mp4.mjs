@@ -21,18 +21,19 @@ const SCAN_HEAD_LIMIT = 16 << 20;
 
 // ===== LigoGPS encrypt =====
 
-// Encode ASCII -> encrypted body. Uses the b=0xc0 4-byte branch:
+// Encode bytes -> encrypted body. Uses the b=0xc0 4-byte branch:
 // all masks are zero when b=0xc0, so output[i] = input[i] ^ 0x20.
-// pad text to multiple of 4 chars.
-function encodeLigoGps(text) {
-    const padded = text + "\0".repeat((4 - (text.length % 4)) % 4);
+// Pad input to a multiple of 4 bytes.
+function encodeLigoGps(bytes) {
+    const pad = (4 - (bytes.length % 4)) % 4;
+    const padded = pad === 0 ? bytes : Buffer.concat([bytes, Buffer.alloc(pad)]);
     const out = [];
     for (let i = 0; i < padded.length; i += 4) {
         out.push(0xc0);
-        out.push(padded.charCodeAt(i) ^ 0x20);
-        out.push(padded.charCodeAt(i + 1) ^ 0x20);
-        out.push(padded.charCodeAt(i + 2) ^ 0x20);
-        out.push(padded.charCodeAt(i + 3) ^ 0x20);
+        out.push(padded[i] ^ 0x20);
+        out.push(padded[i + 1] ^ 0x20);
+        out.push(padded[i + 2] ^ 0x20);
+        out.push(padded[i + 3] ^ 0x20);
     }
     return Buffer.from(out);
 }
@@ -89,17 +90,16 @@ function readHandlerType(buf, trak) {
 //   `\0\0\0\02025/06/07 18:06:17 N:55.123 E:33.456 25.5`
 // -> `\0\0\0\02000/01/01 00:00:00 N:50.000000 E:30.000000 0.0`
 function anonymizeText(decoded, recordIdx) {
-    const ascii = decoded.toString("ascii");
+    if (decoded.length < 4) return null;
+    // The first 4 bytes are a binary counter that may contain 0x0a/0x0d or
+    // high-bit bytes; keep them raw instead of matching with regex `.`.
+    const prefix = decoded.subarray(0, 4);
+    const body = Buffer.from(decoded.subarray(4)).toString("latin1");
     // Regex captures: datetime, NS, lat, EW, lon, speed.
-    const m = ascii.match(
-        /^(.{4})(\d{4})\/(\d{2})\/(\d{2}) (\d{2}):(\d{2}):(\d{2}) ([NS?]):(-?[.\d]+) ([EW?]):(-?[.\d]+) ([.\d]+)/,
+    const m = body.match(
+        /^(\d{4})\/(\d{2})\/(\d{2}) (\d{2}):(\d{2}):(\d{2}) ([NS?]):(-?[.\d]+) ([EW?]):(-?[.\d]+) ([.\d]+)/,
     );
-    if (!m) {
-        // Parse failed - return a zero-filled buffer of the same size.
-        const zeros = Buffer.alloc(decoded.length);
-        return zeros;
-    }
-    const prefix = m[1];
+    if (!m) return null;
     // Datetime: fixed 2025-06-07 18:06:00 + recordIdx seconds (sentinel
     // trip starts at a "round" moment so it's convenient in snapshots).
     const baseDate = new Date(Date.UTC(2025, 5, 7, 18, 6, 0));
@@ -114,8 +114,8 @@ function anonymizeText(decoded, recordIdx) {
     const lat = (50 + recordIdx * 0.0001).toFixed(6);
     const lon = (30 + recordIdx * 0.0001).toFixed(6);
     const speed = "10.0";
-    const text = `${prefix}${yyyy}/${mm}/${dd} ${hh}:${mi}:${ss} N:${lat} E:${lon} ${speed}`;
-    return Buffer.from(text, "ascii");
+    const text = `${yyyy}/${mm}/${dd} ${hh}:${mi}:${ss} N:${lat} E:${lon} ${speed}`;
+    return Buffer.concat([prefix, Buffer.from(text, "ascii")]);
 }
 
 // ===== Main =====
@@ -174,8 +174,9 @@ for (let i = 0; i < ligoSamples.length && newSamples.length < numSamples; i++) {
     if (chunkOff === null) continue;
     const decrypted = decryptLigoGps(orig.subarray(chunkOff));
     if (!decrypted) continue;
-    const anonText = anonymizeText(Buffer.from(decrypted), processed);
-    const reEncrypted = encodeLigoGps(anonText.toString("ascii"));
+    const anonBytes = anonymizeText(decrypted, processed);
+    if (!anonBytes) continue;
+    const reEncrypted = encodeLigoGps(anonBytes);
 
     // Re-build sample: zeros preamble (chunkOff bytes) + LIGOGPSINFO header
     // (between original sample structure preserved) + new chunk.
