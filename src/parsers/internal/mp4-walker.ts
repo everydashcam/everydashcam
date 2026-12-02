@@ -23,7 +23,7 @@
 
 import type { VideoCodec } from "../../mediabunny.js";
 
-import { readMp4BoxHeader } from "./mp4-box-header.js";
+import { readFourCc, readMp4BoxHeader } from "./mp4-box-header.js";
 
 import { createLogger } from "../../log.js";
 import { isSourceReadError } from "../../source-read-error.js";
@@ -219,12 +219,7 @@ export function readHandlerType(dv: DataView, trak: Box): string | null {
     // Skip version+flags (4) + pre_defined (4) = 8 bytes to handler_type.
     const offset = hdlr.payloadStart + 8;
     if (offset + 4 > hdlr.end) return null;
-    return String.fromCharCode(
-        dv.getUint8(offset),
-        dv.getUint8(offset + 1),
-        dv.getUint8(offset + 2),
-        dv.getUint8(offset + 3),
-    );
+    return readFourCc(dv, offset);
 }
 
 /**
@@ -505,12 +500,7 @@ export function readSampleFormat(dv: DataView, trak: Box): string | null {
     const entryStart = stsd.payloadStart + 8;
     // entry header: size (4) + format (4).
     if (entryStart + 8 > stsd.end) return null;
-    return String.fromCharCode(
-        dv.getUint8(entryStart + 4),
-        dv.getUint8(entryStart + 5),
-        dv.getUint8(entryStart + 6),
-        dv.getUint8(entryStart + 7),
-    );
+    return readFourCc(dv, entryStart + 4);
 }
 
 /** Contiguous byte range of one chunk in the file. */
@@ -584,12 +574,7 @@ export function readSoundSampleParams(dv: DataView, trak: Box): SoundSampleParam
     if (entryStart + 36 > stsd.end) return null;
     const entrySize = dv.getUint32(entryStart);
     const entryEnd = Math.min(entryStart + entrySize, stsd.end);
-    const format = String.fromCharCode(
-        dv.getUint8(entryStart + 4),
-        dv.getUint8(entryStart + 5),
-        dv.getUint8(entryStart + 6),
-        dv.getUint8(entryStart + 7),
-    );
+    const format = readFourCc(dv, entryStart + 4);
     const version = dv.getUint16(entryStart + 16);
     const channels = dv.getUint16(entryStart + 24);
     const sampleRate = dv.getUint32(entryStart + 32) >>> 16; // 16.16 fixed -> integer Hz

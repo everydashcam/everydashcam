@@ -3,6 +3,7 @@
 // fallback. PNDM magic is searched in the first sample of sbtl/text/meta tracks.
 
 import { type GpsRecord, MPH_TO_MS, type ParsedRecords, type SkippedLine, type VendorFile } from "../types.js";
+import { readFourCc } from "./mp4-box-header.js";
 import { readMediaTimescale, readMvhdCreationUnixSec, readSampleStartsInTicks } from "./mp4-walker.js";
 import { getFirstSampleOfTrack, loadTrackSampleBuffers, type Mp4Index, type TrackInfo } from "./mp4-index.js";
 
@@ -137,16 +138,7 @@ export async function extractFromPndmTrack(
 }
 
 function findPndmMagic(view: DataView): number | null {
-    if (view.byteLength >= 4 && readFourCC(view, 0) === "PNDM") return 0;
-    if (view.byteLength >= 8 && readFourCC(view, 4) === "PNDM") return 4;
+    if (view.byteLength >= 4 && readFourCc(view, 0) === "PNDM") return 0;
+    if (view.byteLength >= 8 && readFourCc(view, 4) === "PNDM") return 4;
     return null;
-}
-
-function readFourCC(view: DataView, offset: number): string {
-    return String.fromCharCode(
-        view.getUint8(offset),
-        view.getUint8(offset + 1),
-        view.getUint8(offset + 2),
-        view.getUint8(offset + 3),
-    );
 }

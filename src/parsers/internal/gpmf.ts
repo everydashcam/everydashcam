@@ -32,6 +32,7 @@
 //         └ GPS9 (mixed - lat/lon/alt/speed2d/speed3d/days/ms/dop/fix, HERO11+)
 
 import { utcMillisecondsFromParts } from "./calendar.js";
+import { readFourCc } from "./mp4-box-header.js";
 
 export interface GpmfToken {
     /** FourCC key: 'DEVC', 'STRM', 'GPS5', 'GPSU', 'SCAL', etc. */
@@ -55,12 +56,7 @@ export interface GpmfToken {
 export function* iterTokens(dv: DataView, start = 0, end = dv.byteLength): Generator<GpmfToken> {
     let pos = start;
     while (pos + 8 <= end) {
-        const fourCC = String.fromCharCode(
-            dv.getUint8(pos),
-            dv.getUint8(pos + 1),
-            dv.getUint8(pos + 2),
-            dv.getUint8(pos + 3),
-        );
+        const fourCC = readFourCc(dv, pos);
         const type = dv.getUint8(pos + 4);
         const sampleSize = dv.getUint8(pos + 5);
         const repeat = dv.getUint16(pos + 6); // BE by default

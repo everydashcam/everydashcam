@@ -33,6 +33,7 @@ import type { AccelSample, GpsRecord, ParsedRecords, SkippedLine } from "../type
 import { KNOTS_TO_MS } from "../types.js";
 import { isDashcamYear, utcMillisecondsFromParts } from "./calendar.js";
 import { ddmmToDegrees, isCoordinateInRange } from "./ddmm.js";
+import { readFourCc } from "./mp4-box-header.js";
 
 const CHUNK_HEADER_SIZE = 8;
 /** Upstream's sanity bound on a chunk length; also caps our read. */
@@ -47,12 +48,6 @@ const ACCEL_COUNTS_PER_G = 24;
 
 /** Largest trailer we will read. Real ones are a few hundred KB at most. */
 export const MAX_TRAILER_BYTES = 8 * 1024 * 1024;
-
-function readFourCc(view: DataView, at: number): string {
-    let out = "";
-    for (let i = 0; i < 4; i++) out += String.fromCharCode(view.getUint8(at + i));
-    return out;
-}
 
 /**
  * True when the bytes look like the start of an Auto-Vox RIFF trailer: a

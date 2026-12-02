@@ -1,4 +1,5 @@
 import { nearestIndexBy } from "../../sorted-search.js";
+import { readFourCc } from "./mp4-box-header.js";
 // RVMI metadata-track extraction. Vendor-agnostic utility used in genericPlugin
 // as one of the fallback attempts for files exported through RegistratorViewer.
 //
@@ -265,13 +266,7 @@ export async function tryExtractRvmi(vf: VendorFile, index: Mp4Index): Promise<P
 }
 
 function readMagic(view: DataView, offset: number): string {
-    if (offset + 4 > view.byteLength) return "";
-    return String.fromCharCode(
-        view.getUint8(offset),
-        view.getUint8(offset + 1),
-        view.getUint8(offset + 2),
-        view.getUint8(offset + 3),
-    );
+    return offset + 4 > view.byteLength ? "" : readFourCc(view, offset);
 }
 
 /** Converts OLE double-date (days since 1899-12-30) to Unix seconds UTC. */

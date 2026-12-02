@@ -723,25 +723,22 @@ async function readKodakVersionFromFrea(
     let pos = frea.offset + frea.headerSize;
     try {
         for (let i = 0; i < FREA_MAX_CHILDREN && pos + 8 <= end; i++) {
-            const headerBuf = await file.slice(pos, pos + 8).arrayBuffer();
-            const hdr = new DataView(headerBuf);
-            if (hdr.byteLength < 8) return null;
-            const size = hdr.getUint32(0);
-            // size < 8 covers both corrupt zeros and the 64-bit largesize
-            // marker (size==1) - neither occurs in a sane frea.
-            if (size < 8 || pos + size > end) return null;
-            const type = String.fromCharCode(hdr.getUint8(4), hdr.getUint8(5), hdr.getUint8(6), hdr.getUint8(7));
-            if (type === "ver ") {
-                const payloadLen = Math.min(size - 8, FREA_VER_READ_CAP);
+            const headerBuf = await file.slice(pos, Math.min(pos + 16, end)).arrayBuffer();
+            const child = readMp4BoxHeader(new DataView(headerBuf), 0, end - pos);
+            if (!child) return null;
+            if (child.type === "ver ") {
+                const payloadLen = Math.min(child.size - child.headerSize, FREA_VER_READ_CAP);
                 if (payloadLen <= 0) return null;
-                const payload = new Uint8Array(await file.slice(pos + 8, pos + 8 + payloadLen).arrayBuffer());
+                const payload = new Uint8Array(
+                    await file.slice(pos + child.headerSize, pos + child.headerSize + payloadLen).arrayBuffer(),
+                );
                 // Trim trailing NULs/whitespace: the raw bytes of the box are
                 // unknown (n=0 samples); ExifTool's string handling would eat
                 // padding silently, so an exact-match gate must too.
                 const text = new TextDecoder("latin1").decode(payload).replace(/[\s\0]+$/, "");
                 return text.length > 0 ? text : null;
             }
-            pos += size;
+            pos += child.size;
         }
     } catch {
         // IO failure - same degradation as "no version atom".

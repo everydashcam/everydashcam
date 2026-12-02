@@ -40,6 +40,7 @@
 import { type GpsRecord, KNOTS_TO_MS, type ParsedRecords, type SkippedLine, type VendorFile } from "../types.js";
 import { isDashcamYear, utcMillisecondsFromParts } from "./calendar.js";
 import { ddmmToDegrees } from "./ddmm.js";
+import { readFourCc } from "./mp4-box-header.js";
 import { findTrackBySampleFormat, loadTrackSampleBuffers, type Mp4Index, type TrackInfo } from "./mp4-index.js";
 
 // Variant B field offsets.
@@ -100,8 +101,7 @@ function validHms(h: number, m: number, s: number): boolean {
 export function detectWolfboxVariant(dv: DataView): WolfboxVariant | null {
     if (dv.byteLength >= 4) {
         // GPMF samples open with a KLV fourcc, practically always DEVC.
-        const fourcc = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
-        if (fourcc === "DEVC") return null;
+        if (readFourCc(dv, 0) === "DEVC") return null;
     }
 
     if (dv.byteLength >= B_MIN_SAMPLE_LEN) {
