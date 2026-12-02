@@ -178,7 +178,7 @@ test("embeds its final script hashes and excludes automatic application replacem
         const csp = document.match(/<meta\b[^>]*http-equiv="Content-Security-Policy"[^>]*>/)?.[0];
         expect(csp).toBeDefined();
         for (const match of document.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) {
-            if (/type="application\/(?:gzip|(?:ld\+)?json)"/.test(match[1]!)) continue;
+            if (/type="application\/(?:gzip|zstd\+base122|(?:ld\+)?json)"/.test(match[1]!)) continue;
             const hash = createHash("sha256").update(match[2]!).digest("base64");
             expect(csp).toContain(`sha256-${hash}`);
             expect(outer).toContain(`sha256-${hash}`);

@@ -10,6 +10,8 @@ import { generateThirdPartyNotices } from "../scripts/generate-third-party-notic
 import { escapeAttr, escapeText, stringifyJsonLd } from "./html-utils.js";
 import { localizeDocumentLinks } from "./document-links.js";
 import { compressPortableHtml } from "./portable-compression.js";
+import { filterAndInlinePortableFontCss } from "./portable-fonts.js";
+import { buildPortableMapAssets } from "./portable-sprites.js";
 
 interface PortableOptions {
     locale: string;
@@ -34,12 +36,7 @@ function publicDataUrl(path: string): string {
 }
 
 export function portableMapAssets(): Record<string, string> {
-    return Object.fromEntries(
-        [".json", ".png", "@2x.json", "@2x.png"].map((suffix) => [
-            `dcasset://assets/sprite${suffix}`,
-            publicDataUrl(`/styles/sprite/sprite${suffix}`),
-        ]),
-    );
+    return buildPortableMapAssets();
 }
 
 export function portablePlugin(options: PortableOptions): Plugin {
@@ -51,13 +48,16 @@ export function portablePlugin(options: PortableOptions): Plugin {
             isWorker = config.isWorker;
         },
         transform(source, id) {
-            if (!id.includes("/src/") || !/\.(?:ts|css)$/.test(id)) return;
-            let code = source
-                .replace(/\?no-inline(["'])/g, "?inline$1")
-                .replace(
-                    /(["'])(\/fonts\/[^"']+\.woff2)\1/g,
-                    (_match, quote, path: string) => `${quote}${publicDataUrl(path)}${quote}`,
-                );
+            const isCss = id.endsWith(".css");
+            if (!isCss && !(id.includes("/src/") && id.endsWith(".ts"))) return;
+            if (isCss) {
+                if (!source.includes("/fonts/")) return;
+                return {
+                    code: filterAndInlinePortableFontCss(source, options.locale, publicDataUrl),
+                    map: null,
+                };
+            }
+            let code = source.replace(/\?no-inline(["'])/g, "?inline$1");
             const imports: string[] = [];
             code = code.replace(
                 /new Worker\(new URL\("([^"]+)", import\.meta\.url\),\s*\{\s*type: "module",\s*name: "([^"]+)",?\s*\}\)/g,
@@ -116,11 +116,8 @@ export function portablePlugin(options: PortableOptions): Plugin {
                 for (const item of Object.values(bundle)) {
                     if (item.type !== "asset") continue;
                     if (item.fileName.endsWith(".css")) {
-                        // PostCSS resolves shared public CSS imports without a TS transform.
-                        css += String(item.source).replace(
-                            /url\((["']?)(\/fonts\/[^"')\s]+\.woff2)\1\)/g,
-                            (_match, _quote, path: string) => `url("${publicDataUrl(path)}")`,
-                        );
+                        // Filter @font-face subsets to the edition locale and inline one shared copy.
+                        css += filterAndInlinePortableFontCss(String(item.source), locale, publicDataUrl);
                     } else if (/maplibre.*worker.*\.js$/.test(item.fileName)) {
                         const bytes = Buffer.from(item.source);
                         // File origins need a classic worker. MapLibre checks the

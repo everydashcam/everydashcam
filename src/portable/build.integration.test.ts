@@ -86,6 +86,11 @@ it("produces identical public bytes with unrelated hosted configuration present"
     expect(html).not.toContain('id="offline-use-modal"');
     expect(html).not.toContain(".offline-use-card");
     expect(html).not.toMatch(/(?:img|connect)-src[^;]+https:\/\/tiles\.api-maps\.yandex\.ru/);
+    expect(outer).toContain('type="application/zstd+base122"');
+    const appScript = html.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1] ?? "";
+    expect(appScript, "fonts stay deduplicated in CSS instead of repeating in JS or workers").not.toContain(
+        "data:font/woff2;base64,",
+    );
 }, 30_000);
 
 it("embeds the explicit portable inputs and preserves literal custom URL characters", () => {

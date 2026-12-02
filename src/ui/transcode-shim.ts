@@ -41,6 +41,7 @@ import { MAP_BASE_WIDTH_PCT } from "../transcode/map-overlay.js";
 import { recordsInWallWindow } from "../transcode/overlay-pipeline-helpers.js";
 import { createExportMapSnapshotter } from "./export-map-snapshot.js";
 import { MapSnapshotSession } from "./map-snapshot-session.js";
+import { collectDocumentFontSpecs } from "../portable/fonts.js";
 
 const log = createLogger("transcode-shim");
 
@@ -274,10 +275,19 @@ function runInWorker(
 
     const options = { signal, transfer: [writablePort] };
     const hardwareAccelerationDeferred = resolveHardwareAcceleration !== undefined;
+    const portableFonts = __PORTABLE__ ? collectDocumentFontSpecs() : undefined;
     const resultPromise =
         request.type === TRANSCODE_REQUEST_SINGLE
-            ? client.request(request.type, { args: request.args, writablePort, hardwareAccelerationDeferred }, options)
-            : client.request(request.type, { args: request.args, writablePort, hardwareAccelerationDeferred }, options);
+            ? client.request(
+                  request.type,
+                  { args: request.args, writablePort, hardwareAccelerationDeferred, portableFonts },
+                  options,
+              )
+            : client.request(
+                  request.type,
+                  { args: request.args, writablePort, hardwareAccelerationDeferred, portableFonts },
+                  options,
+              );
 
     return resultPromise.then(
         async (result) => {

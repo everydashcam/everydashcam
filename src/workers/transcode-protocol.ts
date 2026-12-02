@@ -16,6 +16,7 @@ import type { MapSnapshotRequest } from "../transcode/map-snapshotter-types.js";
 
 import type { TranscodeArgs, TranscodeProgress, TranscodeResult } from "../transcode/types.js";
 import type { TranscodeSplitArgs } from "../transcode/pipeline-split.js";
+import type { FontSpec } from "../transcode/worker-fonts.js";
 
 /** Page-side runtime fields: functions and streams that cannot be cloned. */
 type TranscodeRuntimeOnlyArgs = "signal" | "writable" | "onProgress" | "resolveHardwareAcceleration";
@@ -35,6 +36,8 @@ interface TranscodeRequestDataBase {
      * video encoder.
      */
     hardwareAccelerationDeferred: boolean;
+    /** Embedded CSS font faces forwarded by the portable page so the worker avoids duplicate font bundles. */
+    portableFonts?: readonly FontSpec[];
 }
 
 /** Request payload for the single-channel transcode path. */

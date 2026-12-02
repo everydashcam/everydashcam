@@ -17,6 +17,7 @@ import { createLogger } from "../log.js";
 import { transcode } from "../transcode/pipeline.js";
 import { transcodeSplit } from "../transcode/pipeline-split.js";
 import type { HardwareAccelerationResolver, TranscodeResult } from "../transcode/types.js";
+import { registerPortableFontSpecs } from "../transcode/worker-fonts.js";
 
 import { MapSnapshotWorkerClient } from "./map-snapshot-worker-client.js";
 import { wrapPortAsFsaWritable } from "./port-writable.js";
@@ -94,6 +95,7 @@ async function runPipeline(
 const server = createTypedWorkerServer<TranscodeWorkerContract>(self, {
     onRequest: {
         [TRANSCODE_REQUEST_SINGLE]: (req, ctx) => {
+            if (req.portableFonts?.length) registerPortableFontSpecs(req.portableFonts);
             return runPipeline(
                 ctx,
                 req.writablePort,
@@ -104,6 +106,7 @@ const server = createTypedWorkerServer<TranscodeWorkerContract>(self, {
             );
         },
         [TRANSCODE_REQUEST_SPLIT]: (req, ctx) => {
+            if (req.portableFonts?.length) registerPortableFontSpecs(req.portableFonts);
             return runPipeline(
                 ctx,
                 req.writablePort,

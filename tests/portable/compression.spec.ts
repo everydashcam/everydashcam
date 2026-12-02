@@ -1,18 +1,44 @@
 import { createHash } from "node:crypto";
-import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { gunzipSync, gzipSync } from "node:zlib";
+import { constants as zlibConstants, zstdCompressSync, zstdDecompressSync } from "node:zlib";
 import { type Page, expect, test as base } from "@playwright/test";
 import { PORTABLE_UPDATE_URL } from "../../src/portable/manifest.mjs";
+import { crc32Hex, decodeBase122, encodeBase122 } from "../../src/portable/payload-codec.mjs";
 import { presetLocalStorage } from "../e2e/_fixtures.js";
 import { manifest, openPortable, test } from "./_fixtures.js";
 
-function transformPayload(html: string, transform: (compressed: Buffer) => Buffer): string {
-    const payload = html.match(/(<script\b[^>]*\bid="dc-portable-payload"[^>]*>)([^<]+)(<\/script>)/);
-    expect(payload, "the download contains a gzip payload").not.toBeNull();
-    const compressed = transform(Buffer.from(payload![2]!, "base64"));
-    return html.replace(payload![0], `${payload![1]}${compressed.toString("base64")}${payload![3]}`);
+const PAYLOAD_RE =
+    /(<script\b[^>]*\bid="dc-portable-payload"[^>]*\bdata-integrity=")([0-9a-f]{8}-[0-9a-f]{8})("[^>]*>)([^<]+)(<\/script>)/;
+
+function transformCompressedBytes(
+    html: string,
+    transform: (compressed: Uint8Array) => { compressed: Uint8Array; integrity?: string },
+): string {
+    const match = html.match(PAYLOAD_RE);
+    expect(match, "the download contains a zstd+base122 payload").not.toBeNull();
+    const original = decodeBase122(match![4]!);
+    const next = transform(original);
+    const nextIntegrity = next.integrity ?? match![2]!;
+    return html.replace(
+        match![0],
+        () => `${match![1]}${nextIntegrity}${match![3]}${encodeBase122(next.compressed)}${match![5]}`,
+    );
+}
+
+function repackInnerHtml(html: string, transformInner: (inner: string) => string): string {
+    return transformCompressedBytes(html, (compressed) => {
+        const inner = zstdDecompressSync(compressed).toString("utf8");
+        const nextRaw = Buffer.from(transformInner(inner), "utf8");
+        const nextCompressed = zstdCompressSync(nextRaw, {
+            params: { [zlibConstants.ZSTD_c_checksumFlag]: 1 },
+        });
+        return {
+            compressed: nextCompressed,
+            integrity: `${crc32Hex(nextCompressed)}-${crc32Hex(nextRaw)}`,
+        };
+    });
 }
 
 async function copyPortable(
@@ -37,87 +63,66 @@ async function expectStartupFailure(page: Page, message: string): Promise<void> 
     expect(page.workers()).toHaveLength(0);
 }
 
-for (const decoder of ["native", "fallback"] as const) {
-    test(`restores the compressed application once with the ${decoder} base64 decoder`, async ({
-        page,
-        requests,
-    }, info) => {
-        void requests;
-        const hasNativeDecoder = await page.evaluate(() => "fromBase64" in Uint8Array);
-        test.skip(decoder === "native" && !hasNativeDecoder, "browser has no native base64 decoder");
-        await presetLocalStorage(page, { lang: "en" });
-        await page.addInitScript((decoder) => {
-            const state = { originalDocument: document, readyCount: 0, payloadDecoders: [] as string[] };
-            Object.defineProperty(window, "__portableCompressionProbe", { value: state });
-            const recordPayloadDecoder = (input: string, method: string): void => {
-                const payload = document.getElementById("dc-portable-payload");
-                if (payload && input === payload.textContent) state.payloadDecoders.push(method);
-            };
-            const byteArray = Uint8Array as Uint8ArrayConstructor & {
-                fromBase64?: (input: string) => Uint8Array<ArrayBuffer>;
-            };
-            const fromBase64 = byteArray.fromBase64?.bind(byteArray);
-            Object.defineProperty(byteArray, "fromBase64", {
-                configurable: true,
-                value:
-                    decoder === "native"
-                        ? (input: string) => {
-                              recordPayloadDecoder(input, "native");
-                              return fromBase64!(input);
-                          }
-                        : undefined,
-            });
-            const originalAtob = window.atob.bind(window);
-            window.atob = (input) => {
-                recordPayloadDecoder(input, "fallback");
-                return originalAtob(input);
-            };
-            addEventListener("dc:ready", () => {
-                state.readyCount++;
-                // Other startup features may decode their own base64 data.
-                window.atob("c3RhcnR1cA==");
-                byteArray.fromBase64?.("c3RhcnR1cA==");
-            });
-        }, decoder);
-        const url = await openPortable(page, info.outputPath("compressed startup"), "ru");
-        await expect(page.locator("html")).toHaveAttribute("data-portable-state", "ready");
-        await expect(page.locator("html")).toHaveClass(/dc-dark/);
-        await expect(page.locator("#landing-cta")).toBeEnabled();
-        await expect(page.locator("#dc-i18n")).toHaveCount(1);
-        await expect(page.locator("#dc-portable-startup, #dc-portable-payload")).toHaveCount(0);
-        await expect(page.locator("script[src], iframe")).toHaveCount(0);
-        expect(page.url()).toBe(url);
-        expect(
-            await page.evaluate(() => {
-                const state = (
-                    window as unknown as {
-                        __portableCompressionProbe: {
-                            originalDocument: Document;
-                            readyCount: number;
-                            payloadDecoders: string[];
-                        };
-                    }
-                ).__portableCompressionProbe;
-                return {
-                    sameDocument: document === state.originalDocument,
-                    readyCount: state.readyCount,
-                    payloadDecoders: state.payloadDecoders,
-                };
-            }),
-        ).toEqual({
-            sameDocument: true,
-            readyCount: 1,
-            payloadDecoders: [decoder],
-        });
-    });
-}
-
-test("explains an unavailable native decompressor without starting the application", async ({
+test("restores the zstd-compressed application once even without DecompressionStream", async ({
     page,
     requests,
 }, info) => {
+    void requests;
+    await presetLocalStorage(page, { lang: "en" });
     await page.addInitScript(() => {
+        // Pure-JS fzstd decompression does not rely on browser DecompressionStream support.
         Object.defineProperty(window, "DecompressionStream", { value: undefined, configurable: true });
+        const state = { originalDocument: document, readyCount: 0 };
+        Object.defineProperty(window, "__portableCompressionProbe", { value: state });
+        addEventListener("dc:ready", () => {
+            state.readyCount++;
+        });
+    });
+    const url = await openPortable(page, info.outputPath("compressed startup"), "ru");
+    await expect(page.locator("html")).toHaveAttribute("data-portable-state", "ready");
+    await expect(page.locator("html")).toHaveClass(/dc-dark/);
+    await expect(page.locator("#landing-cta")).toBeEnabled();
+    await expect(page.locator("#dc-i18n")).toHaveCount(1);
+    await expect(page.locator("#dc-portable-startup, #dc-portable-payload")).toHaveCount(0);
+    await expect(page.locator("script[src], iframe")).toHaveCount(0);
+    expect(page.url()).toBe(url);
+    expect(
+        await page.evaluate(() => {
+            const state = (
+                window as unknown as {
+                    __portableCompressionProbe: {
+                        originalDocument: Document;
+                        readyCount: number;
+                    };
+                }
+            ).__portableCompressionProbe;
+            return {
+                sameDocument: document === state.originalDocument,
+                readyCount: state.readyCount,
+            };
+        }),
+    ).toEqual({
+        sameDocument: true,
+        readyCount: 1,
+    });
+});
+
+test("accepts surrounding CR/LF around the Base122 payload in the browser", async ({ page, requests }, info) => {
+    void requests;
+    const url = await copyPortable(info.outputPath("newline wrapped payload"), (html) =>
+        html.replace(
+            PAYLOAD_RE,
+            (_m, open, integrity, mid, body, close) => `${open}${integrity}${mid}\r\n${body}\n${close}`,
+        ),
+    );
+    await page.goto(url);
+    await expect(page.locator("html")).toHaveAttribute("data-portable-state", "ready");
+    await expect(page.locator("#landing-cta")).toBeEnabled();
+});
+
+test("explains an unavailable runtime without starting the application", async ({ page, requests }, info) => {
+    await page.addInitScript(() => {
+        Object.defineProperty(window, "TextDecoder", { value: undefined, configurable: true });
     });
     const url = await copyPortable(info.outputPath("unsupported browser"));
     await page.goto(url);
@@ -129,18 +134,27 @@ test("explains an unavailable native decompressor without starting the applicati
     expect(requests).toEqual([]);
 });
 
-test("reports a damaged gzip checksum without restoring a partial application", async ({ page, requests }, info) => {
-    const url = await copyPortable(info.outputPath("damaged download"), (html) => {
-        return transformPayload(html, (compressed) => {
-            compressed[compressed.length - 8] = compressed[compressed.length - 8]! ^ 1;
-            return compressed;
-        });
+for (const offset of [1, 8]) {
+    test(`reports a damaged payload byte at tail-${offset} without restoring a partial application`, async ({
+        page,
+        requests,
+    }, info) => {
+        const url = await copyPortable(info.outputPath(`damaged download ${offset}`), (html) =>
+            transformCompressedBytes(html, (compressed) => {
+                const mutated = new Uint8Array(compressed);
+                mutated[mutated.length - offset] = mutated[mutated.length - offset]! ^ 1;
+                return { compressed: mutated };
+            }),
+        );
+        await page.goto(url);
+        await expectStartupFailure(
+            page,
+            "Couldn’t open everydashcam. Download the file again or open the full version.",
+        );
+        expect(page.url()).toBe(url);
+        expect(requests).toEqual([]);
     });
-    await page.goto(url);
-    await expectStartupFailure(page, "Couldn’t open everydashcam. Download the file again or open the full version.");
-    expect(page.url()).toBe(url);
-    expect(requests).toEqual([]);
-});
+}
 
 test.describe("without JavaScript", () => {
     test.use({ javaScriptEnabled: false });
@@ -213,14 +227,13 @@ for (const fault of ["blocked script", "startup exception"]) {
             let oldHash = "";
             const replacement = 'throw new Error("portable startup exception probe");';
             const newHash = createHash("sha256").update(replacement).digest("base64");
-            const modified = transformPayload(html, (compressed) => {
-                let inner = gunzipSync(compressed).toString("utf8");
+            const modified = repackInnerHtml(html, (inner) => {
                 const app = inner.match(/(<script type="module">)([\s\S]*?)(<\/script>)/);
                 expect(app, "the compressed document contains the inline application").not.toBeNull();
                 oldHash = createHash("sha256").update(app![2]!).digest("base64");
-                inner = inner.replace(app![0], `${app![1]}${replacement}${app![3]}`);
-                if (fault === "startup exception") inner = inner.replaceAll(oldHash, newHash);
-                return gzipSync(inner);
+                let updated = inner.replace(app![0], () => `${app![1]}${replacement}${app![3]}`);
+                if (fault === "startup exception") updated = updated.replaceAll(oldHash, newHash);
+                return updated;
             });
             return fault === "startup exception" ? modified.replaceAll(oldHash, newHash) : modified;
         });

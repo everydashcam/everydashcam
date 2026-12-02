@@ -1,4 +1,9 @@
-void (async () => {
+import { decompress } from "fzstd";
+import { crc32Hex, decodeBase122, stripPayloadLineBreaks } from "./payload-codec.mjs";
+
+const INTEGRITY_RE = /^([0-9a-f]{8})-([0-9a-f]{8})$/;
+
+void (() => {
     let shell: HTMLElement | null = document.documentElement;
     const status = document.getElementById("dc-portable-status")!;
     const payload = document.getElementById("dc-portable-payload")!;
@@ -41,24 +46,22 @@ void (async () => {
         if (event.effectiveDirective === "script-src-elem") fail(failed, "portable script blocked by policy");
     }
 
-    if (typeof DecompressionStream !== "function") {
-        fail(unsupported, "gzip decompression is unavailable");
+    if (typeof TextDecoder !== "function" || typeof DOMParser !== "function" || typeof Uint8Array !== "function") {
+        fail(unsupported, "required browser runtime is unavailable");
         return;
     }
 
     try {
-        // Older browsers with gzip streams can still lack the native base64 decoder.
-        const byteArray = Uint8Array as Uint8ArrayConstructor & {
-            fromBase64?: (input: string) => Uint8Array<ArrayBuffer>;
-        };
-        const bytes =
-            typeof byteArray.fromBase64 === "function"
-                ? byteArray.fromBase64(payload.textContent!)
-                : Uint8Array.from(atob(payload.textContent!), (character) => character.charCodeAt(0));
+        const integrity = INTEGRITY_RE.exec(payload.dataset.integrity ?? "");
+        const encoded = stripPayloadLineBreaks(payload.textContent ?? "");
         payload.remove();
         payload.textContent = "";
-        const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
-        const html = await new Response(stream).text();
+        if (!integrity || !encoded) throw new Error("invalid portable payload metadata");
+        const bytes = decodeBase122(encoded);
+        if (crc32Hex(bytes) !== integrity[1]) throw new Error("portable compressed checksum mismatch");
+        const decompressed = decompress(bytes);
+        if (crc32Hex(decompressed) !== integrity[2]) throw new Error("portable document checksum mismatch");
+        const html = new TextDecoder("utf-8", { fatal: true }).decode(decompressed);
         const restored = new DOMParser().parseFromString(html, "text/html");
         const scripts = [...restored.querySelectorAll<HTMLScriptElement>("script")].filter(
             (script) => !script.type || script.type === "module",
