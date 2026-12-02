@@ -29,7 +29,7 @@ import {
     classifyFilenameRecordingKey,
     classifyFilenameTime,
 } from "./parsers/filename/index.js";
-import { findStaleGpsCandidates, usableCandidateRecords } from "./stale-gps.js";
+import { analyzeStaleGpsCandidates, type StaleGpsFix, usableCandidateRecords } from "./stale-gps.js";
 import { estimateTriggerNamedStartOffsets } from "./trigger-named-start.js";
 import { normalizeTripTrackSegments, type TripGpsSource } from "./trip-track-segments.js";
 
@@ -155,6 +155,11 @@ export interface VideoCandidate extends VideoWithRecordingCopies {
     // Recomputed from the loaded recording set; raw GPS stays available for
     // diagnosis, but cannot anchor clocks or contribute to the displayed track.
     hasStaleGps?: boolean;
+    // Recomputed from the loaded recording set when a clip opens with a frozen
+    // fix carried over from an earlier advancing clip before live GPS resumes.
+    // Raw records stay intact; usableCandidateRecords withholds only the
+    // carried-over embedded rows matching this fix.
+    staleLeadingFix?: StaleGpsFix;
     // A filename clock recovered without corroborating UTC from nearby footage.
     hasUncalibratedClock?: boolean;
     // startUtc reads the camera's own clock alone (file name, container stamp
@@ -1982,6 +1987,10 @@ export interface TzSample {
     durationSec: number | null;
     // Last synced fix, or null when the caller has not read the clip's track.
     lastGpsUnix: number | null;
+    // True when the clip is explicitly marked time-lapse: its video durationSec
+    // is time-compressed and must not bound wall-clock GPS windows in
+    // estimatePreciseClockOffsetByFingerprint.
+    isTimelapse?: boolean;
 }
 
 /**
@@ -2230,6 +2239,13 @@ export interface ClockOffsetRun {
  *  whole camera's anchor. */
 const CLOCK_OFFSET_OUTLIER_BOUND_SEC = 3600;
 
+/** Boundary rounding grace (seconds) when scoring how tightly a candidate run
+ *  offset fits each clip's [firstGps, lastGps] window. Inclusive endpoint logs
+ *  ([0..60] on a 60s clip) and sub-second duration rounding routinely sit up to
+ *  1s outside [start, start + dur], whereas stale-GPS carryovers push healthy
+ *  clips several seconds past their ends. */
+const CLOCK_OFFSET_EDGE_ROUNDING_SEC = 1;
+
 /**
  * Estimates each camera's PRECISE filename-clock offset from GPS, in seconds,
  * PER RECORDING RUN, keyed by fingerprint (runs sorted by start). Unlike
@@ -2247,25 +2263,28 @@ const CLOCK_OFFSET_OUTLIER_BOUND_SEC = 3600;
  * the run when its name time is within prev + duration + RUN_CHAIN_SLACK_SEC
  * (RUN_CHAIN_FALLBACK_GAP_SEC when the duration is not yet known).
  *
- * Within a run the estimator is MAX, not median, and the reason is physical:
+ * Within a run, cold-start lag only pushes (filenameNaive - firstGps) DOWN:
  *   (filenameNaive - firstGps) = clockOffset - coldStartLag,   coldStartLag >= 0
- * because GPS never fixes before recording starts. So every file UNDER-states the
- * offset by its own lag; the file with the smallest lag (warmest GPS - any clip
- * after the first in a continuous run) reveals the true offset, and the max picks
- * it. A median would bake in the typical cold-start lag and shift every start.
+ * so taking the MAX removes cold-start lag where a median would bake it in.
+ * However, a frozen/stale GPS fix carried from an earlier clip violates that
+ * assumption in the opposite direction (firstGps < trueStart) and inflates
+ * delta ABOVE the true offset. Four guards keep a single early-GPS clip from
+ * poisoning the run (see docs/gps-clock-calibration.md):
+ *   1. Drop gross outliers (> CLOCK_OFFSET_OUTLIER_BOUND_SEC from median).
+ *   2. Exclude non-advancing clips (lastGps <= firstGps) that show no GPS
+ *      progression; a run without any progression emits no offset.
+ *   3. Exclude clips whose GPS span exceeds their own duration when another
+ *      realtime clip in the run fits its video.
+ *   4. When >= PRECISE_OFFSET_MIN_FILES timed realtime clips are present, pick
+ *      the candidate delta that fits the most clips' [firstGps, lastGps]
+ *      windows on BOTH edges (firstGps >= start and lastGps <= start + dur),
+ *      breaking ties by smallest multi-second overshoot and finally largest
+ *      delta (preserving MAX for cold-start lag).
  *
  * A run needs PRECISE_OFFSET_MIN_FILES samples (corroboration); smaller runs
  * are not emitted - their files inherit a neighbor via
- * resolvePreciseClockOffsetForFile. firstGps comes from each sample's
- * firstSyncedRecord, which excludes only cold-start placeholder rows - NOT a
- * synced row whose decoded GPS time is wrong-early, nor a misparsed filename.
- * Either would inflate the raw MAX and drag the whole run early. Two guards, no
- * reliance on the later (spatial, post-grouping) teleport filter: (1) HERE,
- * deltas more than CLOCK_OFFSET_OUTLIER_BOUND_SEC from the run median are
- * dropped before the max, so one absurd row cannot win; (2) at USE,
- * deriveStartUtc re-checks the offset against each GPS file's own window and
- * falls back if it mis-anchors (so a surviving outlier, or two identical units
- * pooled into one fingerprint, is bounded per file).
+ * resolvePreciseClockOffsetForFile. At USE, deriveStartUtc still validates the
+ * offset against each GPS file's own window.
  */
 export function estimatePreciseClockOffsetByFingerprint(
     samples: TzSample[],
@@ -2274,10 +2293,22 @@ export function estimatePreciseClockOffsetByFingerprint(
     interface OffsetSample {
         nameUnix: number;
         delta: number;
+        firstGpsUnix: number;
+        lastGpsUnix: number | null;
         durationSec: number | null;
+        isTimelapse: boolean;
     }
+    // A realtime clip cannot carry more GPS time than its own video. A longer
+    // span is an unstripped stale prefix or an unmarked time-lapse, and its
+    // first fix says nothing about the clock. Time-lapse and unknown spans pass.
+    const hasPlausibleGpsSpan = (s: OffsetSample): boolean =>
+        s.isTimelapse ||
+        s.durationSec === null ||
+        !(s.durationSec > 0) ||
+        s.lastGpsUnix === null ||
+        s.lastGpsUnix - s.firstGpsUnix <= s.durationSec + GPS_WINDOW_TOLERANCE_SEC;
     const samplesByFp = new Map<string, OffsetSample[]>();
-    for (const { file, fingerprint, firstGpsUnix, durationSec } of samples) {
+    for (const { file, fingerprint, firstGpsUnix, lastGpsUnix, durationSec, isTimelapse } of samples) {
         const localDate = parseFilenameLocalTime(file);
         if (localDate === null) continue;
         const nameUnix = localDate.getTime() / 1000;
@@ -2286,7 +2317,14 @@ export function estimatePreciseClockOffsetByFingerprint(
             bucket = [];
             samplesByFp.set(fingerprint, bucket);
         }
-        bucket.push({ nameUnix, delta: nameUnix - firstGpsUnix, durationSec });
+        bucket.push({
+            nameUnix,
+            delta: nameUnix - firstGpsUnix,
+            firstGpsUnix,
+            lastGpsUnix,
+            durationSec,
+            isTimelapse: isTimelapse === true,
+        });
     }
 
     const out = new Map<string, ClockOffsetRun[]>();
@@ -2298,21 +2336,131 @@ export function estimatePreciseClockOffsetByFingerprint(
             const run = fpSamples.slice(runStart, endExclusive);
             runStart = endExclusive;
             if (run.length < PRECISE_OFFSET_MIN_FILES) return;
-            // Robust MAX: drop gross outliers (corrupt GPS time / misparsed
-            // filename) before taking the max. A real warm-vs-cold lag spread is
-            // seconds-to-minutes, so a delta an hour-plus off the run's median is
-            // corruption, not a warm clip - excluding it stops one bad row from
-            // dragging the run. The median is robust to a single outlier even at
-            // n=2..3.
+            // Drop gross outliers (corrupt GPS time / misparsed filename)
+            // before scoring candidates. The median is robust to a single
+            // outlier even at n=2..3.
             const sorted = run.map((s) => s.delta).sort((a, b) => a - b);
             const median = sorted[sorted.length >> 1]!;
-            let max = Number.NEGATIVE_INFINITY;
-            for (const s of run) {
-                if (Math.abs(s.delta - median) > CLOCK_OFFSET_OUTLIER_BOUND_SEC) continue;
-                if (s.delta > max) max = s.delta;
+            const inRange = run.filter((s) => Math.abs(s.delta - median) <= CLOCK_OFFSET_OUTLIER_BOUND_SEC);
+            if (inRange.length < PRECISE_OFFSET_MIN_FILES) return;
+
+            // Keep clips that show GPS progression: either advancing within the
+            // clip (last > first), unknown end (last === null), a fresh
+            // single-point clip whose timestamp strictly advances past every
+            // earlier moment in the run, or a single-point opening clip whose
+            // fix advances into the next moment and sits inside its own window
+            // under a later advancing clip's clock (preserving 2-clip cold-start
+            // calibration while rejecting frozen openers from an earlier drive).
+            // Re-check PRECISE_OFFSET_MIN_FILES AFTER filtering so one cold-start
+            // clip cannot set the run offset alone.
+            const firstMomentName = inRange[0]!.nameUnix;
+            let nextMomentName = Number.POSITIVE_INFINITY;
+            let nextMomentMinFirstGps = Number.POSITIVE_INFINITY;
+            const laterAdvancing: OffsetSample[] = [];
+            for (const s of inRange) {
+                if (s.nameUnix <= firstMomentName) continue;
+                if (!Number.isFinite(nextMomentName)) {
+                    nextMomentName = s.nameUnix;
+                    nextMomentMinFirstGps = s.firstGpsUnix;
+                } else if (s.nameUnix === nextMomentName && s.firstGpsUnix < nextMomentMinFirstGps) {
+                    nextMomentMinFirstGps = s.firstGpsUnix;
+                }
+                const isAdvancing = s.lastGpsUnix === null || s.lastGpsUnix > s.firstGpsUnix;
+                if (isAdvancing && hasPlausibleGpsSpan(s)) laterAdvancing.push(s);
             }
-            if (!Number.isFinite(max)) return;
-            runs.push({ startNameUnix: run[0]!.nameUnix, endNameUnix: run[run.length - 1]!.nameUnix, offsetSec: max });
+            const progressed: OffsetSample[] = [];
+            let prevMomentMaxLastGps = Number.NEGATIVE_INFINITY;
+            let currentMomentName = Number.NEGATIVE_INFINITY;
+            let currentMomentMaxLastGps = Number.NEGATIVE_INFINITY;
+            for (const s of inRange) {
+                if (s.nameUnix > currentMomentName) {
+                    if (currentMomentMaxLastGps > prevMomentMaxLastGps) prevMomentMaxLastGps = currentMomentMaxLastGps;
+                    currentMomentName = s.nameUnix;
+                }
+                const isCorroboratedOpener =
+                    s.nameUnix === firstMomentName &&
+                    Number.isFinite(nextMomentMinFirstGps) &&
+                    s.firstGpsUnix < nextMomentMinFirstGps &&
+                    laterAdvancing.some(
+                        (later) =>
+                            s.delta <= later.delta + CLOCK_OFFSET_EDGE_ROUNDING_SEC &&
+                            (s.isTimelapse ||
+                                s.durationSec === null ||
+                                s.durationSec <= 0 ||
+                                s.firstGpsUnix <= s.nameUnix - later.delta + s.durationSec + GPS_WINDOW_TOLERANCE_SEC),
+                    );
+                const isFresh =
+                    s.lastGpsUnix === null ||
+                    s.lastGpsUnix > s.firstGpsUnix ||
+                    (Number.isFinite(prevMomentMaxLastGps) && s.firstGpsUnix > prevMomentMaxLastGps) ||
+                    isCorroboratedOpener;
+                if (isFresh) progressed.push(s);
+                if (s.lastGpsUnix !== null && s.lastGpsUnix > currentMomentMaxLastGps) {
+                    currentMomentMaxLastGps = s.lastGpsUnix;
+                }
+            }
+            // A run whose GPS time never advances (a frozen buffer, or one
+            // recording's simultaneous channels) holds no clock evidence.
+            // Emitting nothing lets its files inherit a neighboring run.
+            if (progressed.length < PRECISE_OFFSET_MIN_FILES) return;
+
+            // Timed realtime clips constrain the offset on both edges; an
+            // explicitly marked time-lapse clip's durationSec is video length,
+            // not wall span.
+            const isTimed = (s: OffsetSample): boolean =>
+                !s.isTimelapse && s.durationSec !== null && s.durationSec > 0 && s.lastGpsUnix !== null;
+            // Beside a realtime clip that fits its own video, an over-long clip
+            // is an unstripped stale prefix and is dropped before the MAX
+            // fallback too, or a clip rejected from window scoring would still
+            // pick the offset. When no clip fits, the run is an unmarked
+            // time-lapse and every span is wall time.
+            const hasFittingRealtimeClip = progressed.some((s) => isTimed(s) && hasPlausibleGpsSpan(s));
+            const candidates = hasFittingRealtimeClip ? progressed.filter(hasPlausibleGpsSpan) : progressed;
+            if (candidates.length < PRECISE_OFFSET_MIN_FILES) return;
+            const timed = candidates.filter((s) => isTimed(s) && hasPlausibleGpsSpan(s));
+
+            let chosen = Number.NEGATIVE_INFINITY;
+            if (timed.length < PRECISE_OFFSET_MIN_FILES) {
+                for (const s of candidates) {
+                    if (s.delta > chosen) chosen = s.delta;
+                }
+            } else {
+                // Draw candidate offsets only from timed realtime clips: a clip
+                // without a checkable window must not win a tie against them.
+                const distinctDeltas = [...new Set(timed.map((s) => s.delta))];
+                let bestFits = -1;
+                let bestExcess = Number.POSITIVE_INFINITY;
+                for (const offset of distinctDeltas) {
+                    let fits = 0;
+                    let excess = 0;
+                    for (const s of timed) {
+                        const start = s.nameUnix - offset;
+                        if (gpsFitsVideoWindow(s.firstGpsUnix, s.lastGpsUnix!, start, s.durationSec!)) fits++;
+                        if (s.firstGpsUnix < start - CLOCK_OFFSET_EDGE_ROUNDING_SEC) {
+                            excess += start - CLOCK_OFFSET_EDGE_ROUNDING_SEC - s.firstGpsUnix;
+                        }
+                        const end = start + s.durationSec!;
+                        if (s.lastGpsUnix! > end + CLOCK_OFFSET_EDGE_ROUNDING_SEC) {
+                            excess += s.lastGpsUnix! - (end + CLOCK_OFFSET_EDGE_ROUNDING_SEC);
+                        }
+                    }
+                    const betterFits = fits > bestFits;
+                    const sameFits = fits === bestFits;
+                    const betterExcess = sameFits && excess < bestExcess - 1e-3;
+                    const sameExcess = sameFits && Math.abs(excess - bestExcess) <= 1e-3;
+                    if (betterFits || betterExcess || (sameExcess && offset > chosen)) {
+                        bestFits = fits;
+                        bestExcess = excess;
+                        chosen = offset;
+                    }
+                }
+            }
+            if (!Number.isFinite(chosen)) return;
+            runs.push({
+                startNameUnix: run[0]!.nameUnix,
+                endNameUnix: run[run.length - 1]!.nameUnix,
+                offsetSec: chosen,
+            });
         };
         for (let i = 1; i < fpSamples.length; i++) {
             const prev = fpSamples[i - 1]!;
@@ -3147,17 +3295,38 @@ function applyGpsDateSlipCorrections(
     candidates: readonly VideoCandidate[],
     parseFilenameLocalTime: (file: VendorFile) => Date | null,
 ): void {
-    const evidenceByCamera = new Map<string, { offsetSec: number; segments: DateSlipSegment[] }[]>();
+    // Separate voting from applying without consulting prior-pass hasStaleGps:
+    // progressive batches that flip the majority date must still shift frozen
+    // tail clips alongside their advancing predecessors. Exclude only
+    // non-advancing clips whose raw timestamp repeats across distinct recording
+    // moments (frozen buffers) so independent 1-point clips still vote.
+    const evidenceByCamera = new Map<
+        string,
+        {
+            nameMs: number;
+            firstRaw: number;
+            lastRaw: number;
+            offsetSec: number;
+            advancing: boolean;
+            segments: DateSlipSegment[];
+        }[]
+    >();
     for (const candidate of candidates) {
         if (candidate.embeddedStartUtcHint !== null) continue;
-        const records = usableCandidateRecords(candidate)
+        const records = candidate.records
             .filter((record) => !record.externalTrack && !record.timeAssociation && !record.timeUnsynced)
             .sort((a, b) => dateSlipRawUnix(a) - dateSlipRawUnix(b));
         const nameTime = parseFilenameLocalTime(candidate);
         if (records.length === 0 || nameTime === null) continue;
-        const offsetSec = nameTime.getTime() / 1000 - dateSlipRawUnix(records[0]!);
+        const firstRaw = dateSlipRawUnix(records[0]!);
+        const lastRaw = dateSlipRawUnix(records[records.length - 1]!);
+        const offsetSec = nameTime.getTime() / 1000 - firstRaw;
         pushToBucket(evidenceByCamera, candidateGroupingKey(candidate), {
+            nameMs: nameTime.getTime(),
+            firstRaw,
+            lastRaw,
             offsetSec,
+            advancing: lastRaw > firstRaw,
             segments: splitAtDateSlips(records, offsetSec),
         });
     }
@@ -3165,7 +3334,24 @@ function applyGpsDateSlipCorrections(
     // decides its shift for this sweep.
     const desiredByRecord = new Map<GpsRecord, number>();
     for (const evidence of evidenceByCamera.values()) {
-        const offsets = evidence.map((entry) => entry.offsetSec).sort((a, b) => a - b);
+        const momentsByRaw = new Map<number, Set<number>>();
+        const noteRawMoment = (rawUnix: number, nameMs: number): void => {
+            let moments = momentsByRaw.get(rawUnix);
+            if (!moments) {
+                moments = new Set();
+                momentsByRaw.set(rawUnix, moments);
+            }
+            moments.add(nameMs);
+        };
+        for (const entry of evidence) {
+            noteRawMoment(entry.firstRaw, entry.nameMs);
+            if (entry.lastRaw !== entry.firstRaw) noteRawMoment(entry.lastRaw, entry.nameMs);
+        }
+        const voters = evidence.filter(
+            (entry) => entry.advancing || (momentsByRaw.get(entry.firstRaw)?.size ?? 0) <= 1,
+        );
+        const votePool = voters.length > 0 ? voters : evidence;
+        const offsets = votePool.map((entry) => entry.offsetSec).sort((a, b) => a - b);
         const centerSec = offsets[(offsets.length - 1) >> 1]!;
         for (const { segments } of evidence) {
             for (const segment of segments) {
@@ -3256,8 +3442,11 @@ export function rederiveStartUtcForCandidates(
             : nameTime;
     };
 
-    const staleGps = findStaleGpsCandidates(candidates, memoizedFilenameTime);
-    for (const candidate of candidates) candidate.hasStaleGps = staleGps.has(candidate);
+    const staleAnalysis = analyzeStaleGpsCandidates(candidates, memoizedFilenameTime);
+    for (const candidate of candidates) {
+        candidate.hasStaleGps = staleAnalysis.stale.has(candidate);
+        candidate.staleLeadingFix = staleAnalysis.staleLeadingFix.get(candidate);
+    }
 
     const tzSamples: TzSample[] = [];
     // Dedup by File IDENTITY, not basename: two DISTINCT files can share a
@@ -3281,6 +3470,7 @@ export function rederiveStartUtcForCandidates(
             mvhdNaiveUnix: c.createdUtc !== null ? c.createdUtc.getTime() / 1000 : null,
             durationSec: c.durationSec,
             lastGpsUnix: lastSyncedRecord(usableCandidateRecords(c))!.unixSeconds,
+            isTimelapse: c.isTimelapse,
         });
     }
     const tzByFingerprint = estimateTzByFingerprint(tzSamples, memoizedFilenameTime);
@@ -3348,8 +3538,9 @@ export function rederiveStartUtcForCandidates(
             cameraTimezoneOverrideSec: timezoneOverride,
         });
         anchors.set(c, derived);
-        const first = firstSyncedRecord(c.records);
-        const last = lastSyncedRecord(c.records);
+        const usable = usableCandidateRecords(c);
+        const first = firstSyncedRecord(usable);
+        const last = lastSyncedRecord(usable);
         const name = memoizedFilenameTime(vendorFile);
         if (
             // User preferences are not independent UTC evidence for automatic
@@ -3398,9 +3589,31 @@ export function rederiveStartUtcForCandidates(
         if (c.hasStaleGps && !hasRecoveryOffset) {
             const name = memoizedFilenameTime(c);
             if (name !== null) {
-                const offset = resolvePreciseClockOffsetForFile(recoveryRuns, scope, c, memoizedFilenameTime);
-                hasRecoveryOffset = offset !== null;
+                let offset = resolvePreciseClockOffsetForFile(recoveryRuns, scope, c, memoizedFilenameTime);
                 const naive = name.getTime() / 1000;
+                if (offset === null) {
+                    // A loaded carryover predecessor is a direct witness whose
+                    // tail ended on the stale fix. When fewer than
+                    // PRECISE_OFFSET_MIN_FILES healthy clips were loaded (e.g. a
+                    // few files around an incident), anchor the stale successor
+                    // on its witness's calibrated clock rather than jumping to
+                    // the browser's timezone. Without a witness a stale clip
+                    // still requires a full recovery run.
+                    const witness = staleAnalysis.carryoverWitness.get(c);
+                    if (witness && explicitCameraTimezone(witness.cameraTimezoneOverrideSec) === null) {
+                        const witnessAnchor = anchors.get(witness);
+                        const witnessName = memoizedFilenameTime(witness);
+                        if (
+                            witnessAnchor &&
+                            !witnessAnchor.isCameraClockOnly &&
+                            witnessName !== null &&
+                            Math.abs(naive - witnessName.getTime() / 1000) <= OFFSET_INHERIT_MAX_GAP_SEC
+                        ) {
+                            offset = witnessName.getTime() / 1000 - witnessAnchor.startUtc;
+                        }
+                    }
+                }
+                hasRecoveryOffset = offset !== null;
                 derived =
                     offset !== null
                         ? { startUtc: naive - offset, source: "name" }
@@ -3420,7 +3633,7 @@ export function rederiveStartUtcForCandidates(
             timezoneOverride ??
             (c.hasStaleGps && !hasRecoveryOffset ? null : (tzByFingerprint.get(scope)?.filenameTzSec ?? null));
         if (mvhdRejected && c.createdUtc !== null) {
-            const firstSynced = firstSyncedRecord(c.records);
+            const firstSynced = firstSyncedRecord(usableCandidateRecords(c));
             if (firstSynced) {
                 let deltas = mvhdRejects.get(c.fingerprint);
                 if (!deltas) {

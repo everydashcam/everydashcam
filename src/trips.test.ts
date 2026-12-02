@@ -2527,6 +2527,439 @@ describe("deriveStartUtc: run offset robustness", () => {
         const offset = resolvePreciseClockOffsetForFile(runs, "fp", makeVendorFile("0.mp4"), nameByFile);
         expect(offset).toBe(18_040); // 25240 excluded as >1h from the run median, not max=25240
     });
+
+    it("excludes a non-advancing frozen tail clip from inflating the run offset", () => {
+        const base = 1_796_054_400;
+        const zone = 3600;
+        const nameByFile = (vf: VendorFile): Date => {
+            const idx = Number(vf.file.name.replace(".mp4", ""));
+            return new Date((base + zone + idx * 60) * 1000);
+        };
+        const healthy = (idx: number, spanSec = 59): TzSample => ({
+            file: makeVendorFile(`${idx}.mp4`),
+            fingerprint: "fp",
+            firstGpsUnix: base + idx * 60,
+            lastGpsUnix: base + idx * 60 + spanSec,
+            mvhdNaiveUnix: null,
+            durationSec: 60,
+        });
+        // Clip 2 freezes at +29s; clip 3 (10s) repeats that frozen fix 31s early (delta = 3631).
+        const frozenTail: TzSample = {
+            file: makeVendorFile("3.mp4"),
+            fingerprint: "fp",
+            firstGpsUnix: base + 120 + 29,
+            lastGpsUnix: base + 120 + 29,
+            mvhdNaiveUnix: null,
+            durationSec: 10,
+        };
+        const runs = estimatePreciseClockOffsetByFingerprint(
+            [healthy(0), healthy(1), healthy(2, 29), frozenTail],
+            nameByFile,
+        );
+        expect(resolvePreciseClockOffsetForFile(runs, "fp", makeVendorFile("0.mp4"), nameByFile)).toBe(zone);
+    });
+
+    it("uses two-sided window consensus to reject both large and subtle early-GPS poisons", () => {
+        const base = 1_796_054_400;
+        const zone = 3600;
+        const nameByFile = (vf: VendorFile): Date => {
+            const idx = Number(vf.file.name.replace(".mp4", ""));
+            return new Date((base + zone + idx * 60) * 1000);
+        };
+        const healthy = (idx: number): TzSample => ({
+            file: makeVendorFile(`${idx}.mp4`),
+            fingerprint: "fp",
+            firstGpsUnix: base + idx * 60,
+            lastGpsUnix: base + idx * 60 + 59,
+            mvhdNaiveUnix: null,
+            durationSec: 60,
+        });
+
+        // Large (+20s) advancing early-GPS outlier (e.g. unstripped tunnel-exit clip).
+        const largePoison: TzSample = {
+            file: makeVendorFile("3.mp4"),
+            fingerprint: "fp",
+            firstGpsUnix: base + 180 - 20,
+            lastGpsUnix: base + 180 + 59,
+            mvhdNaiveUnix: null,
+            durationSec: 60,
+        };
+        const runsLarge = estimatePreciseClockOffsetByFingerprint(
+            [healthy(0), healthy(1), healthy(2), largePoison],
+            nameByFile,
+        );
+        expect(resolvePreciseClockOffsetForFile(runsLarge, "fp", makeVendorFile("0.mp4"), nameByFile)).toBe(zone);
+
+        // Subtle (+4s) poison within GPS_WINDOW_TOLERANCE_SEC=5 still fails tight excess scoring.
+        const subtlePoison: TzSample = {
+            file: makeVendorFile("3.mp4"),
+            fingerprint: "fp",
+            firstGpsUnix: base + 180 - 4,
+            lastGpsUnix: base + 180 + 59,
+            mvhdNaiveUnix: null,
+            durationSec: 60,
+        };
+        const runsSubtle = estimatePreciseClockOffsetByFingerprint(
+            [healthy(0), healthy(1), healthy(2), subtlePoison],
+            nameByFile,
+        );
+        expect(resolvePreciseClockOffsetForFile(runsSubtle, "fp", makeVendorFile("0.mp4"), nameByFile)).toBe(zone);
+    });
+
+    it("preserves MAX cold-start removal on timed realtime clips with 1s endpoint rounding and on time-lapse runs", () => {
+        const base = 1_796_054_400;
+        const offset = 3608;
+        const nameByFile = (vf: VendorFile): Date => {
+            const idx = Number(vf.file.name.replace(".mp4", ""));
+            return new Date((base + offset + idx * 60) * 1000);
+        };
+        // Clip 0 has 15s cold-start lag; clip 1 is warm with inclusive [0..61] endpoint rounding.
+        const realtimeRuns = estimatePreciseClockOffsetByFingerprint(
+            [
+                {
+                    file: makeVendorFile("0.mp4"),
+                    fingerprint: "fp",
+                    firstGpsUnix: base + 15,
+                    lastGpsUnix: base + 61,
+                    mvhdNaiveUnix: null,
+                    durationSec: 60,
+                },
+                {
+                    file: makeVendorFile("1.mp4"),
+                    fingerprint: "fp",
+                    firstGpsUnix: base + 60,
+                    lastGpsUnix: base + 121,
+                    mvhdNaiveUnix: null,
+                    durationSec: 60,
+                },
+            ],
+            nameByFile,
+        );
+        expect(resolvePreciseClockOffsetForFile(realtimeRuns, "fp", makeVendorFile("0.mp4"), nameByFile)).toBe(offset);
+
+        // Time-lapse run (GPS span 90s >> 6s video duration) falls back cleanly to MAX.
+        const timelapseRuns = estimatePreciseClockOffsetByFingerprint(
+            [
+                {
+                    file: makeVendorFile("0.mp4"),
+                    fingerprint: "fp-tl",
+                    firstGpsUnix: base + 10,
+                    lastGpsUnix: base + 100,
+                    mvhdNaiveUnix: null,
+                    durationSec: 6,
+                },
+                {
+                    file: makeVendorFile("1.mp4"),
+                    fingerprint: "fp-tl",
+                    firstGpsUnix: base + 60,
+                    lastGpsUnix: base + 150,
+                    mvhdNaiveUnix: null,
+                    durationSec: 6,
+                },
+            ],
+            nameByFile,
+        );
+        expect(resolvePreciseClockOffsetForFile(timelapseRuns, "fp-tl", makeVendorFile("0.mp4"), nameByFile)).toBe(
+            offset,
+        );
+    });
+
+    it("requires PRECISE_OFFSET_MIN_FILES after dropping a frozen 1-point tail, while keeping a fresh 1-point clip on a drifted clock", () => {
+        const base = Date.UTC(2026, 10, 30, 17, 0, 0) / 1000;
+        const nameOf = (naiveUnix: number, seq: number) => {
+            const iso = new Date(naiveUnix * 1000).toISOString();
+            return `${iso.slice(0, 4)}_${iso.slice(5, 7)}${iso.slice(8, 10)}_${iso.slice(11, 19).replaceAll(":", "")}_00000${seq}F.MP4`;
+        };
+        const mkClip = (naiveUnix: number, seq: number, fp: string, times: number[]) => {
+            const name = nameOf(naiveUnix, seq);
+            const c = makeCandidate({
+                name,
+                relativePath: `DCIM/Movie/${name}`,
+                startUtc: 0,
+                durationSec: 60,
+                channel: "front",
+                fingerprint: fp,
+                recordingMode: "normal",
+                records: times.map((t) => makeRecord(t)),
+            });
+            c.createdUtc = null;
+            return c;
+        };
+
+        // Case 1: clip 0 has 20s cold-start lag (0:20..0:59), clip 1 repeats frozen 0:59.
+        // Clip 1 did not advance past clip 0, leaving only 1 clip -> no run emitted.
+        const frozenRuns = estimatePreciseClockOffsetByFingerprint(
+            [
+                {
+                    file: makeVendorFile(nameOf(base, 1)),
+                    fingerprint: "fp-frozen-pair",
+                    firstGpsUnix: base + 20,
+                    lastGpsUnix: base + 59,
+                    mvhdNaiveUnix: null,
+                    durationSec: 60,
+                },
+                {
+                    file: makeVendorFile(nameOf(base + 60, 2)),
+                    fingerprint: "fp-frozen-pair",
+                    firstGpsUnix: base + 59,
+                    lastGpsUnix: base + 59,
+                    mvhdNaiveUnix: null,
+                    durationSec: 60,
+                },
+            ],
+            classifyFilenameTime,
+        );
+        expect(frozenRuns.size, "one surviving progressed clip cannot emit a run").toBe(0);
+
+        // Case 2: camera clock +30s fast (no mvhd); clip 0 has 20s cold-start lag
+        // (0:20..0:59), clip 1 has one FRESH live fix at 1:00 (> 0:59).
+        const drift = 30;
+        const c0 = mkClip(
+            base + drift,
+            1,
+            "fp-fresh-1pt",
+            Array.from({ length: 40 }, (_, i) => base + 20 + i),
+        );
+        const c1 = mkClip(base + 60 + drift, 2, "fp-fresh-1pt", [base + 60]);
+        rederiveStartUtcForCandidates([c0, c1], classifyFilenameTime);
+        expect([c0.startUtc, c1.startUtc], "fresh 1-point clip recovers +30s clock drift").toEqual([base, base + 60]);
+        expect(groupTrips([c0, c1]), "drifted 2-clip drive stays one trip").toHaveLength(1);
+
+        // Case 3: cold-start 1-point OPENER at 0:59 followed by warm clip 1 (1:00..1:59)
+        // on a drifted clock (+30s fast and -30s slow).
+        for (const clockDrift of [30, -30]) {
+            const fp = `fp-cold-opener-${clockDrift}`;
+            const opener = mkClip(base + clockDrift, 1, fp, [base + 59]);
+            const next = mkClip(
+                base + 60 + clockDrift,
+                2,
+                fp,
+                Array.from({ length: 60 }, (_, i) => base + 60 + i),
+            );
+            rederiveStartUtcForCandidates([opener, next], classifyFilenameTime);
+            expect([opener.startUtc, next.startUtc], `cold opener recovers ${clockDrift}s clock drift`).toEqual([
+                base,
+                base + 60,
+            ]);
+            expect(
+                groupTrips([opener, next]),
+                `drifted 2-clip cold start (${clockDrift}s) stays one trip`,
+            ).toHaveLength(1);
+        }
+
+        // Case 4: FROZEN 1-point opener from before clip 0 (-30s or -1800s) + warm
+        // clip 1 must NOT be corroborated (otherwise its smaller tail excess could
+        // tie-break and poison the run offset).
+        for (const staleAge of [30, 1800]) {
+            const frozenOpenerRuns = estimatePreciseClockOffsetByFingerprint(
+                [
+                    {
+                        file: makeVendorFile(nameOf(base, 1)),
+                        fingerprint: `fp-frozen-opener-${staleAge}`,
+                        firstGpsUnix: base - staleAge,
+                        lastGpsUnix: base - staleAge,
+                        mvhdNaiveUnix: null,
+                        durationSec: 60,
+                    },
+                    {
+                        file: makeVendorFile(nameOf(base + 60, 2)),
+                        fingerprint: `fp-frozen-opener-${staleAge}`,
+                        firstGpsUnix: base + 60,
+                        lastGpsUnix: base + 119,
+                        mvhdNaiveUnix: null,
+                        durationSec: 60,
+                    },
+                ],
+                classifyFilenameTime,
+            );
+            expect(frozenOpenerRuns.size, `frozen 1-point opener (-${staleAge}s) must not emit a run`).toBe(0);
+        }
+
+        // Case 5: 1-point opener repeated into clip 1 (frozen carryover) cannot count
+        // as a fresh opener even when clip 2 advances later.
+        const repeatedOpenerRuns = estimatePreciseClockOffsetByFingerprint(
+            [
+                {
+                    file: makeVendorFile(nameOf(base, 1)),
+                    fingerprint: "fp-repeated-opener",
+                    firstGpsUnix: base + 59,
+                    lastGpsUnix: base + 59,
+                    mvhdNaiveUnix: null,
+                    durationSec: 60,
+                },
+                {
+                    file: makeVendorFile(nameOf(base + 60, 2)),
+                    fingerprint: "fp-repeated-opener",
+                    firstGpsUnix: base + 59,
+                    lastGpsUnix: base + 59,
+                    mvhdNaiveUnix: null,
+                    durationSec: 60,
+                },
+                {
+                    file: makeVendorFile(nameOf(base + 120, 3)),
+                    fingerprint: "fp-repeated-opener",
+                    firstGpsUnix: base + 120,
+                    lastGpsUnix: base + 179,
+                    mvhdNaiveUnix: null,
+                    durationSec: 60,
+                },
+            ],
+            classifyFilenameTime,
+        );
+        expect(repeatedOpenerRuns.size, "repeated 1-point opener + frozen clip 1 leave only 1 fresh clip").toBe(0);
+    });
+
+    it("excludes explicitly marked time-lapse clips with short GPS tracks from realtime window scoring", () => {
+        const base = 1_796_054_400;
+        const nameByFile = (vf: VendorFile): Date => {
+            const idx = Number(vf.file.name.replace(".mp4", ""));
+            // 90s real spacing per 10s time-lapse clip.
+            return new Date((base + idx * 90) * 1000);
+        };
+        const runs = estimatePreciseClockOffsetByFingerprint(
+            [
+                {
+                    file: makeVendorFile("0.mp4"),
+                    fingerprint: "fp-tl-short",
+                    firstGpsUnix: base,
+                    lastGpsUnix: base + 5,
+                    mvhdNaiveUnix: null,
+                    durationSec: 10,
+                    isTimelapse: true,
+                },
+                {
+                    file: makeVendorFile("1.mp4"),
+                    fingerprint: "fp-tl-short",
+                    firstGpsUnix: base + 90 + 15,
+                    lastGpsUnix: base + 90 + 20,
+                    mvhdNaiveUnix: null,
+                    durationSec: 10,
+                    isTimelapse: true,
+                },
+                {
+                    file: makeVendorFile("2.mp4"),
+                    fingerprint: "fp-tl-short",
+                    firstGpsUnix: base + 180 + 15,
+                    lastGpsUnix: base + 180 + 20,
+                    mvhdNaiveUnix: null,
+                    durationSec: 10,
+                    isTimelapse: true,
+                },
+            ],
+            nameByFile,
+        );
+        expect(resolvePreciseClockOffsetForFile(runs, "fp-tl-short", makeVendorFile("0.mp4"), nameByFile)).toBe(0);
+    });
+
+    it("does not let a disqualified over-long GPS clip win a tie over short-GPS realtime clips", () => {
+        const base = 1_796_054_400;
+        const nameByFile = (vf: VendorFile): Date => {
+            const idx = Number(vf.file.name.replace(".mp4", ""));
+            return new Date((base + idx * 60) * 1000);
+        };
+        const runs = estimatePreciseClockOffsetByFingerprint(
+            [
+                // Two healthy 60s clips with GPS covering 0..30s (delta = 0).
+                {
+                    file: makeVendorFile("0.mp4"),
+                    fingerprint: "fp",
+                    firstGpsUnix: base,
+                    lastGpsUnix: base + 30,
+                    mvhdNaiveUnix: null,
+                    durationSec: 60,
+                },
+                {
+                    file: makeVendorFile("1.mp4"),
+                    fingerprint: "fp",
+                    firstGpsUnix: base + 60,
+                    lastGpsUnix: base + 90,
+                    mvhdNaiveUnix: null,
+                    durationSec: 60,
+                },
+                // Third clip has impossible 79s span (-20..59s, delta = +20), excluded from timed.
+                {
+                    file: makeVendorFile("2.mp4"),
+                    fingerprint: "fp",
+                    firstGpsUnix: base + 120 - 20,
+                    lastGpsUnix: base + 120 + 59,
+                    mvhdNaiveUnix: null,
+                    durationSec: 60,
+                },
+            ],
+            nameByFile,
+        );
+        expect(resolvePreciseClockOffsetForFile(runs, "fp", makeVendorFile("0.mp4"), nameByFile)).toBe(0);
+    });
+
+    it("does not let an over-long GPS clip pick the offset when too few clips remain for scoring", () => {
+        const base = 1_796_054_400;
+        const zone = 3600;
+        const nameByFile = (vf: VendorFile): Date => {
+            const idx = Number(vf.file.name.replace(".mp4", ""));
+            return new Date((base + zone + idx * 60) * 1000);
+        };
+        const runs = estimatePreciseClockOffsetByFingerprint(
+            [
+                // Tunnel exit without its predecessor: a fix 30s before the
+                // clip plus live GPS to 59s spans 89s of a 60s video.
+                {
+                    file: makeVendorFile("0.mp4"),
+                    fingerprint: "fp",
+                    firstGpsUnix: base - 30,
+                    lastGpsUnix: base + 59,
+                    mvhdNaiveUnix: null,
+                    durationSec: 60,
+                },
+                {
+                    file: makeVendorFile("1.mp4"),
+                    fingerprint: "fp",
+                    firstGpsUnix: base + 60,
+                    lastGpsUnix: base + 119,
+                    mvhdNaiveUnix: null,
+                    durationSec: 60,
+                },
+            ],
+            nameByFile,
+        );
+        expect(runs.has("fp"), "one plausible clip cannot corroborate a run").toBe(false);
+    });
+
+    it("emits no offset for a run whose GPS time never advances", () => {
+        const base = 1_796_054_400;
+        const zone = 3600;
+        const nameByFile = (vf: VendorFile): Date => {
+            const idx = Number(vf.file.name.replace(".mp4", ""));
+            return new Date((base + zone + idx * 60) * 1000);
+        };
+        const healthy = (idx: number): TzSample => ({
+            file: makeVendorFile(`${idx}.mp4`),
+            fingerprint: "fp",
+            firstGpsUnix: base + idx * 60,
+            lastGpsUnix: base + idx * 60 + 59,
+            mvhdNaiveUnix: null,
+            durationSec: 60,
+        });
+        // An hour later the camera boots into a stuck buffer: every clip
+        // repeats one fix, so no clip shows the clock.
+        const frozenFix = base + 3000;
+        const frozen = (idx: number): TzSample => ({
+            file: makeVendorFile(`${idx}.mp4`),
+            fingerprint: "fp",
+            firstGpsUnix: frozenFix,
+            lastGpsUnix: frozenFix,
+            mvhdNaiveUnix: null,
+            durationSec: 60,
+        });
+        const runs = estimatePreciseClockOffsetByFingerprint(
+            [healthy(0), healthy(1), frozen(60), frozen(61), frozen(62)],
+            nameByFile,
+        );
+        expect(runs.get("fp"), "only the healthy run is emitted").toHaveLength(1);
+        expect(
+            resolvePreciseClockOffsetForFile(runs, "fp", makeVendorFile("61.mp4"), nameByFile),
+            "frozen clips inherit the neighboring healthy run",
+        ).toBe(zone);
+    });
 });
 
 // The A810 regression: the RTC offset is NOT constant across a multi-day

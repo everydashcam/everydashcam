@@ -677,6 +677,7 @@ async function ingestFilesInternal(
                     mvhdNaiveUnix: c.createdUtc !== null ? c.createdUtc.getTime() / 1000 : null,
                     durationSec: c.durationSec,
                     lastGpsUnix: lastSyncedRecord(usableCandidateRecords(c))!.unixSeconds,
+                    isTimelapse: c.isTimelapse,
                 });
                 seen.add(c.file);
             }
