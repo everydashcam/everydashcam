@@ -42,11 +42,13 @@
 // for a whole second - records are deduped to the first per unixSeconds.
 
 import { type GpsRecord, MPH_TO_MS, type ParsedRecords, type VendorFile } from "../types.js";
+import { findByteSequence, matchesBytesAt } from "./byte-search.js";
 import { isDashcamYear, utcMillisecondsFromParts } from "./calendar.js";
 import { loadTrackSampleBuffers, type Mp4Index, type TrackInfo } from "./mp4-index.js";
 
 // Decoder anchor; in every known record it sits at sample offset 0x48.
-const MAGIC = "OFNIMMASSAMM";
+const MAGIC_BYTES = new TextEncoder().encode("OFNIMMASSAMM");
+const SAMM_BYTES = new TextEncoder().encode("SAMM");
 
 // ExifTool's validation gate (QuickTimeStream.pl:3585):
 //   /^FMAS\0\0\0\0.{72}SAMM.{36}A/s  and  length >= 160
@@ -60,23 +62,6 @@ const GATE_OFF_STATUS = 120;
 // '^FMAS\0\0\0\0' (QuickTimeStream.pl:196-201).
 const FMAS_PREFIX = [0x46, 0x4d, 0x41, 0x53, 0, 0, 0, 0];
 
-/** True when ASCII `text` sits at `offset` of the view (bounds-checked). */
-function asciiAt(dv: DataView, offset: number, text: string): boolean {
-    if (offset < 0 || offset + text.length > dv.byteLength) return false;
-    for (let i = 0; i < text.length; i++) {
-        if (dv.getUint8(offset + i) !== text.charCodeAt(i)) return false;
-    }
-    return true;
-}
-
-/** Offset of the 'OFNIMMASSAMM' magic in the sample, or -1. */
-function findMagic(dv: DataView): number {
-    for (let i = 0; i + MAGIC.length <= dv.byteLength; i++) {
-        if (asciiAt(dv, i, MAGIC)) return i;
-    }
-    return -1;
-}
-
 /**
  * Strict marker: the sample opens with the 8-byte 'FMAS\0\0\0\0' prefix.
  * Deliberately ONLY the prefix (ExifTool's dispatch condition) - a secondary
@@ -84,11 +69,7 @@ function findMagic(dv: DataView): number {
  * the prefix-less-N4 premise behind it is unsupported by either source.
  */
 export function hasFmasFirstSamplePrefix(bytes: Uint8Array): boolean {
-    if (bytes.byteLength < FMAS_PREFIX.length) return false;
-    for (let i = 0; i < FMAS_PREFIX.length; i++) {
-        if (bytes[i] !== FMAS_PREFIX[i]) return false;
-    }
-    return true;
+    return matchesBytesAt(bytes, 0, FMAS_PREFIX);
 }
 
 /**
@@ -100,14 +81,11 @@ export function hasFmasFirstSamplePrefix(bytes: Uint8Array): boolean {
 export function decodeFmasSample(dv: DataView, mp4Filename: string): GpsRecord | null {
     // ExifTool parity gate (see GATE_* above).
     if (dv.byteLength < GATE_MIN_LEN) return null;
-    if (!asciiAt(dv, 0, "FMAS")) return null;
-    for (let i = 4; i < 8; i++) {
-        if (dv.getUint8(i) !== 0) return null;
-    }
-    if (!asciiAt(dv, GATE_OFF_SAMM, "SAMM")) return null;
+    if (!matchesBytesAt(dv, 0, FMAS_PREFIX)) return null;
+    if (!matchesBytesAt(dv, GATE_OFF_SAMM, SAMM_BYTES)) return null;
     if (dv.getUint8(GATE_OFF_STATUS) !== 0x41 /* 'A' */) return null;
 
-    const magic = findMagic(dv);
+    const magic = findByteSequence(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength), MAGIC_BYTES);
     if (magic < 0) return null;
     if (magic + 64 > dv.byteLength) return null; // fields end at magic+63
 

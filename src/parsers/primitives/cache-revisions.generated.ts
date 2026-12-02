@@ -19,7 +19,7 @@ export const VIDEO_EMBEDDED_PRIMITIVE_CACHE_REVISIONS = [
     { id: "nextbase-gdat", revision: "9aac44ae770307e5" },
     { id: "gpmf", revision: "317d9f5a80a04dec" },
     { id: "wolfbox-gpmd", revision: "c963a17f1b41845d" },
-    { id: "vantrue-fmas", revision: "89cc5cdb660ea462" },
+    { id: "vantrue-fmas", revision: "2b7e192c3c0c0986" },
     { id: "rove-gpmd", revision: "367f600644b5e06a" },
     { id: "rove-ssmd", revision: "2a31b3cfed29c644" },
     { id: "sstar-ssmd", revision: "f897f2bf02b3f856" },
