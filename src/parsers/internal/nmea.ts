@@ -28,6 +28,7 @@
 
 import { createLogger } from "../../log.js";
 import { type GpsRecord, KNOTS_TO_MS, type ParsedRecords, type SkippedLine } from "../types.js";
+import { median } from "./median.js";
 import { utcMillisecondsFromParts } from "./calendar.js";
 import { type CoordinateAxis, ddmmToDegrees, isCoordinateInRange } from "./ddmm.js";
 
@@ -218,14 +219,6 @@ function removeAccelDcBias(targets: Set<GpsRecord>): void {
         r.accelYg -= medY;
         r.accelZg -= medZ;
     }
-}
-
-/** Median of a numeric array (average of the two middle values for even n). */
-function median(values: number[]): number {
-    if (values.length === 0) return 0;
-    const sorted = [...values].sort((a, b) => a - b);
-    const mid = sorted.length >> 1;
-    return sorted.length % 2 === 0 ? (sorted[mid - 1]! + sorted[mid]!) / 2 : sorted[mid]!;
 }
 
 /**

@@ -14,6 +14,7 @@ import { throwIfCancelled } from "../../abort-signals.js";
 import { createLogger } from "../../log.js";
 import { isValidGpsFix } from "../../parser.js";
 import { OPENPILOT_GPS_OWNER_STREAMS, type OpenpilotFileName, parseOpenpilotFileName } from "../filename/_patterns.js";
+import { median } from "../internal/median.js";
 import { OPENPILOT_FRAME_RATE } from "../internal/openpilot.js";
 import { type OpenpilotCameraStream, type OpenpilotLog, decodeOpenpilotLog } from "../internal/openpilot-log.js";
 import { inflateZstdPrefix } from "../internal/zstd-prefix.js";
@@ -149,12 +150,6 @@ function bootToUnixOffsetNs(decoded: OpenpilotLog): number | null {
         .filter((sample) => sample.isValid && sample.unixNanos / 1e9 >= MIN_PLAUSIBLE_UNIX_SEC)
         .map((sample) => sample.unixNanos - sample.monoNs);
     return fromClock.length > 0 ? median(fromClock) : null;
-}
-
-function median(values: number[]): number {
-    const sorted = [...values].sort((a, b) => a - b);
-    const mid = sorted.length >> 1;
-    return sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
 }
 
 /**
