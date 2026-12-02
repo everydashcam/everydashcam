@@ -7,10 +7,10 @@
 // complete box (header + payload). Composition via concat. Sizes are computed
 // up front, big-endian.
 
-import { concat } from "../bytes.js";
+import { concat, u8, u16, u32 } from "../bytes.js";
 
 // Re-exported so existing importers (gpmd-inject, tests) keep their import site.
-export { concat };
+export { concat, u8, u16, u32 };
 
 const ENC = new TextEncoder();
 
@@ -36,19 +36,6 @@ export function fullBox(type: string, version: number, flags: number, payload: U
     return box(type, [header, data]);
 }
 
-export function u8(v: number): Uint8Array {
-    return new Uint8Array([v & 0xff]);
-}
-export function u16(v: number): Uint8Array {
-    const b = new Uint8Array(2);
-    new DataView(b.buffer).setUint16(0, v, false);
-    return b;
-}
-export function u32(v: number): Uint8Array {
-    const b = new Uint8Array(4);
-    new DataView(b.buffer).setUint32(0, v, false);
-    return b;
-}
 /** Four ASCII characters for FourCC; no null terminator needed. */
 export function fourCC(code: string): Uint8Array {
     if (code.length !== 4) throw new Error(`fourCC must be 4 chars: ${code}`);

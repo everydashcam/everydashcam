@@ -14,3 +14,22 @@ export function concat(parts: Uint8Array[]): Uint8Array {
     }
     return out;
 }
+
+/** Single unsigned byte. */
+export function u8(v: number): Uint8Array {
+    return new Uint8Array([v & 0xff]);
+}
+
+/** Big-endian 16-bit unsigned integer. */
+export function u16(v: number): Uint8Array {
+    const b = new Uint8Array(2);
+    new DataView(b.buffer).setUint16(0, v, false);
+    return b;
+}
+
+/** Big-endian 32-bit unsigned integer. */
+export function u32(v: number): Uint8Array {
+    const b = new Uint8Array(4);
+    new DataView(b.buffer).setUint32(0, v, false);
+    return b;
+}

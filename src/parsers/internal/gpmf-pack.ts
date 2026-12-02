@@ -42,7 +42,7 @@
 // KLV payload is padded to a multiple of 4 bytes.
 
 import { hasSpeed } from "../../gps-telemetry.js";
-import { concat } from "../../bytes.js";
+import { concat, u16, u32 } from "../../bytes.js";
 import { isValidGpsFix } from "../../parser.js";
 import type { GpsRecord } from "../types.js";
 import { type ContentSpan, type TripTimeline, wallToContentSecIfCovered, contentToWallUtc } from "../../trips.js";
@@ -196,7 +196,7 @@ function packDeviceSample(inSecond: GpsRecord[], secondStartUtc: number, writeAc
     }
 
     const devcChildren = concat([
-        packKlv("DVID", "L", 4, 1, u32be(1)),
+        packKlv("DVID", "L", 4, 1, u32(1)),
         packStringKlv("DVNM", "everydashcam"),
         ...streams,
     ]);
@@ -255,9 +255,9 @@ function packGpsStream(inSecond: GpsRecord[], secondStartUtc: number): Uint8Arra
         // sampleSize×repeat bytes and strips trailing nulls).
         packKlv("GPSU", "c", gpsuPayload.byteLength, 1, gpsuPayload),
         // GPSF: type='L' uint32.
-        packKlv("GPSF", "L", 4, 1, u32be(fixQuality)),
+        packKlv("GPSF", "L", 4, 1, u32(fixQuality)),
         // GPSP: type='S' uint16.
-        packKlv("GPSP", "S", 2, 1, u16be(GPSP_DEFAULT)),
+        packKlv("GPSP", "S", 2, 1, u16(GPSP_DEFAULT)),
         // UNIT: sampleSize = max unit string length (3 for "m/s" / "deg"),
         // repeat = number of units. Each entry is right-padded with nuls.
         packKlv("UNIT", "c", 3, 5, encodeUnitArray(["deg", "deg", "m", "m/s", "m/s"], 3)),
@@ -427,16 +427,4 @@ function encodeGpsuTimestamp(unixSeconds: number): Uint8Array {
     const ss = String(d.getUTCSeconds()).padStart(2, "0");
     const ms = String(d.getUTCMilliseconds()).padStart(3, "0");
     return new TextEncoder().encode(`${yy}${mm}${dd}${hh}${mi}${ss}.${ms}`);
-}
-
-function u16be(v: number): Uint8Array {
-    const b = new Uint8Array(2);
-    new DataView(b.buffer).setUint16(0, v, false);
-    return b;
-}
-
-function u32be(v: number): Uint8Array {
-    const b = new Uint8Array(4);
-    new DataView(b.buffer).setUint32(0, v, false);
-    return b;
 }
