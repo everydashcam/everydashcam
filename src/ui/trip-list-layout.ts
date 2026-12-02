@@ -140,8 +140,13 @@ export function foldParkingRuns(
 
 const pad2 = (value: number): string => String(value).padStart(2, "0");
 
+/** Canonical layout key for a calendar day (`d:YYYY-MM-DD`, 0-based `month0`). */
+export function tripDayKeyFromParts(year: number, month0: number, day: number): string {
+    return `d:${year}-${pad2(month0 + 1)}-${pad2(day)}`;
+}
+
 function dayKey(date: Date): string {
-    return `d:${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}`;
+    return tripDayKeyFromParts(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
 }
 
 /** The trip's own display-clock day, which can differ from its parking run's day. */

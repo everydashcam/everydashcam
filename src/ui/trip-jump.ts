@@ -10,6 +10,7 @@ import { formatMonthYear, formatWeekday } from "./date-format.js";
 import { formatDayHeading } from "./format.js";
 import { buildLucideIcon } from "./icons.js";
 import { createPopover } from "./popover-lifecycle.js";
+import { tripDayKeyFromParts } from "./trip-list-layout.js";
 
 /** One day section of the rendered list, summarized for the calendar. */
 export interface TripListDayStats {
@@ -107,13 +108,12 @@ function render(): void {
         label.setAttribute("aria-hidden", "true");
         grid.appendChild(label);
     }
-    const pad = (value: number): string => String(value).padStart(2, "0");
     for (const cell of monthGridCells(year, month, weekStart)) {
         if (cell === null) {
             grid.appendChild(element("span", "trip-jump__blank"));
             continue;
         }
-        const key = `d:${year}-${pad(month + 1)}-${pad(cell)}`;
+        const key = tripDayKeyFromParts(year, month, cell);
         const stats = byKey.get(key);
         const button = element("button", "trip-jump__day");
         button.type = "button";
