@@ -711,8 +711,9 @@ const FREA_VER_READ_CAP = 64;
  *
  * Child layout is standard size+type boxes (ExifTool processes
  * %Image::ExifTool::Kodak::frea with the regular MOV walker, Kodak.pm:
- * 2976-2989, v13.59). A largesize (size==1) or otherwise corrupt child
- * header stops the walk - degrading to null, which just disables the
+ * 2976-2989, v13.59). Reads only 8 bytes per child header (extending to 16
+ * bytes only when size==1) so thumbnail payloads stay untouched. A corrupt
+ * child header stops the walk - degrading to null, which just disables the
  * Rexing gate. Returns the trimmed version string, or null.
  */
 async function readKodakVersionFromFrea(
@@ -723,8 +724,16 @@ async function readKodakVersionFromFrea(
     let pos = frea.offset + frea.headerSize;
     try {
         for (let i = 0; i < FREA_MAX_CHILDREN && pos + 8 <= end; i++) {
-            const headerBuf = await file.slice(pos, Math.min(pos + 16, end)).arrayBuffer();
-            const child = readMp4BoxHeader(new DataView(headerBuf), 0, end - pos);
+            const headBuf = await file.slice(pos, pos + 8).arrayBuffer();
+            if (headBuf.byteLength < 8) return null;
+            let dv = new DataView(headBuf);
+            if (dv.getUint32(0) === 1) {
+                if (pos + 16 > end) return null;
+                const extBuf = await file.slice(pos, pos + 16).arrayBuffer();
+                if (extBuf.byteLength < 16) return null;
+                dv = new DataView(extBuf);
+            }
+            const child = readMp4BoxHeader(dv, 0, end - pos);
             if (!child) return null;
             if (child.type === "ver ") {
                 const payloadLen = Math.min(child.size - child.headerSize, FREA_VER_READ_CAP);

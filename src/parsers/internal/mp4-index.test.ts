@@ -136,11 +136,20 @@ describe("buildMp4Index: kodakVersion from frea/'ver '", () => {
         }
     });
 
-    it("ver after thma is still found (header-walk skips, does not stop)", async () => {
-        const children = [box("thma", new Uint8Array(0x1000).fill(0xee)), box("ver ", ascii("2.00.001"))];
+    it("ver after thma is still found without reading the thma payload", async () => {
+        const thmaPayload = new Uint8Array(0x1000).fill(0xee);
+        const children = [box("thma", thmaPayload), box("ver ", ascii("2.00.001"))];
         const bytes = concatBytes([FTYP, freaBox(children)]);
-        const index = await buildMp4Index(new File([bytes], "k.mp4"), { probeBytes: 0 });
+        const file = new TrackingFile([bytes], "k.mp4");
+        const index = await buildMp4Index(file, { probeBytes: 0 });
         expect(index.kodakVersion).toBe("2.00.001");
+
+        const thmaPayloadStart = FTYP.length + 8 + 8;
+        const thmaPayloadEnd = thmaPayloadStart + thmaPayload.length;
+        for (const [start, end] of file.readRanges) {
+            const overlaps = start < thmaPayloadEnd && end > thmaPayloadStart;
+            expect(overlaps, `read [${start}, ${end}) must not touch thma payload`).toBe(false);
+        }
     });
 
     it("no frea, frea without ver, or corrupt child header -> null", async () => {
