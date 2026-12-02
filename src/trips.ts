@@ -2776,7 +2776,7 @@ function snapTz(deltaSec: number): number {
 }
 
 /** Interprets UTC fields as a wall clock in the browser's local zone. */
-function localUnixFromNaiveClock(naiveUnixSec: number): number {
+export function localUnixFromNaiveClock(naiveUnixSec: number): number {
     const clock = new Date(naiveUnixSec * 1000);
     return (
         new Date(
