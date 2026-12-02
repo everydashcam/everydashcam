@@ -1,4 +1,4 @@
-import type { TrackBox } from "./track-guards.js";
+import { boxVisibleFraction, type TrackBox } from "./track-guards.js";
 import {
     buildAppearanceSample,
     type AppearanceSample,
@@ -105,9 +105,7 @@ export class TrackTextureReference {
             box.h <= 0
         )
             return false;
-        const visibleW = Math.max(0, Math.min(frameW, box.x + box.w) - Math.max(0, box.x));
-        const visibleH = Math.max(0, Math.min(frameH, box.y + box.h) - Math.max(0, box.y));
-        return (visibleW * visibleH) / (box.w * box.h) >= MIN_VISIBLE_FRACTION;
+        return boxVisibleFraction(box, frameW, frameH) >= MIN_VISIBLE_FRACTION;
     }
 
     rejects(candidate: TextureSample | null): boolean {
