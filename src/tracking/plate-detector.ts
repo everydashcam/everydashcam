@@ -16,7 +16,7 @@
 // Runs in a worker. No logging - per-frame hot path.
 
 import type { OrtAssets } from "./ort-assets.js";
-import type { RawDetection } from "./detect-common.js";
+import { collectYolo5Detections, type RawDetection } from "./detect-common.js";
 import type { OrtRuntime } from "./ort-runtime.js";
 import { type DetectionTileOutput, TiledDetector } from "./tiled-detector.js";
 
@@ -32,24 +32,9 @@ export function collectPlateDetections(
     { data, dims, lb, tile, scoreMin = PLATE_SCORE_MIN }: DetectionTileOutput,
     detections: RawDetection[],
 ): void {
-    const n = dims[2]!;
-    for (let i = 0; i < n; i++) {
-        const score = data[4 * n + i]!;
-        if (!(score >= scoreMin)) continue;
-        const cx = data[i]!;
-        const cy = data[n + i]!;
-        const w = data[2 * n + i]!;
-        const h = data[3 * n + i]!;
-        // Frame-relative size cannot distinguish a close or cropped plate from
-        // a whole-car false positive without knowing the camera geometry.
-        detections.push({
-            x: (cx - w / 2 - lb.dx) / lb.scale + tile.sx,
-            y: (cy - h / 2 - lb.dy) / lb.scale + tile.sy,
-            w: w / lb.scale,
-            h: h / lb.scale,
-            score,
-        });
-    }
+    // Frame-relative size cannot distinguish a close or cropped plate from
+    // a whole-car false positive without knowing the camera geometry.
+    collectYolo5Detections(data, dims, lb, tile, scoreMin, detections);
 }
 
 export function createPlateDetector(runtime: OrtRuntime, modelUrl: string, assets: OrtAssets): Promise<TiledDetector> {

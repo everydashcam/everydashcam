@@ -119,6 +119,34 @@ export function packRgbPlanarNormalized(rgba: Uint8ClampedArray, target: Float32
     }
 }
 
+/** Decodes a channels-first [1, 5, N] YOLO output (cx, cy, w, h, score in
+ *  input pixels) into frame-pixel detections at or above `scoreMin`. */
+export function collectYolo5Detections(
+    data: ArrayLike<number>,
+    dims: readonly number[],
+    lb: LetterboxMap,
+    tile: TileRect,
+    scoreMin: number,
+    detections: RawDetection[],
+): void {
+    const n = dims[2]!;
+    for (let i = 0; i < n; i++) {
+        const score = data[4 * n + i]!;
+        if (!(score >= scoreMin)) continue;
+        const cx = data[i]!;
+        const cy = data[n + i]!;
+        const w = data[2 * n + i]!;
+        const h = data[3 * n + i]!;
+        detections.push({
+            x: (cx - w / 2 - lb.dx) / lb.scale + tile.sx,
+            y: (cy - h / 2 - lb.dy) / lb.scale + tile.sy,
+            w: w / lb.scale,
+            h: h / lb.scale,
+            score,
+        });
+    }
+}
+
 /** Intersection-over-union of two frame-pixel boxes. */
 export function iouOf(a: RawDetection, b: RawDetection): number {
     return rectangleIou(a.x, a.y, a.w, a.h, b.x, b.y, b.w, b.h);
