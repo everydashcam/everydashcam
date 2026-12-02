@@ -1224,8 +1224,6 @@ export const frDict = {
     "portable.startupFailed": "Impossible d’ouvrir everydashcam. Télécharge à nouveau le fichier ou ouvre la version complète.",
     "portable.javascriptRequired": "Active JavaScript pour ouvrir ce fichier.",
     "portable.open.title": "Ouvre tes enregistrements",
-    "portable.beta.description": "Cette version est expérimentale et peut présenter des problèmes. Écris-moi par e-mail si quelque chose ne fonctionne pas.",
-    "portable.beta": "Bêta",
     "portable.map.description": "La carte se charge automatiquement quand tu es en ligne. Si elle ne peut pas se charger, l’itinéraire reste visible.",
     "portable.label": "Version hors ligne",
     "portable.notice": "Le fond de carte nécessite une connexion. La détection automatique des plaques et des visages et le suivi des objets sont dans la version complète.",

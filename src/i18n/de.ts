@@ -1222,8 +1222,6 @@ export const deDict = {
     "portable.startupFailed": "everydashcam lässt sich nicht öffnen. Lade die Datei erneut herunter oder öffne die Vollversion.",
     "portable.javascriptRequired": "Aktiviere JavaScript, um diese Datei zu öffnen.",
     "portable.open.title": "Öffne deine Aufnahmen",
-    "portable.beta.description": "Diese Version ist experimentell und kann Fehler enthalten. Schreib mir per E-Mail, wenn etwas nicht funktioniert.",
-    "portable.beta": "Beta",
     "portable.map.description": "Mit Internetverbindung lädt die Karte automatisch. Ist sie nicht verfügbar, bleibt die Route sichtbar.",
     "portable.label": "Offline-Version",
     "portable.notice": "Kartenhintergründe brauchen eine Verbindung. Automatische Kennzeichen- und Gesichtserkennung sowie Objektverfolgung gibt es in der Vollversion.",

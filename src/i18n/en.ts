@@ -1224,8 +1224,6 @@ export const enDict = {
     "portable.startupFailed": "Couldn’t open everydashcam. Download the file again or open the full version.",
     "portable.javascriptRequired": "Turn on JavaScript to open this file.",
     "portable.open.title": "Open your recordings",
-    "portable.beta.description": "This version is experimental and may have issues. Tell me what went wrong by email.",
-    "portable.beta": "Beta",
     "portable.map.description": "The map loads automatically when you’re online. If it can’t load, the route stays visible.",
     "portable.label": "Offline edition",
     "portable.notice": "Map backgrounds need a connection. Automatic plate and face detection and object following are in the full version.",

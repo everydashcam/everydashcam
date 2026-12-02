@@ -464,16 +464,7 @@
         <!-- Spacer pushes the rest of the topbar to the right.
              Replaces the old #status text element (now via notifications). -->
         <!-- portable-only:start -->
-        <div class="portable-identity">
-            <span class="portable-edition" data-i18n="portable.label">Offline edition</span>
-            <details class="portable-beta">
-                <summary data-i18n="portable.beta">Beta</summary>
-                <div class="portable-beta-popover">
-                    <p data-i18n="portable.beta.description">This version is experimental and may have issues. Tell me what went wrong by email.</p>
-                    <a href="mailto:feedback@everydashcam.app">feedback@everydashcam.app</a>
-                </div>
-            </details>
-        </div>
+        <span class="portable-edition" data-i18n="portable.label">Offline edition</span>
         <!-- portable-only:end -->
         <div class="topbar-spacer"></div>
         <!-- portable-only:start -->
@@ -3064,13 +3055,10 @@
                             aria-describedby="offline-use-app-status" data-i18n="pwa.install.cta">Install app</button>
                 </section>
                 <section id="offline-use-file" class="offline-use-option" aria-labelledby="offline-use-file-title" hidden>
-                    <div class="offline-use-file-heading">
-                        <svg class="offline-use-icon" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                             stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M6 3h9l4 4v14H5V3h1Zm3 0v5h7M8 17h8M8 13h8"/>
-                        </svg>
-                        <span class="offline-use-beta" data-i18n="portable.beta">Beta</span>
-                    </div>
+                    <svg class="offline-use-icon" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                         stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M6 3h9l4 4v14H5V3h1Zm3 0v5h7M8 17h8M8 13h8"/>
+                    </svg>
                     <h3 id="offline-use-file-title" data-i18n="offlineUse.file.title">On your memory card</h3>
                     <p data-i18n="offlineUse.file.description">One file to use offline. Download a fresh copy to update.</p>
                     <p class="offline-use-limits" data-i18n="offlineUse.file.limits">Some features aren’t available, and the newest additions may arrive later.</p>

@@ -73,23 +73,6 @@
     color: var(--fg);
 }
 
-.offline-use-file-heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--dc-space-3);
-    width: 100%;
-}
-
-.offline-use-beta {
-    padding: 3px 7px;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--dc-radius-pill);
-    color: var(--fg-dim);
-    font-size: var(--dc-text-xs);
-    line-height: 1.2;
-}
-
 .offline-use-option .offline-use-limits,
 .offline-use-option .offline-use-status {
     font-size: var(--dc-text-sm);

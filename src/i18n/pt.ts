@@ -1224,8 +1224,6 @@ export const ptDict = {
     "portable.startupFailed": "Não foi possível abrir o everydashcam. Baixe o arquivo novamente ou abra a versão completa.",
     "portable.javascriptRequired": "Ative o JavaScript para abrir este arquivo.",
     "portable.open.title": "Abra suas gravações",
-    "portable.beta.description": "Esta versão é experimental e pode apresentar problemas. Conte por e-mail o que não funcionou.",
-    "portable.beta": "Beta",
     "portable.map.description": "O mapa carrega automaticamente quando há conexão. Se não puder carregar, a rota continua visível.",
     "portable.label": "Versão offline",
     "portable.notice": "O fundo do mapa precisa de conexão. A detecção automática de placas e rostos e o acompanhamento de objetos estão na versão completa.",

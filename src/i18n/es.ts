@@ -1224,8 +1224,6 @@ export const esDict = {
     "portable.startupFailed": "No se ha podido abrir everydashcam. Vuelve a descargar el archivo o abre la versión completa.",
     "portable.javascriptRequired": "Activa JavaScript para abrir este archivo.",
     "portable.open.title": "Abre tus grabaciones",
-    "portable.beta.description": "Esta versión es experimental y puede tener errores. Cuéntame por correo si algo no funciona.",
-    "portable.beta": "Beta",
     "portable.map.description": "El mapa se carga automáticamente cuando hay conexión. Si no se puede cargar, la ruta sigue visible.",
     "portable.label": "Versión sin conexión",
     "portable.notice": "El fondo del mapa necesita conexión. La detección automática de matrículas y caras y el seguimiento de objetos están en la versión completa.",

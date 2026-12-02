@@ -1236,8 +1236,6 @@ export const jaDict = {
     "portable.startupFailed": "everydashcam を開けませんでした。ファイルをもう一度ダウンロードするか、完全版を開いてください。",
     "portable.javascriptRequired": "このファイルを開くには JavaScript を有効にしてください。",
     "portable.open.title": "録画を開く",
-    "portable.beta.description": "これは試験的なバージョンのため、不具合があるかもしれません。問題があればメールでお知らせください。",
-    "portable.beta": "ベータ版",
     "portable.map.description": "インターネット接続があると地図が自動で読み込まれます。地図を読み込めなくても、ルートは表示されます。",
     "portable.label": "オフライン版",
     "portable.notice": "背景の地図には接続が必要です。ナンバープレートや顔の自動検出と物体の追跡は完全版で使えます。",

@@ -1222,8 +1222,6 @@ export const zhDict = {
     "portable.startupFailed": "无法打开 everydashcam。请重新下载文件或打开完整版。",
     "portable.javascriptRequired": "请启用 JavaScript 以打开此文件。",
     "portable.open.title": "打开你的录像",
-    "portable.beta.description": "此版本仍处于测试阶段，可能会出现问题。如遇故障，请通过电子邮件告诉我。",
-    "portable.beta": "测试版",
     "portable.map.description": "联网时会自动加载地图。如果地图无法加载，路线仍会显示。",
     "portable.label": "离线版",
     "portable.notice": "地图底图需要联网。自动车牌和人脸识别及物体跟踪功能可在完整版中使用。",

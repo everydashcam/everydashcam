@@ -1224,8 +1224,6 @@ export const plDict = {
     "portable.startupFailed": "Nie udało się otworzyć everydashcam. Pobierz plik ponownie lub otwórz pełną wersję.",
     "portable.javascriptRequired": "Włącz JavaScript, aby otworzyć ten plik.",
     "portable.open.title": "Otwórz swoje nagrania",
-    "portable.beta.description": "To wersja eksperymentalna, która może zawierać błędy. Napisz do mnie e-mail, jeśli coś nie działa.",
-    "portable.beta": "Beta",
     "portable.map.description": "Mapa ładuje się automatycznie, gdy masz dostęp do internetu. Jeśli nie uda się jej załadować, trasa pozostaje widoczna.",
     "portable.label": "Wersja offline",
     "portable.notice": "Podkład mapy wymaga połączenia. Automatyczne wykrywanie tablic i twarzy oraz śledzenie obiektów są dostępne w pełnej wersji.",

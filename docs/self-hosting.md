@@ -25,8 +25,6 @@ you need a private installation you control.
 
 ## Open the portable HTML
 
-The portable edition is a beta distribution.
-
 Choose **Use offline → Download file** on the website, or download the dated HTML
 for your language from the [latest release](https://github.com/everydashcam/everydashcam/releases/latest).
 Each HTML is a complete application. No server, installation, companion files

@@ -40,8 +40,6 @@ export type I18nKey =
     | "portable.startupUnsupported"
     | "portable.startupFailed"
     | "portable.javascriptRequired"
-    | "portable.beta"
-    | "portable.beta.description"
     | "portable.open.title"
     | "portable.open.description"
     | "portable.offline.title"
