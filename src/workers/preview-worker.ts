@@ -26,13 +26,12 @@ import { PREVIEW_REQUEST_EXTRACT } from "./preview-protocol.js";
 import { createTypedWorkerServer, type WorkerScopeEndpoint } from "./_protocol/worker-server.js";
 
 declare const self: WorkerScopeEndpoint;
+// FileReaderSync is standard in dedicated workers; tsconfig.json uses DOM lib without WebWorker.
+declare const FileReaderSync: { new (): { readAsDataURL(blob: Blob): string } };
 
 /**
- * Extracts the first frame via mediabunny + OffscreenCanvas + convertToBlob.
- * convertToBlob is a thread-safe canvas API; it does not block the main
- * thread (which does not exist here anyway). Blob → base64 dataURL is done
- * manually since FileReader is unavailable, but encoding 10-15KB is
- * microseconds.
+ * Extracts the first frame via mediabunny + OffscreenCanvas + convertToBlob,
+ * then encodes the small JPEG blob as a data URL with FileReaderSync.
  */
 async function extractFirstFrameDataUrl(file: File): Promise<string | null> {
     let input: Input | null = null;
@@ -70,9 +69,7 @@ async function extractFirstFrameDataUrl(file: File): Promise<string | null> {
         if (!(canvas instanceof OffscreenCanvas)) return null;
 
         const blob = await canvas.convertToBlob({ type: "image/jpeg", quality: PREVIEW_JPEG_QUALITY });
-        const buf = new Uint8Array(await blob.arrayBuffer());
-        const base64 = bytesToBase64(buf);
-        return `data:image/jpeg;base64,${base64}`;
+        return new FileReaderSync().readAsDataURL(blob);
     } catch (err) {
         // InputDisposedError - race on very fast updates, not critical.
         // UnsupportedInputFormatError - file is not MP4 (misclassification).
@@ -100,21 +97,6 @@ async function firstDecodableCanvas(sink: CanvasSink): Promise<WrappedCanvas | n
     const first = await frames.next();
     await frames.return?.(undefined);
     return first.done ? null : first.value;
-}
-
-/**
- * Uint8Array → base64 without btoa(String.fromCharCode(...)) - that form
- * crashes on large arrays due to the call/apply argument limit. Processing
- * in 8KB chunks is safe. For a 10-20KB JPEG this is 1-3 iterations.
- */
-function bytesToBase64(bytes: Uint8Array): string {
-    let binary = "";
-    const chunkSize = 0x2000;
-    for (let i = 0; i < bytes.length; i += chunkSize) {
-        const chunk = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
-        binary += String.fromCharCode(...chunk);
-    }
-    return btoa(binary);
 }
 
 createTypedWorkerServer<PreviewWorkerContract>(self, {
