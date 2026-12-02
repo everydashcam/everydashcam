@@ -173,10 +173,6 @@ interface GpmdTail {
     moovBytes: number;
 }
 
-function throwIfAbortedSignal(signal: AbortSignal | undefined): void {
-    throwIfCancelled(signal);
-}
-
 /**
  * Injects a gpmd track into an existing, committed MP4 file by re-opening it
  * (truncate + append). Prefer injectGpmdTrackIntoOpen while the output is
@@ -196,7 +192,7 @@ export async function injectGpmdTrack(
         log.warn("no GPMF samples - skipping injection");
         return;
     }
-    const throwIfAborted = (): void => throwIfAbortedSignal(signal);
+    const throwIfAborted = (): void => throwIfCancelled(signal);
     throwIfAborted();
     const built = await buildGpmdTail(handle, samples, signal, capturedMoov);
 
@@ -266,12 +262,12 @@ export async function injectGpmdTrackIntoOpen(
         log.warn("no GPMF samples - skipping injection");
         return;
     }
-    throwIfAbortedSignal(signal);
+    throwIfCancelled(signal);
     const built = await buildGpmdTail(null, samples, signal, capturedMoov);
-    throwIfAbortedSignal(signal);
+    throwIfCancelled(signal);
     await writable.truncate(built.moovStartAbs);
     try {
-        throwIfAbortedSignal(signal);
+        throwIfCancelled(signal);
         await writable.write({
             type: "write",
             position: built.moovStartAbs,
@@ -319,7 +315,7 @@ async function buildGpmdTail(
     signal: AbortSignal | undefined,
     capturedMoov: CapturedMoov | undefined,
 ): Promise<GpmdTail> {
-    const throwIfAborted = (): void => throwIfAbortedSignal(signal);
+    const throwIfAborted = (): void => throwIfCancelled(signal);
 
     // Step 1. Locate the moov box. Prefer the bytes + offset captured from
     // mediabunny's onMoov callback during muxing - that avoids re-reading the

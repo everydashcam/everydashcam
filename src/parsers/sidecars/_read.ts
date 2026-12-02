@@ -8,22 +8,16 @@ import type { VendorFile } from "../types.js";
 
 /** Reads a sidecar's text, optionally limited to a prefix, with the standard abort seams. */
 export async function readSidecarText(file: VendorFile, signal?: AbortSignal, maxBytes?: number): Promise<string> {
-    throwIfAborted(signal);
+    throwIfCancelled(signal);
     const text = await (maxBytes === undefined ? file.file : file.file.slice(0, maxBytes)).text();
-    throwIfAborted(signal);
+    throwIfCancelled(signal);
     return text;
 }
 
 /** Reads a sidecar's full bytes with the standard abort seams. */
 export async function readSidecarBytes(file: VendorFile, signal?: AbortSignal): Promise<ArrayBuffer> {
-    throwIfAborted(signal);
-    const buf = await file.file.arrayBuffer();
-    throwIfAborted(signal);
-    return buf;
-}
-
-// Hand-rolled instead of the native signal.throwIfAborted() to keep the
-// exact DOMException message the handlers have always thrown.
-function throwIfAborted(signal?: AbortSignal): void {
     throwIfCancelled(signal);
+    const buf = await file.file.arrayBuffer();
+    throwIfCancelled(signal);
+    return buf;
 }
