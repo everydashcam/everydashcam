@@ -5,8 +5,11 @@
 // modal. Toolbar labels subscribe to updates; hotkeys read on every keypress.
 
 import { readLocalStorage, writeLocalStorage } from "../local-storage.js";
+import { createSubscribers } from "../subscribers.js";
+
 const STORAGE_KEY_ARROW = "everydashcam:hotkeys:seekStepSec";
 const STORAGE_KEY_SHIFT_ARROW = "everydashcam:hotkeys:seekStepShiftSec";
+const subscribers = createSubscribers<[]>("seek-step");
 
 /** Defaults match the original hardcoded values in player-hotkeys.ts. */
 export const DEFAULT_SEEK_STEP_SEC = 5;
@@ -41,7 +44,11 @@ export function getSeekStepShiftSec(): number {
 
 export function setSeekStepSec(sec: number): void {
     writePositive(STORAGE_KEY_ARROW, sec);
-    document.dispatchEvent(new Event("seekstepchange"));
+    subscribers.emit();
+}
+
+export function subscribeSeekStepChange(listener: () => void): () => void {
+    return subscribers.subscribe(listener);
 }
 
 export function setSeekStepShiftSec(sec: number): void {

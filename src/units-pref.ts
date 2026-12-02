@@ -11,12 +11,12 @@
 
 import type { I18nKey } from "./i18n/keys.js";
 import { readLocalStorage, writeLocalStorage } from "./local-storage.js";
+import { createSubscribers } from "./subscribers.js";
 
 export type Units = "metric" | "imperial";
 
 const STORAGE_KEY = "everydashcam:units";
-const UNITS_CHANGE_EVENT = "dc:units-change";
-const eventTarget: EventTarget = new EventTarget();
+const subscribers = createSubscribers<[Units]>("units");
 
 // 1 km/h = 0.621371 mph; 1 km = 0.621371 mi (same factor, different domain).
 const KMH_TO_MPH = 0.621371;
@@ -60,7 +60,7 @@ export function setUnits(u: Units): void {
     if (cached === u) return;
     cached = u;
     writeLocalStorage(STORAGE_KEY, u);
-    eventTarget.dispatchEvent(new CustomEvent<Units>(UNITS_CHANGE_EVENT, { detail: u }));
+    subscribers.emit(u);
 }
 
 /**
@@ -80,11 +80,7 @@ export function toggleUnits(): Units {
  * call getUnits() see the fresh value.
  */
 export function subscribeUnitsChange(handler: (u: Units) => void): () => void {
-    const wrapped = ((ev: Event) => {
-        handler((ev as CustomEvent<Units>).detail);
-    }) as EventListener;
-    eventTarget.addEventListener(UNITS_CHANGE_EVENT, wrapped);
-    return () => eventTarget.removeEventListener(UNITS_CHANGE_EVENT, wrapped);
+    return subscribers.subscribe(handler);
 }
 
 // --- Formatting helpers ---

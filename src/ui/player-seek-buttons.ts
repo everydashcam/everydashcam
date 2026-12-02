@@ -1,7 +1,7 @@
 import { t } from "../i18n/index.js";
 import { dom } from "./dom.js";
 import { initButtonRepeat } from "./player-button-repeat.js";
-import { getSeekStepSec } from "./seek-step-pref.js";
+import { getSeekStepSec, subscribeSeekStepChange } from "./seek-step-pref.js";
 import { state } from "./state.js";
 
 interface SeekButtonDeps {
@@ -28,7 +28,7 @@ export function initSeekButtons(deps: SeekButtonDeps): void {
         }
     };
     syncLabels();
-    document.addEventListener("seekstepchange", syncLabels);
+    subscribeSeekStepChange(syncLabels);
 
     for (const { button, direction } of buttons) {
         const seek = (): void => {

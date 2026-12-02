@@ -16,12 +16,12 @@
 
 import { getDateLocale } from "../i18n/index.js";
 import { readLocalStorage, writeLocalStorage } from "../local-storage.js";
+import { createSubscribers } from "../subscribers.js";
 
 export type DateFormat = "locale" | "iso";
 
 const STORAGE_KEY = "everydashcam:date-format";
-const CHANGE_EVENT = "dc:date-format-change";
-const eventTarget = new EventTarget();
+const subscribers = createSubscribers<[]>("date-format");
 
 let cachedFormat: DateFormat | null = null;
 
@@ -42,7 +42,7 @@ export function setDateFormat(format: DateFormat): void {
     if (getDateFormat() === format) return;
     cachedFormat = format;
     writeLocalStorage(STORAGE_KEY, format);
-    eventTarget.dispatchEvent(new Event(CHANGE_EVENT));
+    subscribers.emit();
 }
 
 /**
@@ -51,8 +51,7 @@ export function setDateFormat(format: DateFormat): void {
  * Returns an unsubscribe function.
  */
 export function subscribeDateFormatChange(handler: () => void): () => void {
-    eventTarget.addEventListener(CHANGE_EVENT, handler);
-    return () => eventTarget.removeEventListener(CHANGE_EVENT, handler);
+    return subscribers.subscribe(handler);
 }
 
 /** Forgets the cached style so the next read goes to storage again. */
