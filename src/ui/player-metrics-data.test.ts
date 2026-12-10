@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { interpolatePosition, type GpsRecord, totalDistanceKm } from "../parser.js";
+import { type GpsRecord, totalDistanceKm } from "../parser.js";
+import { mapPositionAt } from "./map-position.js";
 import { _resetForTests, resolvePlayerMetrics } from "./player-metrics-data.js";
 
 function record(unixSeconds: number, overrides: Partial<GpsRecord> = {}): GpsRecord {
@@ -29,7 +30,7 @@ describe("resolvePlayerMetrics", () => {
             for (const target of [100, 100.2, 100.8, 101, 101.2, 101.8, 102]) {
                 const metrics = resolvePlayerMetrics(records, target);
                 expect(metrics.fix === "ok", `map/readout agreement at ${target}`).toBe(
-                    interpolatePosition(records, target) !== null,
+                    mapPositionAt(records, target) !== null,
                 );
             }
             expect(resolvePlayerMetrics(records, 100.2)).toMatchObject({ fix: "lost", distanceKm: null });
@@ -72,12 +73,23 @@ describe("resolvePlayerMetrics", () => {
         expect(later.distanceKm).toBeCloseTo(totalDistanceKm(records), 9);
     });
 
+    it("hides the readout with the map marker between attached points too far apart for the marker", () => {
+        const trackPoint = (time: number) => record(time, { externalTrack: true, externalTrackKey: "route.gpx" });
+        const cameraRows = Array.from({ length: 14 }, (_, offset) => record(101 + offset, { lat: 0, lon: 0 }));
+        const records = [trackPoint(100), ...cameraRows, trackPoint(115)];
+        for (const target of [100, 104, 105.5, 107.5, 111, 115]) {
+            expect(resolvePlayerMetrics(records, target).fix === "ok", `map/readout agreement at ${target}`).toBe(
+                mapPositionAt(records, target) !== null,
+            );
+        }
+        expect(resolvePlayerMetrics(records, 104).fix, "near a point").toBe("ok");
+        expect(resolvePlayerMetrics(records, 107.5)).toMatchObject({ fix: "lost", distanceKm: null });
+    });
+
     it("matches the map's endpoint tolerance for a single fix", () => {
         const records = [record(100)];
         for (const target of [94, 95, 100, 105, 106]) {
-            expect(resolvePlayerMetrics(records, target).fix === "ok").toBe(
-                interpolatePosition(records, target) !== null,
-            );
+            expect(resolvePlayerMetrics(records, target).fix === "ok").toBe(mapPositionAt(records, target) !== null);
         }
         expect(resolvePlayerMetrics(records, 106)).toEqual({ record: null, fix: "none", distanceKm: null });
     });

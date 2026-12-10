@@ -157,9 +157,9 @@ function refreshFileName(): void {
 /**
  * Re-runs the metrics pipeline at the player's current position. timeupdate,
  * langchange, unitschange share this - all want "show metrics for where the
- * player is right now, using current language and units". The tolerance check
- * matches interpolatePosition (parser.ts) so player numbers and map marker
- * hide together when the GPS window ends before the video.
+ * player is right now, using current language and units". Fix visibility comes
+ * from mapPositionAt, so player numbers and the map marker hide together, both
+ * where the GPS window ends before the video and inside a dropout.
  *
  * `tripCurrentSec` is trip-relative seconds (getTripCurrentTime). Passed in
  * so this module does not pull in the playback module.
