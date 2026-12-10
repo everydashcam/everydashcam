@@ -138,6 +138,18 @@ describe("createOverlayFrameResolver", () => {
         expect(frame.hasFix).toBe(false);
     });
 
+    it("burns an attached track's position between its points across camera rows without a fix", () => {
+        const trackPoint = (unixSeconds: number, lat: number) =>
+            record(unixSeconds, { lat, externalTrack: true, externalTrackKey: "route.gpx" });
+        const cameraNoFix = (unixSeconds: number) => record(unixSeconds, { lat: 0, lon: 0 });
+        const records = [trackPoint(1000, 50), cameraNoFix(1001), cameraNoFix(1002), trackPoint(1003, 50.3)];
+        const resolve = createOverlayFrameResolver({ gpsRecords: records, cumulativeDistanceM: null }, timeline, 0, 10);
+        const frame = resolve(1.5);
+        expect(frame.hasFix).toBe(true);
+        expect(frame.lat).toBeCloseTo(50.15);
+        expect(frame.speedMs).toBe(10);
+    });
+
     it("keeps progress finite for a zero-length range", () => {
         const resolve = createOverlayFrameResolver({ gpsRecords, cumulativeDistanceM: null }, timeline, 5, 5);
         expect(resolve(5).progress).toBe(0);

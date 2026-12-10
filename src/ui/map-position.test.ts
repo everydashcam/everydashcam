@@ -38,6 +38,22 @@ describe("mapPositionAt", () => {
         expect(mapPositionAt(records, 102)).not.toBeNull();
     });
 
+    it("keeps the marker on an attached track between its points across camera rows without a fix", () => {
+        const trackPoint = (time: number, lon: number) =>
+            record(time, { lon, externalTrack: true, externalTrackKey: "route.gpx" });
+        const cameraNoFix = (time: number) => record(time, { lat: 0, lon: 0 });
+        const records = [
+            trackPoint(100, 20),
+            cameraNoFix(101),
+            cameraNoFix(102),
+            cameraNoFix(103),
+            trackPoint(104, 20.004),
+        ];
+        for (const target of [100.5, 101, 102, 103.5]) {
+            expect(mapPositionAt(records, target)?.lon, `marker at ${target}`).toBeCloseTo(20 + (target - 100) * 0.001);
+        }
+    });
+
     it("uses the same edge tolerance for one fix and longer routes", () => {
         for (const records of [[record(100)], [record(100), record(101)]]) {
             const end = records[records.length - 1]!.unixSeconds;

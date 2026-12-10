@@ -43,7 +43,7 @@ import { escapeHtml } from "../escape.js";
 import { createLogger } from "../log.js";
 import { getDateLocale, t } from "../i18n/index.js";
 import { emitLifecycle } from "../perf.js";
-import { findNearestIndex, isValidGpsFix } from "../parser.js";
+import { findNearestIndex, isValidGpsFix, markReadingGaps } from "../parser.js";
 import {
     wallToContentSec,
     contentToWallUtc,
@@ -2174,20 +2174,29 @@ export function rebuildChartFromTrip(trip: Trip): void {
     const estimatedIndices = new Set<number>();
     let previous: Trip["records"][number] | undefined;
     const accelData: Array<{ x: number; y: number }> = [];
-    for (const r of trip.records) {
+    // The speed line follows each source's own series: a row without speed
+    // breaks it only where the playback readout breaks too, so an attached
+    // track's line passes over the camera's rows without a fix instead of
+    // dropping to a gap at every one of them.
+    const isSpeedFix = (record: Trip["records"][number]): boolean => isValidGpsFix(record) && hasSpeed(record);
+    const speedGaps = markReadingGaps(trip.records, isSpeedFix);
+    for (let index = 0; index < trip.records.length; index++) {
+        const r = trip.records[index]!;
         // Project the wall-clock record onto the footage axis so pauses collapse
         // (a record during a pause snaps to the divider; everything else shifts
         // left by the preceding pauses).
         const x = wallToContentSec(trip.timeline, r.unixSeconds);
+        accelData.push({ x, y: gMagnitude(r) });
+        const hasSpeedReading = isSpeedFix(r);
+        if (!hasSpeedReading && speedGaps[index] === 0) continue;
         // Speed scaled to the user's unit preference (km/h or mph); the Y-axis
         // overlay label is updated separately via syncSpeedAxisUnit().
         if (previous && !isSameTrackSegment(previous, r)) {
             speedData.push({ x: (wallToContentSec(trip.timeline, previous.unixSeconds) + x) / 2, y: Number.NaN });
         }
         if (r.speedSource === "estimated") estimatedIndices.add(speedData.length);
-        speedData.push({ x, y: isValidGpsFix(r) && hasSpeed(r) ? formatSpeedFromMs(r.speedMs).value : Number.NaN });
+        speedData.push({ x, y: hasSpeedReading ? formatSpeedFromMs(r.speedMs).value : Number.NaN });
         previous = r;
-        accelData.push({ x, y: gMagnitude(r) });
     }
     state.chart.data.datasets[0]!.data = speedData;
     const speedDataset = state.chart.data.datasets[0]! as ChartDataset<"line", Array<{ x: number; y: number }>>;

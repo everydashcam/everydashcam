@@ -18,14 +18,17 @@ import {
     dropTeleportOutliers,
     fillForwardBearings,
     findNearestIndex,
+    findReadingNeighbors,
     firstSyncedRecord,
     forwardFillBearingsIfAllZero,
     freezeStationaryBearings,
     cumulativeDistanceKm,
     haversineKm,
     interpolatePosition,
+    isReadingSeriesUnbroken,
     isValidGpsFix,
     lastSyncedRecord,
+    markReadingGaps,
     mergeIntoGpsLog,
     rebindOrphanLogRecords,
     rebuildLog,
@@ -52,6 +55,20 @@ function rec(unixSeconds: number, lat: number, lon: number, overrides: Partial<G
         mp4Filename: "x.mp4",
         ...overrides,
     };
+}
+
+// An attached GPX logs a point every few seconds while the camera it was
+// attached to keeps writing rows without a fix (LigoGPS writes N:0 E:0).
+function trackPoint(unixSeconds: number, lat: number): GpsRecord {
+    return rec(unixSeconds, lat, 77, { externalTrack: true, externalTrackKey: "route.gpx", trackSegment: 0 });
+}
+
+function cameraNoFix(unixSeconds: number): GpsRecord {
+    return rec(unixSeconds, 0, 0, { trackSegment: 1, accelYg: 0.2 });
+}
+
+function cameraNoFixRange(from: number, to: number): GpsRecord[] {
+    return Array.from({ length: to - from + 1 }, (_, offset) => cameraNoFix(from + offset));
 }
 
 describe("haversineKm", () => {
@@ -418,6 +435,137 @@ describe("interpolatePosition", () => {
         const result = interpolatePosition(records, 100)!;
         expect(result.lat).toBeCloseTo(1, 9);
         expect(result.speedMs).toBeCloseTo(5, 9);
+    });
+
+    it("follows an attached track between its points across camera rows without a fix", () => {
+        const records = [
+            cameraNoFix(100),
+            trackPoint(100, 43),
+            cameraNoFix(101),
+            cameraNoFix(102),
+            trackPoint(103, 43.0003),
+            cameraNoFix(103),
+            cameraNoFix(104),
+            cameraNoFix(105),
+            trackPoint(106, 43.0006),
+            cameraNoFix(106),
+        ];
+        expect(interpolatePosition(records, 100), "point after a concurrent camera row").toMatchObject({ lat: 43 });
+        expect(interpolatePosition(records, 101.5)!.lat, "between the first points").toBeCloseTo(43.00015, 8);
+        expect(interpolatePosition(records, 103), "point before a concurrent camera row").toMatchObject({
+            lat: 43.0003,
+        });
+        expect(interpolatePosition(records, 104)!.lat, "between the last points").toBeCloseTo(43.0004, 8);
+        expect(interpolatePosition(records, 108), "tail tolerance").toMatchObject({ lat: 43.0006 });
+    });
+
+    it("breaks at the camera's own rows without a fix even when the next fix is an attached track's", () => {
+        const records = [rec(100, 43, 77), cameraNoFix(101), cameraNoFix(102), trackPoint(103, 43.0003)];
+        expect(interpolatePosition(records, 100)).toMatchObject({ lat: 43 });
+        for (const target of [100.5, 101.5, 102.5]) {
+            expect(interpolatePosition(records, target), `camera gap at ${target}`).toBeNull();
+        }
+        expect(interpolatePosition(records, 103)).toMatchObject({ lat: 43.0003 });
+    });
+
+    it("treats every camera channel as one source, so another channel's missing fix still breaks the track", () => {
+        const records = [
+            rec(100, 43, 77, { mp4Filename: "front.mp4", videoKey: "front" }),
+            rec(101, 0, 0, { mp4Filename: "rear.mp4", videoKey: "rear" }),
+            rec(102, 43.0002, 77, { mp4Filename: "front.mp4", videoKey: "front" }),
+        ];
+        for (const target of [100.5, 101, 101.5]) {
+            expect(interpolatePosition(records, target), `rear gap at ${target}`).toBeNull();
+        }
+    });
+
+    it("joins attached points only within the skip limit and holds each sparser point near itself", () => {
+        const withinLimit = [trackPoint(100, 43), ...cameraNoFixRange(101, 129), trackPoint(130, 43.003)];
+        expect(interpolatePosition(withinLimit, 115)!.lat, "30 s apart").toBeCloseTo(43.0015, 8);
+
+        const pastLimit = [trackPoint(100, 43), ...cameraNoFixRange(101, 139), trackPoint(140, 43.004)];
+        expect(interpolatePosition(pastLimit, 104), "holds the earlier point").toMatchObject({ lat: 43 });
+        expect(interpolatePosition(pastLimit, 120), "both points reachable but 40 s apart").toBeNull();
+        expect(interpolatePosition(pastLimit, 136), "holds the later point").toMatchObject({ lat: 43.004 });
+
+        const longGap = [trackPoint(100, 43), ...cameraNoFixRange(101, 299), trackPoint(300, 43.02)];
+        expect(interpolatePosition(longGap, 200), "no point within the limit").toBeNull();
+        expect(
+            interpolatePosition([longGap[0]!, longGap.at(-1)!], 200)!.lat,
+            "adjacent points still pair at any distance",
+        ).toBeCloseTo(43.01, 8);
+    });
+
+    it("holds the last attached point within the tail tolerance when only camera rows follow", () => {
+        const records = [trackPoint(100, 43), ...cameraNoFixRange(101, 120)];
+        expect(interpolatePosition(records, 104)).toMatchObject({ lat: 43 });
+        expect(interpolatePosition(records, 105.5)).toBeNull();
+    });
+});
+
+describe("markReadingGaps", () => {
+    const interleavedTrack = [
+        cameraNoFix(100),
+        trackPoint(100, 43),
+        cameraNoFix(101),
+        cameraNoFix(102),
+        trackPoint(103, 43.0003),
+        cameraNoFix(103),
+    ];
+    const cameraWithGaps = [
+        cameraNoFix(99),
+        rec(100, 43, 77),
+        cameraNoFix(101),
+        rec(102, 43.0002, 77),
+        cameraNoFix(103),
+    ];
+    const pastSkipLimit = [trackPoint(100, 43), ...cameraNoFixRange(101, 139), trackPoint(140, 43.004)];
+    const withinSkipLimit = [trackPoint(100, 43), ...cameraNoFixRange(101, 129), trackPoint(130, 43.003)];
+
+    it("passes over another source's rows between a track's points", () => {
+        expect(Array.from(markReadingGaps(interleavedTrack, isValidGpsFix))).toEqual([0, 0, 0, 0, 0, 0]);
+        expect(markReadingGaps(withinSkipLimit, isValidGpsFix).every((gap) => gap === 0)).toBe(true);
+    });
+
+    it("marks a source's own rows without a reading and rows outside the readings", () => {
+        expect(Array.from(markReadingGaps(cameraWithGaps, isValidGpsFix))).toEqual([1, 0, 1, 0, 1]);
+    });
+
+    it("marks other sources' rows across a run wider than the skip limit", () => {
+        const gaps = Array.from(markReadingGaps(pastSkipLimit, isValidGpsFix));
+
+        expect(gaps[0]).toBe(0);
+        expect(gaps.at(-1)).toBe(0);
+        expect(gaps.slice(1, -1).every((gap) => gap === 1)).toBe(true);
+    });
+
+    it("leaves a row unmarked exactly where findReadingNeighbors joins two readings over it", () => {
+        for (const records of [interleavedTrack, cameraWithGaps, pastSkipLimit, withinSkipLimit]) {
+            const gaps = markReadingGaps(records, isValidGpsFix);
+            const readingTimes = new Set(records.filter(isValidGpsFix).map((record) => record.unixSeconds));
+            records.forEach((record, index) => {
+                if (isValidGpsFix(record) || readingTimes.has(record.unixSeconds)) return;
+                const isJoined = findReadingNeighbors(records, record.unixSeconds, isValidGpsFix)?.kind === "pair";
+                expect(gaps[index] === 0, `row at ${record.unixSeconds}`).toBe(isJoined);
+            });
+        }
+    });
+
+    it("returns no gaps for empty records", () => {
+        expect(markReadingGaps([], isValidGpsFix)).toHaveLength(0);
+    });
+});
+
+describe("isReadingSeriesUnbroken", () => {
+    it("joins a track's points across another source's rows", () => {
+        const records = [trackPoint(100, 43), cameraNoFix(101), trackPoint(102, 43.0002), cameraNoFix(103)];
+        expect(isReadingSeriesUnbroken(records, 0, 2, isValidGpsFix)).toBe(true);
+    });
+
+    it("stops at a source's own row without a reading", () => {
+        const records = [rec(100, 43, 77), cameraNoFix(101), rec(102, 43.0002, 77)];
+        expect(isReadingSeriesUnbroken(records, 0, 2, isValidGpsFix)).toBe(false);
+        expect(isReadingSeriesUnbroken(records, 2, 2, isValidGpsFix), "a single reading").toBe(true);
     });
 });
 

@@ -15,7 +15,14 @@ import { upperBoundBy } from "../sorted-search.js";
 
 import type { GpsRecord, InterpolatedPosition, SpeedSample } from "../parsers/types.js";
 import { hasMeasuredSpeed, hasSpeed, interpolateSpeed, isSameTrackSegment } from "../gps-telemetry.js";
-import { cumulativeDistanceKm, isValidGpsFix } from "../parser.js";
+import {
+    cumulativeDistanceKm,
+    findReadingNeighbors,
+    GPS_POSITION_TOLERANCE_SEC,
+    isReadingSeriesUnbroken,
+    isValidGpsFix,
+    type ReadingNeighbors,
+} from "../parser.js";
 
 /** Standard gravity (m/s^2) - converts m/s^2 to g. */
 const G = 9.80665;
@@ -95,15 +102,27 @@ export function hasFixAt(records: GpsRecord[], target: number): boolean {
 }
 
 /**
- * Linearly interpolates a per-record scalar at `target` unix seconds, clamped
- * to the array ends (no tolerance cutoff - callers want a usable value at every
- * frame, including just past the last fix). `values[i]` must align to
- * `records[i]`. Empty input -> 0.
+ * Linearly interpolates a per-record scalar that changes only at valid fixes,
+ * such as cumulative distance, at `target` unix seconds, clamped to the array
+ * ends (no tolerance cutoff - callers want a usable value at every frame,
+ * including just past the last fix). Between two fixes of one series it
+ * interpolates across the rows of other sources the series passes over, so an
+ * attached track's distance grows smoothly past the camera's rows without a
+ * fix. `values[i]` must align to `records[i]`. Empty input -> 0.
  */
 export function interpScalar(records: GpsRecord[], values: number[], target: number): number {
     const n = records.length;
     if (n === 0) return 0;
     if (n === 1) return values[0] ?? 0;
+    const fixes = findReadingNeighbors(records, target, isValidGpsFix);
+    if (fixes?.kind === "pair") {
+        const prevTime = records[fixes.prevIndex]!.unixSeconds;
+        const span = records[fixes.nextIndex]!.unixSeconds - prevTime;
+        const prevValue = values[fixes.prevIndex] ?? 0;
+        if (span <= 0) return prevValue;
+        const fraction = Math.max(0, Math.min(1, (target - prevTime) / span));
+        return prevValue + ((values[fixes.nextIndex] ?? 0) - prevValue) * fraction;
+    }
     const i = lastLeq(records, target);
     if (i < 0) return values[0] ?? 0;
     if (i >= n - 1) return values[n - 1] ?? 0;
@@ -115,29 +134,54 @@ export function interpScalar(records: GpsRecord[], values: number[], target: num
     return (values[i] ?? 0) + ((values[i + 1] ?? 0) - (values[i] ?? 0)) * t;
 }
 
-/** Interpolated speed (m/s) at target, clamped to ends. */
-function speedAt(records: GpsRecord[], target: number): SpeedSample {
-    const n = records.length;
-    const i = Math.max(0, lastLeq(records, target));
-    const a = records[i];
-    if (!a || !isValidGpsFix(a)) return { speedMs: 0, speedSource: "unavailable" };
-    if (i >= n - 1 || target <= a.unixSeconds) return a;
-    const b = records[i + 1]!;
-    if (!isValidGpsFix(b) || !isSameTrackSegment(a, b)) return { speedMs: 0, speedSource: "unavailable" };
-    const span = b.unixSeconds - a.unixSeconds;
-    return span <= 0 ? a : interpolateSpeed(a, b, (target - a.unixSeconds) / span);
+const UNAVAILABLE_SPEED: SpeedSample = { speedMs: 0, speedSource: "unavailable" };
+
+function isSpeedFix(record: GpsRecord): boolean {
+    return isValidGpsFix(record) && hasSpeed(record);
 }
 
-/** Interpolated heading (deg) at target via shortest-arc, clamped to ends. */
-function interpHeading(records: GpsRecord[], target: number): number {
-    const n = records.length;
-    if (n === 0) return 0;
-    if (n === 1) return records[0]!.bearingDeg;
-    const i = lastLeq(records, target);
-    if (i < 0) return records[0]!.bearingDeg;
-    if (i >= n - 1) return records[n - 1]!.bearingDeg;
-    const a = records[i]!;
-    const b = records[i + 1]!;
+/**
+ * Interpolated speed (m/s) at target from the readings findReadingNeighbors
+ * picks, so an attached track's speed carries across the camera's rows
+ * without a fix while the camera's own gap stays a gap. A lone reading is
+ * clamped past the ends of the records and otherwise held within
+ * GPS_POSITION_TOLERANCE_SEC, the hold the position readout applies.
+ */
+function speedAt(records: GpsRecord[], target: number): SpeedSample {
+    const readings = findReadingNeighbors(records, target, isSpeedFix);
+    if (!readings) return UNAVAILABLE_SPEED;
+    if (readings.kind === "single") {
+        const reading = records[readings.index]!;
+        return isHeldAt(records, reading, target) ? reading : UNAVAILABLE_SPEED;
+    }
+    const prev = records[readings.prevIndex]!;
+    const next = records[readings.nextIndex]!;
+    if (!isSameTrackSegment(prev, next)) return UNAVAILABLE_SPEED;
+    const span = next.unixSeconds - prev.unixSeconds;
+    return span <= 0 ? prev : interpolateSpeed(prev, next, (target - prev.unixSeconds) / span);
+}
+
+/** Whether a lone reading still stands at target: anywhere past the end of the
+ *  records it sits at, otherwise within GPS_POSITION_TOLERANCE_SEC. */
+function isHeldAt(records: GpsRecord[], reading: GpsRecord, target: number): boolean {
+    if (reading.unixSeconds === records[0]!.unixSeconds && target <= reading.unixSeconds) return true;
+    if (reading.unixSeconds === records[records.length - 1]!.unixSeconds && target >= reading.unixSeconds) return true;
+    return Math.abs(reading.unixSeconds - target) <= GPS_POSITION_TOLERANCE_SEC;
+}
+
+/** A row derived G may read: a valid fix with recorded speed. */
+function isMeasuredSpeedFix(record: GpsRecord): boolean {
+    return isValidGpsFix(record) && hasMeasuredSpeed(record);
+}
+
+/** Interpolated heading (deg) at target via shortest-arc between the fixes
+ *  findReadingNeighbors picks, or null when no fix applies. */
+function headingAt(records: GpsRecord[], target: number): number | null {
+    const fixes = findReadingNeighbors(records, target, isMeasuredSpeedFix);
+    if (!fixes) return null;
+    if (fixes.kind === "single") return records[fixes.index]!.bearingDeg;
+    const a = records[fixes.prevIndex]!;
+    const b = records[fixes.nextIndex]!;
     const span = b.unixSeconds - a.unixSeconds;
     if (span <= 0) return a.bearingDeg;
     const t = (target - a.unixSeconds) / span;
@@ -150,16 +194,33 @@ function interpHeading(records: GpsRecord[], target: number): number {
     return h;
 }
 
+/** Whether the readings spanning `target` +/- DERIV_HALF_WINDOW_SEC form one
+ *  series of valid fixes with recorded speed on one track segment, under the
+ *  same rule as speedAt. */
 function hasMeasuredSpeedWindow(records: GpsRecord[], target: number): boolean {
     if (records.length < 2) return false;
-    const start = Math.max(0, lastLeq(records, target - DERIV_HALF_WINDOW_SEC));
-    const end = Math.min(records.length - 1, lastLeq(records, target + DERIV_HALF_WINDOW_SEC) + 1);
-    for (let i = start; i <= end; i++) {
-        const record = records[i]!;
-        if (!isValidGpsFix(record) || !hasMeasuredSpeed(record)) return false;
-        if (i > start && !isSameTrackSegment(records[i - 1]!, record)) return false;
+    const first = findReadingNeighbors(records, target - DERIV_HALF_WINDOW_SEC, isMeasuredSpeedFix);
+    const last = findReadingNeighbors(records, target + DERIV_HALF_WINDOW_SEC, isMeasuredSpeedFix);
+    if (!first || !last) return false;
+    const fromIndex = earliestReading(first);
+    const toIndex = latestReading(last);
+    if (!isReadingSeriesUnbroken(records, fromIndex, toIndex, isMeasuredSpeedFix)) return false;
+    let prev = records[fromIndex]!;
+    for (let index = fromIndex + 1; index <= toIndex; index++) {
+        const record = records[index]!;
+        if (!isMeasuredSpeedFix(record)) continue;
+        if (!isSameTrackSegment(prev, record)) return false;
+        prev = record;
     }
     return true;
+}
+
+function earliestReading(readings: ReadingNeighbors): number {
+    return readings.kind === "pair" ? readings.prevIndex : readings.index;
+}
+
+function latestReading(readings: ReadingNeighbors): number {
+    return readings.kind === "pair" ? readings.nextIndex : readings.index;
 }
 
 /** Longitudinal g from the speed slope across a centered window. Negative =
@@ -177,8 +238,9 @@ export function deriveGLong(records: GpsRecord[], target: number): number {
 /** Lateral g from yaw rate * speed across a centered window. */
 export function deriveGLat(records: GpsRecord[], target: number): number {
     if (!hasMeasuredSpeedWindow(records, target)) return 0;
-    const hBefore = interpHeading(records, target - DERIV_HALF_WINDOW_SEC);
-    const hAfter = interpHeading(records, target + DERIV_HALF_WINDOW_SEC);
+    const hBefore = headingAt(records, target - DERIV_HALF_WINDOW_SEC);
+    const hAfter = headingAt(records, target + DERIV_HALF_WINDOW_SEC);
+    if (hBefore === null || hAfter === null) return 0;
     const rawDelta = hAfter - hBefore;
     const dh = rawDelta === 180 ? 180 : wrapDegrees(rawDelta);
     const omega = (dh * (Math.PI / 180)) / (2 * DERIV_HALF_WINDOW_SEC); // rad/s

@@ -336,3 +336,65 @@ describe("resolveNoFixFramePos", () => {
         expect(covered.hasFix).toBe(true);
     });
 });
+
+describe("an attached track across camera rows without a fix", () => {
+    // An attached GPX point every second and, half a second later, a camera row
+    // without a fix, as the two sources interleave in one trip.
+    const trackWithCameraRows = (n: number, opts: Parameters<typeof series>[1] = {}): GpsRecord[] =>
+        series(n, opts).flatMap((point) => [
+            { ...point, externalTrack: true, externalTrackKey: "route.gpx", trackSegment: 0 },
+            {
+                ...point,
+                unixSeconds: point.unixSeconds + 0.5,
+                lat: 0,
+                lon: 0,
+                speedMs: 0,
+                bearingDeg: 0,
+                trackSegment: 1,
+            },
+        ]);
+
+    it("samples the graph from the track's points", () => {
+        const recs = trackWithCameraRows(4, { speed: (i) => 10 + 2 * i });
+
+        expect(sampleSpeedAcross(recs, 1000, 1003, 7)).toEqual([10, 11, 12, 13, 14, 15, 16]);
+    });
+
+    it("derives longitudinal and lateral G from the track's points", () => {
+        const accelerating = trackWithCameraRows(6, { speed: (i) => 10 + 2 * i });
+        expect(deriveGLong(accelerating, 1002)).toBeCloseTo(2 / 9.80665, 6);
+
+        // 10 deg/s turn at 20 m/s -> ~0.356 g
+        const turning = trackWithCameraRows(6, { speed: () => 20, bearing: (i) => 10 * i });
+        expect(deriveGLat(turning, 1002)).toBeCloseTo(((10 * Math.PI) / 180) * (20 / 9.80665), 6);
+    });
+
+    it("interpolates distance between the track's points", () => {
+        const recs = trackWithCameraRows(3);
+        const cumulative = computeCumulativeDistanceM(recs);
+        expect(cumulative[1], "a camera row carries the distance so far").toBe(0);
+        expect(cumulative[2], "the next track point").toBeGreaterThan(1);
+
+        expect(interpScalar(recs, cumulative, 1000.25)).toBeCloseTo(cumulative[2]! / 4, 6);
+    });
+
+    it("keeps the camera's own gap in the graph and the G window when a track point follows it", () => {
+        const recs = series(5, { speed: () => 20 });
+        recs[2] = { ...recs[2]!, lat: 0, lon: 0, speedMs: 0 };
+        recs[3] = { ...recs[3]!, externalTrack: true, externalTrackKey: "route.gpx" };
+
+        expect(sampleSpeedAcross(recs, 1001, 1003, 5)).toEqual([20, Number.NaN, Number.NaN, Number.NaN, 20]);
+        for (const target of [1001, 1002, 1003]) {
+            expect(deriveGLong(recs, target), `longitudinal G at ${target}`).toBe(0);
+        }
+    });
+
+    it("keeps the distance of the camera's own gap unchanged", () => {
+        const recs = series(3);
+        recs[1] = { ...recs[1]!, lat: 0, lon: 0 };
+        const cumulative = computeCumulativeDistanceM(recs);
+
+        expect(interpScalar(recs, cumulative, 1000.5), "before the missing fix").toBe(0);
+        expect(interpScalar(recs, cumulative, 1001.5), "after the missing fix").toBeCloseTo(cumulative[2]! / 2, 6);
+    });
+});

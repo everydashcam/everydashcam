@@ -18,6 +18,15 @@ interface SourceSegment {
     parent: SourceSegment | null;
 }
 
+/** Last record of one identity within one source: its fix state, the run of
+ *  equal fix states it belongs to, and the segment it landed in. */
+interface IdentityRun {
+    fixRun: number;
+    hasFix: boolean;
+    record: GpsRecord;
+    segment: SourceSegment;
+}
+
 function component(segment: SourceSegment): SourceSegment {
     let root = segment;
     while (root.parent !== null) root = root.parent;
@@ -56,31 +65,30 @@ export function normalizeTripTrackSegments(sources: readonly TripGpsSource[]): r
 
     const bySource = new Map<TripGpsSource | string, Map<string, SourceSegment>>();
     const sourceSegments = sources.map((source) => {
-        let fixRun = 0;
-        let previousHasFix: boolean | undefined;
-        let previousRecord: GpsRecord | undefined;
-        let previousSegment: SourceSegment | undefined;
-        let previousIdentity: TripGpsSource | string | undefined;
-        let previousFixRun = -1;
+        // An attached track shares its video's record list with the camera's
+        // own rows, interleaved by time. Each identity keeps its own run state,
+        // so a camera row without a fix splits only the camera's series and
+        // never cuts the attached track between two of its points.
+        const runs = new Map<TripGpsSource | string, IdentityRun>();
         return source.records.map((record) => {
             const hasFix = isValidGpsFix(record);
-            if (previousHasFix !== undefined && previousHasFix !== hasFix) fixRun++;
-            previousHasFix = hasFix;
             const identity = record.externalTrackKey ?? source;
+            const run = runs.get(identity);
+            const fixRun = run === undefined ? 0 : run.hasFix === hasFix ? run.fixRun : run.fixRun + 1;
+            const previousRecord = run?.record;
+            const previousSegment = run?.segment;
             let segment: SourceSegment | undefined;
             // Consecutive records nearly always continue the previous segment;
             // reuse it without building the lookup key. Anything not provably
             // identical falls through to the keyed lookup, which also decides
             // values the key conflates (undefined and NaN segments, -0 and 0).
             if (
-                previousSegment &&
-                previousRecord &&
-                previousIdentity === identity &&
-                previousFixRun === fixRun &&
-                previousRecord.trackSegmentSource === record.trackSegmentSource &&
-                Object.is(previousRecord.trackSegment, record.trackSegment)
+                run !== undefined &&
+                run.fixRun === fixRun &&
+                run.record.trackSegmentSource === record.trackSegmentSource &&
+                Object.is(run.record.trackSegment, record.trackSegment)
             ) {
-                segment = previousSegment;
+                segment = run.segment;
             } else {
                 let segments = bySource.get(identity);
                 if (!segments) {
@@ -102,8 +110,6 @@ export function normalizeTripTrackSegments(sources: readonly TripGpsSource[]): r
                     segments.set(key, segment);
                 }
             }
-            previousIdentity = identity;
-            previousFixRun = fixRun;
             segment.start = Math.min(segment.start, record.unixSeconds);
             segment.end = Math.max(segment.end, record.unixSeconds);
             // A daily log rollover can occur inside one video. Scope counters
@@ -120,8 +126,7 @@ export function normalizeTripTrackSegments(sources: readonly TripGpsSource[]): r
                 record.unixSeconds - previousRecord.unixSeconds <= GPS_POSITION_TOLERANCE_SEC
             )
                 join(previousSegment, segment);
-            previousRecord = record;
-            previousSegment = segment;
+            runs.set(identity, { fixRun, hasFix, record, segment });
             return segment;
         });
     });

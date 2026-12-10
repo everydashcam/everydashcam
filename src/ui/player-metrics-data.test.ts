@@ -55,6 +55,23 @@ describe("resolvePlayerMetrics", () => {
         expect(resolvePlayerMetrics(records, 101.8).record).toBe(records[1]);
     });
 
+    it("reads the attached track's nearer point while camera rows without a fix sit between its points", () => {
+        const trackPoint = (time: number) => record(time, { externalTrack: true, externalTrackKey: "route.gpx" });
+        const records = [
+            trackPoint(100),
+            record(101, { lat: 0, lon: 0 }),
+            record(102, { lat: 0, lon: 0 }),
+            trackPoint(103),
+        ];
+        for (const target of [100.5, 101, 101.5, 102, 102.5]) {
+            expect(resolvePlayerMetrics(records, target).fix, `readout at ${target}`).toBe("ok");
+        }
+        expect(resolvePlayerMetrics(records, 101.2).record).toBe(records[0]);
+        const later = resolvePlayerMetrics(records, 102);
+        expect(later.record).toBe(records[3]);
+        expect(later.distanceKm).toBeCloseTo(totalDistanceKm(records), 9);
+    });
+
     it("matches the map's endpoint tolerance for a single fix", () => {
         const records = [record(100)];
         for (const target of [94, 95, 100, 105, 106]) {

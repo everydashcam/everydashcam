@@ -3672,6 +3672,30 @@ describe("finalizeTrip: source track continuity", () => {
         expect(trip.records.map((value) => value.unixSeconds)).toEqual([1000, 1001, 1003, 1004]);
     });
 
+    it("follows an attached track across the camera's rows without a fix in the same video", () => {
+        const cameraRows = [0, 1, 2, 3, 4, 5, 6].map((seconds) => ({
+            ...makeRecord(1000 + seconds),
+            mp4Filename: "track.mp4",
+            speedMs: 7,
+        }));
+        const track = [0.5, 3.5, 6.5].map((seconds) => ({
+            ...record("track.mp4", seconds),
+            externalTrack: true,
+            externalTrackKey: "route.gpx",
+        }));
+        const records = [...cameraRows, ...track].sort((a, b) => a.unixSeconds - b.unixSeconds);
+        const trip = groupTrips([candidate("track.mp4", "front", records, 0, 7)])[0]!;
+
+        expect(
+            interpolatePosition(trip.records, 1002),
+            "the marker stays on the track between its points",
+        ).toMatchObject({ lat: expect.closeTo(50.0002, 8) });
+        expect(trip.distanceKm, "distance follows the whole track").toBeCloseTo(
+            haversineKm(50.00005, 30, 50.00065, 30),
+            8,
+        );
+    });
+
     it("keeps parser-owned records unchanged when resolving continuity and regrouping", () => {
         const candidates = [
             candidate(

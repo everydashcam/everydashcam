@@ -261,4 +261,32 @@ describe("normalizeTripTrackSegments", () => {
         );
         for (const value of normalized.flat()) expect(value).not.toHaveProperty("trackSegment");
     });
+
+    it("splits only the camera's own series at its rows without a fix in a shared video", () => {
+        const cameraFix = (seconds: number): GpsRecord => record(seconds, 0);
+        const cameraNoFix = (seconds: number): GpsRecord => ({ ...record(seconds, 0), lat: 0, lon: 0 });
+        const trackPoint = (seconds: number): GpsRecord => ({
+            ...record(seconds + 0.5, 0),
+            externalTrack: true,
+            externalTrackKey: "route.gpx",
+        });
+        const [records] = normalizeTripTrackSegments([
+            source([
+                cameraFix(0),
+                trackPoint(0),
+                cameraNoFix(1),
+                cameraNoFix(2),
+                trackPoint(2),
+                cameraFix(3),
+                trackPoint(3),
+            ]),
+        ]);
+        const track = records!.filter((value) => value.externalTrack);
+        const cameraFixes = records!.filter((value) => !value.externalTrack && value.lat !== 0);
+        expect(new Set(track.map((value) => value.trackSegment)).size, "the track stays one series").toBe(1);
+        expect(
+            isSameTrackSegment(cameraFixes[0]!, cameraFixes[1]!),
+            "the camera's dropout still splits its fixes",
+        ).toBe(false);
+    });
 });

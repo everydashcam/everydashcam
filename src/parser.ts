@@ -861,10 +861,37 @@ export function findNearestIndex(sortedRecords: GpsRecord[], targetUnixSeconds: 
 
 export const GPS_POSITION_TOLERANCE_SEC = 5;
 
-/** Nearest sample's timestamp, resolving conflicting channel fixes at that instant. */
+/**
+ * How far from the target, in seconds, a lookup looks past instants that hold
+ * no reading. A camera without a fix keeps writing a row every second for
+ * minutes, and lookups run on every frame, so the scan has to stop somewhere.
+ * 30 s covers external tracks that log a point every few seconds. Readings of
+ * such a track further apart than this are not joined across another source's
+ * rows: each one stands alone, as at a track end.
+ */
+const READING_SKIP_LIMIT_SEC = 30;
+
+/**
+ * Records a value at one instant is read from. "single" is one record: an
+ * exact match, a track end, or a reading of a track too sparse to join. A
+ * "pair" brackets the target; callers still check that both lie on one track
+ * segment.
+ */
+export type ReadingNeighbors =
+    | { kind: "single"; index: number }
+    | { kind: "pair"; prevIndex: number; nextIndex: number };
+
+/** Fix nearest to target among those interpolatePosition reads, so the readout
+ *  and the map marker show the same sample. The endpoint tolerance stays with
+ *  interpolatePosition; this returns -1 only when no fix applies at all.
+ *  Equal distances pick the earlier fix. */
 export function findNearestPositionIndex(records: GpsRecord[], target: number): number {
-    const index = findNearestIndex(records, target);
-    return index < 0 ? -1 : validPositionIndexAt(records, index);
+    const fixes = findReadingNeighbors(records, target, isValidPositionRecord);
+    if (!fixes) return -1;
+    if (fixes.kind === "single") return fixes.index;
+    const prev = records[fixes.prevIndex]!;
+    const next = records[fixes.nextIndex]!;
+    return next.unixSeconds - target < target - prev.unixSeconds ? fixes.nextIndex : fixes.prevIndex;
 }
 
 /**
@@ -875,7 +902,9 @@ export function findNearestPositionIndex(records: GpsRecord[], target: number): 
  * meters) is visually indistinguishable from geodesic. Longitude and bearing
  * take the shortest arc through their wrap boundary.
  *
- * Invalid fixes break interpolation. Exact valid samples remain visible,
+ * A row without a fix breaks the track of the source that wrote it and no
+ * other: the camera's own rows are one source, each attached external track
+ * another (see findReadingNeighbors). Exact valid samples remain visible,
  * including the first fix after a gap. Endpoints have a 5 s tolerance,
  * including a one-record track, to avoid carrying a stale fix past its clock.
  */
@@ -883,25 +912,16 @@ export function interpolatePosition(
     sortedRecords: GpsRecord[],
     targetUnixSeconds: number,
 ): InterpolatedPosition | null {
-    if (sortedRecords.length === 0 || !Number.isFinite(targetUnixSeconds)) return null;
-
-    // Binary search for the first index with unixSeconds >= target.
-    const lo = Math.min(
-        lowerBoundBy(sortedRecords, targetUnixSeconds, (record) => record.unixSeconds),
-        sortedRecords.length - 1,
-    );
-
-    const nextIndex = validPositionIndexAt(sortedRecords, lo);
-    if (nextIndex < 0) return null;
-    const next = sortedRecords[nextIndex]!;
-    if (lo === 0 || targetUnixSeconds >= next.unixSeconds) {
-        if (Math.abs(next.unixSeconds - targetUnixSeconds) > GPS_POSITION_TOLERANCE_SEC) return null;
-        return positionFromRecord(next);
+    const fixes = findReadingNeighbors(sortedRecords, targetUnixSeconds, isValidPositionRecord);
+    if (!fixes) return null;
+    if (fixes.kind === "single") {
+        const record = sortedRecords[fixes.index]!;
+        if (Math.abs(record.unixSeconds - targetUnixSeconds) > GPS_POSITION_TOLERANCE_SEC) return null;
+        return positionFromRecord(record);
     }
 
-    const prevIndex = validPositionIndexAt(sortedRecords, lo - 1);
-    if (prevIndex < 0) return null;
-    const prev = sortedRecords[prevIndex]!;
+    const prev = sortedRecords[fixes.prevIndex]!;
+    const next = sortedRecords[fixes.nextIndex]!;
     if (!isSameTrackSegment(prev, next)) return null;
     const span = next.unixSeconds - prev.unixSeconds;
     if (span <= 0) return positionFromRecord(prev);
@@ -926,17 +946,183 @@ function isValidPositionRecord(record: GpsRecord): boolean {
     );
 }
 
-function validPositionIndexAt(records: GpsRecord[], index: number): number {
-    const record = records[index]!;
-    if (isValidPositionRecord(record)) return index;
-    // Concurrent channels can disagree on fix validity at the same instant.
-    for (let i = index - 1; i >= 0 && records[i]!.unixSeconds === record.unixSeconds; i--) {
-        if (isValidPositionRecord(records[i]!)) return i;
+/**
+ * Records a value at target is read from, or null when none applies. A record
+ * passing `isReading` is a reading: a valid fix for positions, a fix with
+ * speed for speed surfaces.
+ *
+ * Trip records interleave sources: an attached external track (often a point
+ * every few seconds) sits between the camera's own rows, which may carry no
+ * fix. A row without a reading interrupts only its own source's series, so the
+ * lookup passes over rows of other sources to the nearest reading on each side
+ * and gives up when a passed row belongs to the source of either reading. The
+ * camera's rows from every clip and channel count as one source, so a camera
+ * gap never joins its own readings. A concurrent row at a reading's own
+ * instant does not interrupt it: channels can disagree at the same moment.
+ *
+ * The nearest instant on each side is always read, so adjacent readings pair
+ * at any distance. Instants beyond it are read only within
+ * READING_SKIP_LIMIT_SEC, which bounds the work in long stretches without a
+ * reading. A pair joined across other sources' rows and spanning more than
+ * that limit yields the nearer reading.
+ */
+export function findReadingNeighbors(
+    records: GpsRecord[],
+    target: number,
+    isReading: (record: GpsRecord) => boolean,
+): ReadingNeighbors | null {
+    if (records.length === 0 || !Number.isFinite(target)) return null;
+    const firstAtOrAfter = lowerBoundBy(records, target, (record) => record.unixSeconds);
+    const after = scanForReading(records, firstAtOrAfter, 1, target, isReading);
+    // Rows passed before an exact match share its instant, so they never interrupt it.
+    if (after.readingIndex >= 0 && records[after.readingIndex]!.unixSeconds === target) {
+        return { kind: "single", index: after.readingIndex };
     }
-    for (let i = index + 1; i < records.length && records[i]!.unixSeconds === record.unixSeconds; i++) {
-        if (isValidPositionRecord(records[i]!)) return i;
+    const before = scanForReading(records, firstAtOrAfter - 1, -1, target, isReading);
+    if (before.readingIndex >= 0 && after.readingIndex >= 0) {
+        const run = judgeRunBetween(records, before.readingIndex, after.readingIndex);
+        if (run === "interrupted") return null;
+        if (run === "joined") return { kind: "pair", prevIndex: before.readingIndex, nextIndex: after.readingIndex };
+        const prev = records[before.readingIndex]!;
+        const next = records[after.readingIndex]!;
+        const nearer = next.unixSeconds - target < target - prev.unixSeconds ? after : before;
+        return { kind: "single", index: nearer.readingIndex };
     }
-    return -1;
+    const onlyIndex = before.readingIndex >= 0 ? before.readingIndex : after.readingIndex;
+    if (onlyIndex < 0) return null;
+    // The walk toward the missing side passed rows too; one from this
+    // reading's own source ends its series before the target.
+    const source = positionSourceOf(records[onlyIndex]!);
+    if (passedRowFrom(records, before, source) || passedRowFrom(records, after, source)) return null;
+    return { kind: "single", index: onlyIndex };
+}
+
+/**
+ * Per record, 1 where the series of readings breaks: a row without a reading
+ * that interrupts its own source's series under the findReadingNeighbors rule,
+ * or one before the first or after the last reading. Readings, rows concurrent
+ * with a reading, and other sources' rows the series passes over are 0. One
+ * pass, for surfaces that draw the whole series at once.
+ */
+export function markReadingGaps(records: GpsRecord[], isReading: (record: GpsRecord) => boolean): Uint8Array {
+    const gaps = new Uint8Array(records.length);
+    let prevIndex = -1;
+    for (let index = 0; index <= records.length; index++) {
+        const isPastEnd = index === records.length;
+        if (!isPastEnd && !isReading(records[index]!)) continue;
+        if (index - prevIndex > 1) {
+            // Rows prevIndex+1 .. index-1 hold no reading.
+            const nextIndex = isPastEnd ? -1 : index;
+            const isJoined =
+                prevIndex >= 0 && nextIndex >= 0 && judgeRunBetween(records, prevIndex, nextIndex) === "joined";
+            if (!isJoined) {
+                const prevTime = prevIndex >= 0 ? records[prevIndex]!.unixSeconds : Number.NaN;
+                const nextTime = nextIndex >= 0 ? records[nextIndex]!.unixSeconds : Number.NaN;
+                for (let gapIndex = prevIndex + 1; gapIndex < index; gapIndex++) {
+                    const time = records[gapIndex]!.unixSeconds;
+                    if (time !== prevTime && time !== nextTime) gaps[gapIndex] = 1;
+                }
+            }
+        }
+        prevIndex = index;
+    }
+    return gaps;
+}
+
+/**
+ * Whether the readings from fromIndex to toIndex form one series: every run of
+ * rows without a reading between two consecutive readings joins them under the
+ * findReadingNeighbors rule. Precondition: both ends are readings.
+ */
+export function isReadingSeriesUnbroken(
+    records: GpsRecord[],
+    fromIndex: number,
+    toIndex: number,
+    isReading: (record: GpsRecord) => boolean,
+): boolean {
+    let prevIndex = fromIndex;
+    for (let index = fromIndex + 1; index <= toIndex; index++) {
+        if (!isReading(records[index]!)) continue;
+        if (index - prevIndex > 1 && judgeRunBetween(records, prevIndex, index) !== "joined") return false;
+        prevIndex = index;
+    }
+    return true;
+}
+
+/**
+ * How the readings at prevIndex and nextIndex relate across the rows between
+ * them, none of which is a reading. A row at either reading's own instant is
+ * a concurrent channel and never counts. Any other row from either reading's
+ * source interrupts the series. Rows of other sources are passed over, unless
+ * the readings lie more than READING_SKIP_LIMIT_SEC apart. This is the one
+ * definition findReadingNeighbors, markReadingGaps and isReadingSeriesUnbroken
+ * share.
+ */
+function judgeRunBetween(
+    records: GpsRecord[],
+    prevIndex: number,
+    nextIndex: number,
+): "joined" | "interrupted" | "too-wide" {
+    const prev = records[prevIndex]!;
+    const next = records[nextIndex]!;
+    const prevSource = positionSourceOf(prev);
+    const nextSource = positionSourceOf(next);
+    let hasPassedRow = false;
+    for (let index = prevIndex + 1; index < nextIndex; index++) {
+        const record = records[index]!;
+        if (record.unixSeconds === prev.unixSeconds || record.unixSeconds === next.unixSeconds) continue;
+        const source = positionSourceOf(record);
+        if (source === prevSource || source === nextSource) return "interrupted";
+        hasPassedRow = true;
+    }
+    return hasPassedRow && next.unixSeconds - prev.unixSeconds > READING_SKIP_LIMIT_SEC ? "too-wide" : "joined";
+}
+
+/** Result of walking from the target toward one end of the records. */
+interface ReadingScan {
+    startIndex: number;
+    step: 1 | -1;
+    /** Nearest reading in this direction, or -1. Among rows sharing one
+     *  instant it is the first reading the walk reaches. */
+    readingIndex: number;
+    /** Rows walked past from startIndex at instants without a reading. Rows
+     *  at the found reading's own instant are not counted. */
+    passedCount: number;
+}
+
+function scanForReading(
+    records: GpsRecord[],
+    startIndex: number,
+    step: 1 | -1,
+    target: number,
+    isReading: (record: GpsRecord) => boolean,
+): ReadingScan {
+    let index = startIndex;
+    let instantStart = startIndex;
+    for (; index >= 0 && index < records.length; index += step) {
+        const record = records[index]!;
+        // A non-finite time fails the limit check, so it never extends the walk.
+        if (index !== startIndex && record.unixSeconds !== records[instantStart]!.unixSeconds) {
+            if (!(Math.abs(record.unixSeconds - target) <= READING_SKIP_LIMIT_SEC)) break;
+            instantStart = index;
+        }
+        if (isReading(record)) {
+            return { startIndex, step, readingIndex: index, passedCount: Math.abs(instantStart - startIndex) };
+        }
+    }
+    return { startIndex, step, readingIndex: -1, passedCount: Math.abs(index - startIndex) };
+}
+
+/** Embedded rows share one source; each attached external track is its own. */
+function positionSourceOf(record: GpsRecord): string | null {
+    return record.externalTrack === true ? (record.externalTrackKey ?? "") : null;
+}
+
+function passedRowFrom(records: GpsRecord[], scan: ReadingScan, source: string | null): boolean {
+    for (let offset = 0; offset < scan.passedCount; offset++) {
+        if (positionSourceOf(records[scan.startIndex + offset * scan.step]!) === source) return true;
+    }
+    return false;
 }
 
 function positionFromRecord(record: GpsRecord): InterpolatedPosition {
