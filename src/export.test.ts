@@ -478,7 +478,10 @@ describe("stream-copy export", () => {
                 const sourcePackets = await packets(sourceAudio);
                 if (!options.packetFrames) expect(sourcePackets, "the source audio is one packet").toHaveLength(1);
                 if (options.omitDuration) {
-                    expect(sourcePackets[0]!.duration, "Matroska leaves the block duration unspecified").toBe(0);
+                    expect(
+                        sourcePackets[0]!.duration,
+                        "Matroska derives an omitted PCM block duration from its bytes",
+                    ).toBeCloseTo(sourcePackets[0]!.byteLength / (2 * options.sampleRate));
                 }
                 if (options.packetFrames) {
                     expect(sourcePackets[1]!.timestamp, "Matroska rounds PCM timestamps to milliseconds").toBeLessThan(
