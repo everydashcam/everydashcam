@@ -9,7 +9,7 @@
 // Type-only: the Chart constructor is loaded lazily via loadChart() (see the
 // holder below). All `Chart` references in this file are type positions
 // (state.chart, callback params) and are erased at build.
-import { hasSpeed, isSameTrackSegment } from "../gps-telemetry.js";
+import { isSameTrackSegment } from "../gps-telemetry.js";
 import type { Chart, ChartDataset } from "chart.js";
 
 // Keep Chart.js behind the viewer's lazy boundary.
@@ -43,7 +43,7 @@ import { escapeHtml } from "../escape.js";
 import { createLogger } from "../log.js";
 import { getDateLocale, t } from "../i18n/index.js";
 import { emitLifecycle } from "../perf.js";
-import { findNearestIndex, isValidGpsFix, markReadingGaps } from "../parser.js";
+import { findNearestIndex, isSpeedReading, markReadingGaps } from "../parser.js";
 import {
     wallToContentSec,
     contentToWallUtc,
@@ -2178,8 +2178,7 @@ export function rebuildChartFromTrip(trip: Trip): void {
     // breaks it only where the playback readout breaks too, so an attached
     // track's line passes over the camera's rows without a fix instead of
     // dropping to a gap at every one of them.
-    const isSpeedFix = (record: Trip["records"][number]): boolean => isValidGpsFix(record) && hasSpeed(record);
-    const speedGaps = markReadingGaps(trip.records, isSpeedFix);
+    const speedGaps = markReadingGaps(trip.records, isSpeedReading);
     for (let index = 0; index < trip.records.length; index++) {
         const r = trip.records[index]!;
         // Project the wall-clock record onto the footage axis so pauses collapse
@@ -2187,7 +2186,7 @@ export function rebuildChartFromTrip(trip: Trip): void {
         // left by the preceding pauses).
         const x = wallToContentSec(trip.timeline, r.unixSeconds);
         accelData.push({ x, y: gMagnitude(r) });
-        const hasSpeedReading = isSpeedFix(r);
+        const hasSpeedReading = isSpeedReading(r);
         if (!hasSpeedReading && speedGaps[index] === 0) continue;
         // Speed scaled to the user's unit preference (km/h or mph); the Y-axis
         // overlay label is updated separately via syncSpeedAxisUnit().

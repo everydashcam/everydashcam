@@ -26,8 +26,8 @@ import { wrapDegrees } from "./coordinates.js";
 // All thresholds are SI in the record's native units (m/s, deg) - independent
 // of the user's display preference.
 
-import { hasMeasuredSpeed, isSameTrackSegment } from "./gps-telemetry.js";
-import { isValidGpsFix } from "./parser.js";
+import { isSameTrackSegment } from "./gps-telemetry.js";
+import { isMeasuredSpeedReading, isReadingSeriesUnbroken } from "./parser.js";
 import type { GpsRecord } from "./parsers/types.js";
 
 export type InferredSegmentKind = "stop" | "brake" | "turn" | "accel";
@@ -138,29 +138,57 @@ export function detectInferredSegments(records: GpsRecord[], tripStartUtc: numbe
     return out;
 }
 
+/**
+ * Visits every valid fix with recorded speed in order: the only rows these
+ * detectors read. `continues` tells whether the movement runs on from the
+ * reading before it, at `previousIndex` (-1 for the first): both lie on one
+ * series under the isReadingSeriesUnbroken rule and on one track segment, at
+ * most MAX_SAMPLE_GAP_SEC apart. The camera's rows without a fix between the
+ * points of an attached track come from another source and are passed over,
+ * as on the map and the chart; the camera's own row without a fix, or a fix
+ * with only an estimated speed, between two of its readings breaks the series.
+ * Returns the last reading's index, or -1 when there is none.
+ */
+function forEachReading(
+    records: readonly GpsRecord[],
+    visit: (index: number, continues: boolean, previousIndex: number) => void,
+): number {
+    let previousIndex = -1;
+    for (let index = 0; index < records.length; index++) {
+        const record = records[index]!;
+        if (!isMeasuredSpeedReading(record)) continue;
+        const previous = previousIndex >= 0 ? records[previousIndex]! : null;
+        const continues =
+            previous !== null &&
+            isSameTrackSegment(previous, record) &&
+            record.unixSeconds - previous.unixSeconds <= MAX_SAMPLE_GAP_SEC &&
+            isReadingSeriesUnbroken(records, previousIndex, index, isMeasuredSpeedReading);
+        visit(index, continues, previousIndex);
+        previousIndex = index;
+    }
+    return previousIndex;
+}
+
 /** Stop: speedMs < threshold sustained >= MIN_STOP_DURATION_SEC.
- *  Missing GPS fixes break the segment. Intensity is scaled by duration. */
+ *  A break in the series (see forEachReading) ends the segment. Intensity is
+ *  scaled by duration. */
 function detectStops(records: GpsRecord[], tripStartUtc: number, out: InferredSegment[]): void {
     let segStart = -1;
-    for (let i = 0; i < records.length; i++) {
-        const r = records[i]!;
-        if (
-            segStart >= 0 &&
-            i > 0 &&
-            (!isSameTrackSegment(records[i - 1]!, r) || r.unixSeconds - records[i - 1]!.unixSeconds > 5)
-        ) {
-            flushStop(records, tripStartUtc, segStart, i - 1, out);
-            segStart = -1;
+    let segEnd = -1;
+    const flush = (): void => {
+        if (segStart >= 0) flushStop(records, tripStartUtc, segStart, segEnd, out);
+        segStart = -1;
+    };
+    forEachReading(records, (index, continues) => {
+        if (!continues) flush();
+        if (records[index]!.speedMs < SPEED_STOP_THRESHOLD_MS) {
+            if (segStart < 0) segStart = index;
+            segEnd = index;
+        } else {
+            flush();
         }
-        const stationary = isValidGpsFix(r) && hasMeasuredSpeed(r) && r.speedMs < SPEED_STOP_THRESHOLD_MS;
-        if (stationary) {
-            if (segStart < 0) segStart = i;
-        } else if (segStart >= 0) {
-            flushStop(records, tripStartUtc, segStart, i - 1, out);
-            segStart = -1;
-        }
-    }
-    if (segStart >= 0) flushStop(records, tripStartUtc, segStart, records.length - 1, out);
+    });
+    flush();
 }
 
 /** Brake and accel: signed dspeed/dt. Sliding window of consecutive samples
@@ -184,45 +212,38 @@ function detectBrakeAndAccel(records: GpsRecord[], tripStartUtc: number, out: In
         accelStart = -1;
         accelPeak = 0;
     };
-    for (let i = 1; i < records.length; i++) {
-        const prev = records[i - 1]!;
-        const cur = records[i]!;
-        const dt = cur.unixSeconds - prev.unixSeconds;
-        // A missing fix can carry placeholder speed=0, which would create a
-        // phantom brake/accel pair beside moving records. Invalid fixes split
-        // the segment just like duplicate clocks or gaps longer than 5 s.
-        if (
-            dt <= 0 ||
-            dt > 5 ||
-            !isValidGpsFix(prev) ||
-            !isValidGpsFix(cur) ||
-            !hasMeasuredSpeed(prev) ||
-            !hasMeasuredSpeed(cur) ||
-            !isSameTrackSegment(prev, cur)
-        ) {
-            flushBrake(i - 1);
-            flushAccel(i - 1);
-            continue;
+    const lastIndex = forEachReading(records, (index, continues, previousIndex) => {
+        // Only readings are compared, so the placeholder speed=0 of a row
+        // without a fix never creates a phantom brake/accel pair beside moving
+        // records. A break in the series splits the segment just like
+        // duplicate clocks. `continues` implies a previous reading.
+        const prev = continues ? records[previousIndex]! : null;
+        const cur = records[index]!;
+        const dt = prev ? cur.unixSeconds - prev.unixSeconds : 0;
+        if (!prev || dt <= 0) {
+            flushBrake(previousIndex);
+            flushAccel(previousIndex);
+            return;
         }
         const dv = cur.speedMs - prev.speedMs;
         const a = dv / dt;
         if (a <= -DECEL_THRESHOLD_MS2) {
-            if (brakeStart < 0) brakeStart = i - 1;
+            if (brakeStart < 0) brakeStart = previousIndex;
             // Peak is max |a| over the segment; |a| > current => new peak.
             if (-a > brakePeak) brakePeak = -a;
             // Brake and accel are mutually exclusive - close accel if we flipped.
-            flushAccel(i - 1);
+            flushAccel(previousIndex);
         } else if (a >= ACCEL_THRESHOLD_MS2) {
-            if (accelStart < 0) accelStart = i - 1;
+            if (accelStart < 0) accelStart = previousIndex;
             if (a > accelPeak) accelPeak = a;
-            flushBrake(i - 1);
+            flushBrake(previousIndex);
         } else {
-            flushBrake(i - 1);
-            flushAccel(i - 1);
+            flushBrake(previousIndex);
+            flushAccel(previousIndex);
         }
-    }
-    flushBrake(records.length - 1);
-    flushAccel(records.length - 1);
+    });
+    flushBrake(lastIndex);
+    flushAccel(lastIndex);
 }
 
 /** One span of the continuous driving-dynamics series. */
@@ -241,8 +262,8 @@ export interface DrivingDynamicsSpan {
  * Continuous longitudinal acceleration and turn rate over consecutive spans of
  * at least DYNAMICS_MIN_SPAN_SEC, for the chart's event lanes, each value
  * averaged with its neighbours within DYNAMICS_SMOOTHING_HALF_WINDOW_SEC.
- * Gated like the brake/accel segments: valid fixes with measured speed on one
- * track segment, no pause over MAX_SAMPLE_GAP_SEC. Missing data leaves a hole
+ * Gated like the brake/accel segments: consecutive readings of one series (see
+ * forEachReading), no pause over MAX_SAMPLE_GAP_SEC. Missing data leaves a hole
  * - no span covers it, and the average does not reach across it - rather than
  * a zero that would read as steady driving. `toSec` maps a record's unix time
  * onto the caller's axis. The average runs on the recording clock before that
@@ -256,31 +277,24 @@ export function detectDrivingDynamics(
 ): DrivingDynamicsSpan[] {
     const out: DrivingDynamicsSpan[] = [];
     let anchor: GpsRecord | null = null;
-    let previous: GpsRecord | null = null;
-    for (const cur of records) {
-        const usable = isValidGpsFix(cur) && hasMeasuredSpeed(cur);
-        const continues =
-            usable &&
-            previous !== null &&
-            anchor !== null &&
-            isSameTrackSegment(previous, cur) &&
-            cur.unixSeconds - previous.unixSeconds <= MAX_SAMPLE_GAP_SEC;
-        previous = usable ? cur : null;
-        if (!continues) {
-            anchor = usable ? cur : null;
-            continue;
+    forEachReading(records, (index, continues) => {
+        const cur = records[index]!;
+        const start = anchor;
+        if (!continues || start === null) {
+            anchor = cur;
+            return;
         }
-        const dt = cur.unixSeconds - anchor!.unixSeconds;
-        if (dt < DYNAMICS_MIN_SPAN_SEC) continue;
-        const isMoving = cur.speedMs >= TURN_MIN_SPEED_MS && anchor!.speedMs >= TURN_MIN_SPEED_MS;
+        const dt = cur.unixSeconds - start.unixSeconds;
+        if (dt < DYNAMICS_MIN_SPAN_SEC) return;
+        const isMoving = cur.speedMs >= TURN_MIN_SPEED_MS && start.speedMs >= TURN_MIN_SPEED_MS;
         out.push({
-            startSec: anchor!.unixSeconds,
+            startSec: start.unixSeconds,
             endSec: cur.unixSeconds,
-            accelMs2: (cur.speedMs - anchor!.speedMs) / dt,
-            turnRateDegPerSec: isMoving ? Math.abs(shortestBearingArc(cur.bearingDeg - anchor!.bearingDeg)) / dt : 0,
+            accelMs2: (cur.speedMs - start.speedMs) / dt,
+            turnRateDegPerSec: isMoving ? Math.abs(shortestBearingArc(cur.bearingDeg - start.bearingDeg)) / dt : 0,
         });
         anchor = cur;
-    }
+    });
     return smoothDynamics(out).map((span) => ({ ...span, startSec: toSec(span.startSec), endSec: toSec(span.endSec) }));
 }
 
@@ -333,35 +347,25 @@ function detectTurns(records: GpsRecord[], tripStartUtc: number, out: InferredSe
         segStart = -1;
         peakRate = 0;
     };
-    for (let i = 1; i < records.length; i++) {
-        const prev = records[i - 1]!;
-        const cur = records[i]!;
-        const dt = cur.unixSeconds - prev.unixSeconds;
-        const tooSlow = cur.speedMs < TURN_MIN_SPEED_MS || prev.speedMs < TURN_MIN_SPEED_MS;
-        // Bearing on a no-fix record is garbage - same gating as
-        // detectBrakeAndAccel (phantom events on fix dropouts).
-        if (
-            dt <= 0 ||
-            dt > 5 ||
-            tooSlow ||
-            !isValidGpsFix(prev) ||
-            !isValidGpsFix(cur) ||
-            !hasMeasuredSpeed(prev) ||
-            !hasMeasuredSpeed(cur) ||
-            !isSameTrackSegment(prev, cur)
-        ) {
-            flush(i - 1);
-            continue;
+    const lastIndex = forEachReading(records, (index, continues, previousIndex) => {
+        // Only readings are compared: bearing on a row without a fix is
+        // garbage and would create phantom turns on fix dropouts.
+        const prev = continues ? records[previousIndex]! : null;
+        const cur = records[index]!;
+        const dt = prev ? cur.unixSeconds - prev.unixSeconds : 0;
+        if (!prev || dt <= 0 || cur.speedMs < TURN_MIN_SPEED_MS || prev.speedMs < TURN_MIN_SPEED_MS) {
+            flush(previousIndex);
+            return;
         }
         const rate = Math.abs(shortestBearingArc(cur.bearingDeg - prev.bearingDeg)) / dt;
         if (rate >= TURN_RATE_DEG_PER_SEC) {
-            if (segStart < 0) segStart = i - 1;
+            if (segStart < 0) segStart = previousIndex;
             if (rate > peakRate) peakRate = rate;
         } else {
-            flush(i - 1);
+            flush(previousIndex);
         }
-    }
-    flush(records.length - 1);
+    });
+    flush(lastIndex);
 }
 
 /** Emits a brake/accel/turn segment if it meets minimum duration. Intensity =

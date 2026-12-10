@@ -393,3 +393,52 @@ describe("detectDrivingDynamics", () => {
         expect(detectDrivingDynamics(records, relative)[0]!.turnRateDegPerSec).toBe(0);
     });
 });
+
+describe("an attached track across the camera's rows without a fix", () => {
+    const identity = (unixSeconds: number): number => unixSeconds;
+
+    /** 10 s at 20 m/s, braking to a stop over 4 s, 8 s stopped, then speeding
+     *  up while turning at 40 deg/s. */
+    function drive(overrides: Partial<GpsRecord>): GpsRecord[] {
+        const speedAt = (t: number): number =>
+            t < 10 ? 20 : t < 14 ? 20 - 5 * (t - 10) : t < 22 ? 0 : 3 + 2 * (t - 22);
+        return Array.from({ length: 30 }, (_, t) =>
+            rec({ unixSeconds: t, speedMs: speedAt(t), bearingDeg: t < 22 ? 0 : (t - 22) * 40, ...overrides }),
+        );
+    }
+
+    /** Adds the camera's row without a fix a quarter second after every
+     *  point, as the two sources interleave in one trip. */
+    function withCameraRows(points: GpsRecord[]): GpsRecord[] {
+        const cameraRows = points.map((point) =>
+            rec({ unixSeconds: point.unixSeconds + 0.25, lat: 0, lon: 0, speedMs: 0, trackSegment: 1 }),
+        );
+        return [...points, ...cameraRows].sort((a, b) => a.unixSeconds - b.unixSeconds);
+    }
+
+    const track = drive({ externalTrack: true, externalTrackKey: "route.gpx", trackSegment: 0 });
+
+    it("detects the same segments as the track alone", () => {
+        const alone = detectInferredSegments(track, 0);
+        expect(
+            [...new Set(alone.map((segment) => segment.kind))].sort(),
+            "the drive brakes, stops, speeds up and turns",
+        ).toEqual(["accel", "brake", "stop", "turn"]);
+
+        expect(detectInferredSegments(withCameraRows(track), 0)).toEqual(alone);
+    });
+
+    it("draws the same driving dynamics as the track alone", () => {
+        const alone = detectDrivingDynamics(track, identity);
+        expect(alone.length, "the drive has dynamics").toBeGreaterThan(20);
+
+        expect(detectDrivingDynamics(withCameraRows(track), identity)).toEqual(alone);
+    });
+
+    it("keeps the camera's own rows without a fix as breaks between its fixes", () => {
+        const cameraOnly = withCameraRows(drive({ trackSegment: 1 }));
+
+        expect(detectInferredSegments(cameraOnly, 0), "no two fixes are consecutive").toEqual([]);
+        expect(detectDrivingDynamics(cameraOnly, identity)).toEqual([]);
+    });
+});

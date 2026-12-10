@@ -19,7 +19,7 @@ import type {
     VideoWithRecordingCopies,
 } from "./parsers/types.js";
 import { vendorFileKey } from "./vendor-file-key.js";
-import { interpolateSpeed, isSameTrackSegment } from "./gps-telemetry.js";
+import { hasMeasuredSpeed, hasSpeed, interpolateSpeed, isSameTrackSegment } from "./gps-telemetry.js";
 import { haversineKm, wrapDegrees } from "./coordinates.js";
 
 /**
@@ -273,6 +273,19 @@ export function isValidGpsFix(record: GpsRecord): boolean {
         Math.abs(record.lat) <= 90 &&
         Math.abs(record.lon) <= 180
     );
+}
+
+/** A valid fix with a speed, recorded or estimated from positions: what the
+ *  speed readout, the speed chart and its sparkline read. */
+export function isSpeedReading(record: GpsRecord): boolean {
+    return isValidGpsFix(record) && hasSpeed(record);
+}
+
+/** A valid fix with recorded speed: what derived G and the inferred driving
+ *  events read, since differentiating a speed estimated from positions
+ *  amplifies GPS noise. */
+export function isMeasuredSpeedReading(record: GpsRecord): boolean {
+    return isValidGpsFix(record) && hasMeasuredSpeed(record);
 }
 
 /**
@@ -970,7 +983,7 @@ function isValidPositionRecord(record: GpsRecord): boolean {
  * that limit yields the nearer reading.
  */
 export function findReadingNeighbors(
-    records: GpsRecord[],
+    records: readonly GpsRecord[],
     target: number,
     isReading: (record: GpsRecord) => boolean,
 ): ReadingNeighbors | null {
@@ -1009,7 +1022,7 @@ export function findReadingNeighbors(
  * with a reading, and other sources' rows the series passes over are 0. One
  * pass, for surfaces that draw the whole series at once.
  */
-export function markReadingGaps(records: GpsRecord[], isReading: (record: GpsRecord) => boolean): Uint8Array {
+export function markReadingGaps(records: readonly GpsRecord[], isReading: (record: GpsRecord) => boolean): Uint8Array {
     const gaps = new Uint8Array(records.length);
     let prevIndex = -1;
     for (let index = 0; index <= records.length; index++) {
@@ -1040,7 +1053,7 @@ export function markReadingGaps(records: GpsRecord[], isReading: (record: GpsRec
  * findReadingNeighbors rule. Precondition: both ends are readings.
  */
 export function isReadingSeriesUnbroken(
-    records: GpsRecord[],
+    records: readonly GpsRecord[],
     fromIndex: number,
     toIndex: number,
     isReading: (record: GpsRecord) => boolean,
@@ -1065,7 +1078,7 @@ export function isReadingSeriesUnbroken(
  * findReadingNeighbors, markReadingGaps and isReadingSeriesUnbroken share.
  */
 function judgeRunBetween(
-    records: GpsRecord[],
+    records: readonly GpsRecord[],
     prevIndex: number,
     nextIndex: number,
 ): "joined" | "too-wide" | "prev-only" | "next-only" | "interrupted" {
@@ -1103,7 +1116,7 @@ interface ReadingScan {
 }
 
 function scanForReading(
-    records: GpsRecord[],
+    records: readonly GpsRecord[],
     startIndex: number,
     step: 1 | -1,
     target: number,
@@ -1130,7 +1143,7 @@ function positionSourceOf(record: GpsRecord): string | null {
     return record.externalTrack === true ? (record.externalTrackKey ?? "") : null;
 }
 
-function passedRowFrom(records: GpsRecord[], scan: ReadingScan, source: string | null): boolean {
+function passedRowFrom(records: readonly GpsRecord[], scan: ReadingScan, source: string | null): boolean {
     for (let offset = 0; offset < scan.passedCount; offset++) {
         if (positionSourceOf(records[scan.startIndex + offset * scan.step]!) === source) return true;
     }
