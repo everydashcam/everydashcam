@@ -378,12 +378,15 @@ describe("an attached track across camera rows without a fix", () => {
         expect(interpScalar(recs, cumulative, 1000.25)).toBeCloseTo(cumulative[2]! / 4, 6);
     });
 
-    it("keeps the camera's own gap in the graph and the G window when a track point follows it", () => {
-        const recs = series(5, { speed: () => 20 });
+    it("never joins the camera's fix to a track point across the camera's own gap", () => {
+        const recs = series(5, { speed: (i) => (i === 3 ? 30 : 20) }).map((record) => ({ ...record, trackSegment: 1 }));
         recs[2] = { ...recs[2]!, lat: 0, lon: 0, speedMs: 0 };
-        recs[3] = { ...recs[3]!, externalTrack: true, externalTrackKey: "route.gpx" };
+        recs[3] = { ...recs[3]!, externalTrack: true, externalTrackKey: "route.gpx", trackSegment: 0 };
 
-        expect(sampleSpeedAcross(recs, 1001, 1003, 5)).toEqual([20, Number.NaN, Number.NaN, Number.NaN, 20]);
+        expect(
+            sampleSpeedAcross(recs, 1001, 1003, 5),
+            "the track point holds as its own end, without blending in the camera's speed",
+        ).toEqual([20, 30, 30, 30, 30]);
         for (const target of [1001, 1002, 1003]) {
             expect(deriveGLong(recs, target), `longitudinal G at ${target}`).toBe(0);
         }

@@ -954,11 +954,14 @@ function isValidPositionRecord(record: GpsRecord): boolean {
  * Trip records interleave sources: an attached external track (often a point
  * every few seconds) sits between the camera's own rows, which may carry no
  * fix. A row without a reading interrupts only its own source's series, so the
- * lookup passes over rows of other sources to the nearest reading on each side
- * and gives up when a passed row belongs to the source of either reading. The
- * camera's rows from every clip and channel count as one source, so a camera
- * gap never joins its own readings. A concurrent row at a reading's own
- * instant does not interrupt it: channels can disagree at the same moment.
+ * lookup passes over rows of other sources to the nearest reading on each side.
+ * A passed row from one reading's own source cuts that reading off; the other
+ * one, when its series is intact, then stands alone as at a track end, so an
+ * attached track keeps its end tolerance even when the camera's next fix
+ * follows the camera's own rows without one. The camera's rows from every clip
+ * and channel count as one source, so a camera gap never joins its own
+ * readings. A concurrent row at a reading's own instant does not interrupt it:
+ * channels can disagree at the same moment.
  *
  * The nearest instant on each side is always read, so adjacent readings pair
  * at any distance. Instants beyond it are read only within
@@ -983,6 +986,8 @@ export function findReadingNeighbors(
         const run = judgeRunBetween(records, before.readingIndex, after.readingIndex);
         if (run === "interrupted") return null;
         if (run === "joined") return { kind: "pair", prevIndex: before.readingIndex, nextIndex: after.readingIndex };
+        if (run === "prev-only") return { kind: "single", index: before.readingIndex };
+        if (run === "next-only") return { kind: "single", index: after.readingIndex };
         const prev = records[before.readingIndex]!;
         const next = records[after.readingIndex]!;
         const nearer = next.unixSeconds - target < target - prev.unixSeconds ? after : before;
@@ -1052,29 +1057,36 @@ export function isReadingSeriesUnbroken(
 /**
  * How the readings at prevIndex and nextIndex relate across the rows between
  * them, none of which is a reading. A row at either reading's own instant is
- * a concurrent channel and never counts. Any other row from either reading's
- * source interrupts the series. Rows of other sources are passed over, unless
- * the readings lie more than READING_SKIP_LIMIT_SEC apart. This is the one
- * definition findReadingNeighbors, markReadingGaps and isReadingSeriesUnbroken
- * share.
+ * a concurrent channel and never counts. Any other row from a reading's own
+ * source cuts that reading off: "prev-only" and "next-only" name the reading
+ * whose series stays intact, "interrupted" means neither does. Rows of other
+ * sources are passed over, unless the readings lie more than
+ * READING_SKIP_LIMIT_SEC apart. This is the one definition
+ * findReadingNeighbors, markReadingGaps and isReadingSeriesUnbroken share.
  */
 function judgeRunBetween(
     records: GpsRecord[],
     prevIndex: number,
     nextIndex: number,
-): "joined" | "interrupted" | "too-wide" {
+): "joined" | "too-wide" | "prev-only" | "next-only" | "interrupted" {
     const prev = records[prevIndex]!;
     const next = records[nextIndex]!;
     const prevSource = positionSourceOf(prev);
     const nextSource = positionSourceOf(next);
+    let isPrevCut = false;
+    let isNextCut = false;
     let hasPassedRow = false;
     for (let index = prevIndex + 1; index < nextIndex; index++) {
         const record = records[index]!;
         if (record.unixSeconds === prev.unixSeconds || record.unixSeconds === next.unixSeconds) continue;
         const source = positionSourceOf(record);
-        if (source === prevSource || source === nextSource) return "interrupted";
+        if (source === prevSource) isPrevCut = true;
+        if (source === nextSource) isNextCut = true;
+        if (isPrevCut && isNextCut) return "interrupted";
         hasPassedRow = true;
     }
+    if (isPrevCut) return "next-only";
+    if (isNextCut) return "prev-only";
     return hasPassedRow && next.unixSeconds - prev.unixSeconds > READING_SKIP_LIMIT_SEC ? "too-wide" : "joined";
 }
 

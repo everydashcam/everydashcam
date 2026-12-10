@@ -459,13 +459,17 @@ describe("interpolatePosition", () => {
         expect(interpolatePosition(records, 108), "tail tolerance").toMatchObject({ lat: 43.0006 });
     });
 
-    it("breaks at the camera's own rows without a fix even when the next fix is an attached track's", () => {
-        const records = [rec(100, 43, 77), cameraNoFix(101), cameraNoFix(102), trackPoint(103, 43.0003)];
+    it("never joins the camera's fix to an attached track's point across the camera's own rows without a fix", () => {
+        const records = [rec(100, 43, 77), ...cameraNoFixRange(101, 109), trackPoint(110, 43.001)];
         expect(interpolatePosition(records, 100)).toMatchObject({ lat: 43 });
-        for (const target of [100.5, 101.5, 102.5]) {
+        for (const target of [100.5, 102, 104.5]) {
             expect(interpolatePosition(records, target), `camera gap at ${target}`).toBeNull();
         }
-        expect(interpolatePosition(records, 103)).toMatchObject({ lat: 43.0003 });
+        for (const target of [105, 107.5, 109.5]) {
+            expect(interpolatePosition(records, target), `the track's first point at ${target}`).toMatchObject({
+                lat: 43.001,
+            });
+        }
     });
 
     it("treats every camera channel as one source, so another channel's missing fix still breaks the track", () => {
@@ -501,6 +505,13 @@ describe("interpolatePosition", () => {
         expect(interpolatePosition(records, 104)).toMatchObject({ lat: 43 });
         expect(interpolatePosition(records, 105.5)).toBeNull();
     });
+
+    it("holds the last attached point within the tail tolerance when the camera's next fix follows its own gap", () => {
+        const records = [trackPoint(100, 43), ...cameraNoFixRange(101, 110), rec(120, 44, 77, { trackSegment: 2 })];
+        expect(interpolatePosition(records, 104), "the track's last point").toMatchObject({ lat: 43 });
+        expect(interpolatePosition(records, 105.5), "past the tolerance").toBeNull();
+        expect(interpolatePosition(records, 119), "the camera's first fix after its own gap").toBeNull();
+    });
 });
 
 describe("markReadingGaps", () => {
@@ -521,6 +532,11 @@ describe("markReadingGaps", () => {
     ];
     const pastSkipLimit = [trackPoint(100, 43), ...cameraNoFixRange(101, 139), trackPoint(140, 43.004)];
     const withinSkipLimit = [trackPoint(100, 43), ...cameraNoFixRange(101, 129), trackPoint(130, 43.003)];
+    const trackEndBeforeCameraFix = [
+        trackPoint(100, 43),
+        ...cameraNoFixRange(101, 110),
+        rec(120, 44, 77, { trackSegment: 2 }),
+    ];
 
     it("passes over another source's rows between a track's points", () => {
         expect(Array.from(markReadingGaps(interleavedTrack, isValidGpsFix))).toEqual([0, 0, 0, 0, 0, 0]);
@@ -540,7 +556,13 @@ describe("markReadingGaps", () => {
     });
 
     it("leaves a row unmarked exactly where findReadingNeighbors joins two readings over it", () => {
-        for (const records of [interleavedTrack, cameraWithGaps, pastSkipLimit, withinSkipLimit]) {
+        for (const records of [
+            interleavedTrack,
+            cameraWithGaps,
+            pastSkipLimit,
+            withinSkipLimit,
+            trackEndBeforeCameraFix,
+        ]) {
             const gaps = markReadingGaps(records, isValidGpsFix);
             const readingTimes = new Set(records.filter(isValidGpsFix).map((record) => record.unixSeconds));
             records.forEach((record, index) => {
