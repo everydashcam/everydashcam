@@ -49,10 +49,13 @@ accept it only at the minimum size, all-zero, with the hash terminator.
 Time-lapse clips keep the LCAI magic and a nominal slot capacity with no
 slots. Both need the same AV clamp even though they supply no GPS.
 
-Firmware appends the table only when it closes a clip. A GKU D600 Pro clip
-cut by power loss ends at a 64 KiB write boundary, possibly inside a packet,
-with no table, although its OSD shows a live fix until the last frame. The
-clamp trims the partial packet; the GPS of that clip is not in the file.
+Firmware appends the table only when it closes a clip. A clip cut by power
+loss ends at a 64 KiB write boundary, possibly inside a packet (and sometimes
+padded with `0xff` bytes), with no table, although its OSD shows a live fix
+until the last frame. The clamp trims the partial packet; the GPS of that clip
+is not in the file. Companion-app Wi-Fi exports remux the same clips into
+`.mp4` (`_f.mp4` / `_b.mp4`) without the trailer; filename matching still pairs
+those channels even though they carry no GPS.
 
 Plaintext speed is km/h. Timestamps are camera-local on most firmwares,
 including the GKU D600 Pro, and UTC on the GKU 600 Pro; both parse as UTC and

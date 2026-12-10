@@ -309,9 +309,11 @@ const GPS_SOURCE_HINTS: readonly GpsSourceHint[] = [
     },
     // LigoGPS plaintext table after the last whole TS packet. The two-digit
     // token before the underscored channel is opaque and is not a sequence.
+    // Companion-app .mp4 remuxes share the name without the trailer and stay
+    // unhinted so the default probe remains safe if a sibling embeds MP4 GPS.
     {
         id: "ligogps-trailer-ts-suffix",
-        matches: (f) => RX_LIGOGPS_TRAILER_TS.test(f.file.name),
+        matches: (f) => RX_LIGOGPS_TRAILER_TS.test(f.file.name) && /\.ts$/i.test(f.file.name),
         source: "embedded",
     },
     // Navitel R-series: GPS in tail atoms after moov (`gps0` + `IDIT`).

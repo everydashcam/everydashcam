@@ -328,11 +328,12 @@ export const RX_MOV_SEQ_FRI = /^(\d{14})_(\d{7})([A-Z])\.(?:mov|ts)$/i;
 export const RX_MP4_SEQ_AC = /^(\d{14})_(\d{7})([A-Z])\.mp4$/i;
 
 // LigoGPS-trailer MPEG-TS family: 14-digit local timestamp, an opaque
-// two-digit token, then an underscored channel letter. The front
-// spelling and VIDEO_F folder are real-sample validated; R/I keep the
-// standard mnemonic language for sibling firmwares without assigning meaning
-// to the opaque token.
-export const RX_LIGOGPS_TRAILER_TS = /^(\d{14})(\d{2})_([A-Z])\.ts$/i;
+// two-digit token, then an underscored channel letter. Native SD-card clips are
+// .ts (VIDEO_F/...) and companion-app Wi-Fi exports remux them to .mp4 with the
+// same name (`_f.mp4`/`_b.mp4`). Front (`f`) and rear (`b`) are real-sample
+// validated; R/I keep the standard mnemonic language for sibling firmwares
+// without assigning meaning to the opaque token.
+export const RX_LIGOGPS_TRAILER_TS = /^(\d{14})(\d{2})_([A-Z])\.(?:ts|mp4)$/i;
 
 // Nextbase (322GW family): yyMMdd_HHmmss_NNN_<channel><quality>.MP4.
 // Known channels B/F/R; quality H/L = parallel high/low-bitrate streams of the same

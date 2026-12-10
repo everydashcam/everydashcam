@@ -544,7 +544,7 @@ const ligoGpsTrailerTsCameraKey: FilenameCameraKeyTechnique = {
         const dir = strippedParentDir(
             file.relativePath,
             [],
-            ["video_f", "video_r", "video_i", `video_${m[3]}`, "f", "r", "i", m[3]!],
+            ["video_f", "video_r", "video_b", "video_i", `video_${m[3]}`, "f", "r", "b", "i", m[3]!],
         );
         return `ligogps-trailer-ts|${dir}|${masked}`;
     },

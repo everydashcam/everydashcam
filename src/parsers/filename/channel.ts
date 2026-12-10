@@ -362,6 +362,8 @@ const ligoGpsTrailerTsChannel: FilenameChannelTechnique = {
     extract(file: VendorFile): ChannelMatch | null {
         const m = file.file.name.match(RX_LIGOGPS_TRAILER_TS);
         if (!m) return null;
+        // `f` = front and `b` = rear are confirmed on real dual-channel recordings.
+        if (m[3]!.toLowerCase() === "b") return sure("rear");
         return mnemonicChannel(m[3]!);
     },
 };

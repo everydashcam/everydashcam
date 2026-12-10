@@ -1499,6 +1499,10 @@ describe("ligogps-trailer-ts suffix techniques", () => {
             channel: "rear",
             confident: true,
         });
+        expect(classifyFilenameChannel(vf("2024010203040502_b.mp4"))).toEqual({
+            channel: "rear",
+            confident: true,
+        });
         expect(classifyFilenameChannel(vf("2026081822373512_i.ts"))).toEqual({
             channel: "interior",
             confident: true,
@@ -1510,15 +1514,25 @@ describe("ligogps-trailer-ts suffix techniques", () => {
     it("converges channel suffixes and VIDEO_<channel> folders on one camera key", () => {
         const front = cameraFingerprint(vf("2026081822373512_f.ts", "card/VIDEO_F/2026081822373512_f.ts"));
         expect(front).toBe(cameraFingerprint(vf("2026081822373512_r.ts", "card/VIDEO_R/2026081822373512_r.ts")));
+        expect(front).toBe(cameraFingerprint(vf("2024010203040502_b.ts", "card/VIDEO_B/2024010203040502_b.ts")));
         expect(front).toBe(cameraFingerprint(vf("2026081822373512_i.ts", "card/VIDEO_I/2026081822373512_i.ts")));
         expect(front).not.toBe(cameraFingerprint(vf("2026081822373512_f.ts", "other/VIDEO_F/2026081822373512_f.ts")));
+
+        // Companion-app .mp4 remux exports share one camera key across _f and _b.
+        const mp4Front = cameraFingerprint(vf("2024010203040501_f.mp4", "card/2024010203040501_f.mp4"));
+        expect(mp4Front).toBe(cameraFingerprint(vf("2024010203040502_b.mp4", "card/2024010203040502_b.mp4")));
+        // The extension stays in the key: an export carries no trailer, so it
+        // does not join SD-card clips from the same folder.
+        expect(mp4Front).not.toBe(cameraFingerprint(vf("2024010203040501_f.ts", "card/2024010203040501_f.ts")));
     });
 
     it("stays disjoint from neighbouring TS timestamp families", () => {
         expect(RX_LIGOGPS_TRAILER_TS.test("2026081822373512_f.ts")).toBe(true);
+        expect(RX_LIGOGPS_TRAILER_TS.test("2024010203040501_f.mp4")).toBe(true);
+        expect(RX_LIGOGPS_TRAILER_TS.test("2024010203040502_b.mp4")).toBe(true);
         expect(RX_LIGOGPS_TRAILER_TS.test("20260818223735_0000002F.ts")).toBe(false);
         expect(RX_LIGOGPS_TRAILER_TS.test("20260818223735_123456F.ts")).toBe(false);
-        expect(RX_LIGOGPS_TRAILER_TS.test("2026081822373512_f.mp4")).toBe(false);
+        expect(RX_LIGOGPS_TRAILER_TS.test("2024010203040501_f.mov")).toBe(false);
     });
 });
 

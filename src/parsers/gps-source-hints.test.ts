@@ -173,9 +173,11 @@ describe("classifyGpsSource", () => {
         expect(classifyGpsSource(vf("20260811083704_0000826F.mov"))).toBe("unknown");
     });
 
-    it("ligogps trailer TS suffix family classifies embedded", () => {
+    it("ligogps trailer TS suffix family classifies .ts as embedded and .mp4 app exports as unknown", () => {
         expect(classifyGpsSource(vf("2026081822373512_f.ts", "VIDEO_F/2026081822373512_f.ts"))).toBe("embedded");
         expect(classifyGpsSource(vf("2026081822373512_r.TS", "VIDEO_R/2026081822373512_r.TS"))).toBe("embedded");
+        expect(classifyGpsSource(vf("2024010203040501_f.mp4"))).toBe("unknown");
+        expect(classifyGpsSource(vf("2024010203040502_b.mp4"))).toBe("unknown");
     });
 
     it("recording-scoped NMEA camera path classifies as log-sidecar", () => {
