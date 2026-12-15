@@ -129,7 +129,7 @@ import { isMapAvailable } from "./ui/map.js";
 import { loadMaplibre, reloadMapStyleForCurrentTheme } from "./ui/viewer-map-registry.js";
 import { forceMapProvider, type MapProvider } from "./ui/map-provider.js";
 import { getSharedMapTileCacheStats, type SharedTileCacheStats } from "./ui/map-tile-cache.js";
-import { holdTripPreviews, prewarmPreview } from "./ui/trip-preview.js";
+import { holdTripPreviews, prewarmPreview, schedulePopulateTripPreviews } from "./ui/trip-preview.js";
 import { initThemeToggle } from "./ui/theme-toggle.js";
 import { initMobileDrawer } from "./ui/mobile-drawer.js";
 import { registerRegroupAppliedListener } from "./ui/apply-regroup.js";
@@ -155,7 +155,7 @@ import {
 } from "./ui/trip-open-target.js";
 import { initOnboarding, pickTripOpenTour, runTripOpenTour } from "./ui/onboarding.js";
 import { initSupportPrompt } from "./ui/support-prompt.js";
-import { clearOpeningTrip, initSidebar, renderTrips, syncSortControls } from "./ui/sidebar.js";
+import { clearOpeningTrip, initSidebar, renderTrips, syncSortControls, updateTripPreview } from "./ui/sidebar.js";
 import { initSidebarResize } from "./ui/sidebar-resize.js";
 import { activeTrip, state } from "./ui/state.js";
 import type { AppState } from "./ui/state.js";
@@ -472,15 +472,21 @@ if (!__PORTABLE__) initOfflineBanner();
 // GPS calibration stays scoped to the open trip or an explicit set of loaded
 // trips from the same camera.
 initGpsSyncModal({ getTripCurrentTime });
+/** Shows a regrouped trip list. Trips that now start with another recording
+ *  have no preview to carry over, so decoding starts for them. */
+function showRegroupedTrips(): void {
+    renderTrips();
+    void schedulePopulateTripPreviews(state.trips, updateTripPreview);
+}
 registerCameraTimezoneHandler((trip, offsetSec) => {
     applyRecordingCameraTimezone(trip, offsetSec);
-    renderTrips();
+    showRegroupedTrips();
 });
 // GPS spoofing repair: the user's choice re-anchors every loaded recording.
 initGpsSpoofUi({
     rebuildTrips: () => {
         reanchorAllRecordingTrips();
-        renderTrips();
+        showRegroupedTrips();
     },
 });
 initSettingsModal();

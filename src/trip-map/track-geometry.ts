@@ -47,6 +47,14 @@ export function vertexCount(track: TripMapTrack): number {
     return track.times.length;
 }
 
+/** The ends of every gap the track leaves open, in world coordinates. */
+export function trackGaps(track: TripMapTrack): [from: { x: number; y: number }, to: { x: number; y: number }][] {
+    const vertex = (index: number) => ({ x: track.points[index * 2]!, y: track.points[index * 2 + 1]! });
+    const gaps: ReturnType<typeof trackGaps> = [];
+    for (let i = 0; i < track.breaks.length; i++) if (track.breaks[i] === 1) gaps.push([vertex(i), vertex(i + 1)]);
+    return gaps;
+}
+
 /**
  * Builds the simplified geometry from a trip's packed fixes. Segments are cut
  * at source-declared track restarts and at implausible jumps; each continuous

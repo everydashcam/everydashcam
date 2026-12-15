@@ -9,6 +9,7 @@ import {
     spoofCutoffUnix,
 } from "./gps-spoof.js";
 import { usableCandidateRecords } from "./stale-gps.js";
+import { rederiveStartUtcForCandidates } from "./trips.js";
 import { vendorFileKey } from "./vendor-file-key.js";
 
 const CUTOFF = spoofCutoffUnix(NOW_MS);
@@ -56,6 +57,23 @@ describe("repair marks", () => {
             realSeconds(REAL_T0, 20).map((second) => ("real" in second ? second.real : 0)),
         );
         expect(mixed.records, "parser records stay intact").toHaveLength(60);
+    });
+
+    it("starts a recording at its real file name when only the container stamp is spoofed", () => {
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        const mixed = clip({ name: "M.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        mixed.createdUtc = new Date((SPOOF_T0 + 60) * 1000);
+        rederiveStartUtcForCandidates([mixed], () => new Date(REAL_T0 * 1000));
+        expect(mixed.startUtc).toBe(REAL_T0);
+        expect(mixed.gpsSpoof?.reportedStartUtc, "the planner leaves it alone").toBe(REAL_T0);
+    });
+
+    it("keeps the fake clock for the planner when the file name is spoofed too", () => {
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        const spoofed = clip({ name: "S.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        spoofed.createdUtc = new Date((SPOOF_T0 + 60) * 1000);
+        rederiveStartUtcForCandidates([spoofed], () => new Date(SPOOF_T0 * 1000));
+        expect(spoofed.startUtc).toBeGreaterThan(CUTOFF);
     });
 
     it("ignores a placement whose anchor is spoofed too", () => {

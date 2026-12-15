@@ -955,9 +955,20 @@
     /* On a placeholder without a preview the gradient is subtle - the
        text-shadow still reads fine on bg-elev-2. */
 }
+/* The placeholder glyph sits behind the caption: an outline in the card's own
+   fill cuts the letters out of it. Rows keep the glyph apart from the text. */
+.trip-header:not(.has-preview) {
+    --trip-caption-outline:
+        2px 0 0 var(--bg-elev-2), -2px 0 0 var(--bg-elev-2), 0 2px 0 var(--bg-elev-2), 0 -2px 0 var(--bg-elev-2),
+        1.5px 1.5px 0 var(--bg-elev-2), -1.5px 1.5px 0 var(--bg-elev-2), 1.5px -1.5px 0 var(--bg-elev-2),
+        -1.5px -1.5px 0 var(--bg-elev-2);
+}
+.trip-list.is-rows .trip-header:not(.has-preview) {
+    --trip-caption-outline: none;
+}
 .trip-header:not(.has-preview) .trip-title {
     color: var(--fg);
-    text-shadow: none;
+    text-shadow: var(--trip-caption-outline);
 }
 /* Active-state title isn't highlighted separately: the visual comes from
    .trip's border, an extra highlight could clash with it. */
@@ -1045,7 +1056,7 @@
 }
 .trip-header:not(.has-preview) .trip-meta {
     color: var(--fg-dim);
-    text-shadow: none;
+    text-shadow: var(--trip-caption-outline);
 }
 .trip.active .trip-meta-text {
     color: rgba(255, 255, 255, 0.95);

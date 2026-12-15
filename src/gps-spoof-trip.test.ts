@@ -20,6 +20,7 @@ import {
 import { planGpsSpoofRepair, type FrameContinuity } from "./gps-spoof-plan.js";
 import { isTripFullySpoofed, spoofSpanAt, tripGpsSpoofInfo } from "./gps-spoof-trip.js";
 import { groupTrips, type VideoCandidate } from "./trips.js";
+import { vendorFileKey } from "./vendor-file-key.js";
 
 const CUTOFF = spoofCutoffUnix(NOW_MS);
 const at = (realOffsetSec: number) => REAL_T0 + realOffsetSec;
@@ -57,6 +58,33 @@ describe("tripGpsSpoofInfo", () => {
         expect(info.continuations).toEqual([]);
         expect(spoofSpanAt(info, at(120))).toBe(span);
         expect(spoofSpanAt(info, at(30))).toBeNull();
+    });
+
+    it("estimates across clips without any fix around the spoofed one", async () => {
+        const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
+        const silent = [60, 120, 240, 300].map((offset) =>
+            clip({ name: `N${offset}.MP4`, startUtc: at(offset), seconds: [] }),
+        );
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        const b1 = clip({ name: "B1.MP4", startUtc: at(360), seconds: realSeconds(at(360)) });
+        const candidates = [a1, ...silent, s1, b1];
+        setGpsSpoofRepair({
+            cutoffUnix: CUTOFF,
+            placements: new Map([
+                [vendorFileKey(s1), { anchorKey: vendorFileKey(a1), anchorEdge: "end", offsetSec: 120 }],
+            ]),
+        });
+        markGpsSpoofCandidates(candidates, reportedTime);
+        placeGpsSpoofCandidates(candidates);
+        const [trip, ...rest] = groupTrips(candidates);
+        expect(rest).toHaveLength(0);
+
+        const info = tripGpsSpoofInfo(trip!)!;
+        expect(info.spans.map((span) => [span.kind, span.startUnix, span.endUnix])).toEqual([
+            ["middle", at(59), at(360)],
+        ]);
+        expect(info.spans[0]!.speedMs!).toBeCloseTo(SPEED_MS, 1);
+        expect(info.continuations, "the route goes on, so nothing fades out").toEqual([]);
     });
 
     it("has no speed and continues the route forward past a spoofed end", async () => {

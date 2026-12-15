@@ -101,6 +101,25 @@ export function hasSpoofedClock(
     return created !== undefined && Number.isFinite(created) && created / 1000 > localCutoff;
 }
 
+/**
+ * The container stamp a clock pass may use. Some cameras name a file before
+ * the fake time reaches their clock and stamp the container after: the name
+ * then still holds the real start, and the spoofed stamp must not override
+ * it. With a spoofed or missing name the stamp stays, so the recording keeps
+ * its fake clock and goes to the planner.
+ */
+export function usableCreatedUtc(
+    candidate: Pick<VideoCandidate, "createdUtc" | "gpsSpoof">,
+    filenameTime: Date | null,
+): Date | null {
+    const mark = candidate.gpsSpoof;
+    if (!mark || !candidate.createdUtc || !filenameTime) return candidate.createdUtc;
+    const localCutoffMs = (mark.cutoffUnix + DAY_SEC) * 1000;
+    return candidate.createdUtc.getTime() > localCutoffMs && filenameTime.getTime() <= localCutoffMs
+        ? null
+        : candidate.createdUtc;
+}
+
 /** Records that still count as GPS for a recording the repair marked. */
 export function withoutSpoofedRecords(candidate: Pick<VideoCandidate, "records" | "gpsSpoof">): GpsRecord[] {
     const mark = candidate.gpsSpoof;

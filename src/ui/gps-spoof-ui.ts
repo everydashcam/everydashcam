@@ -143,6 +143,8 @@ async function plan(): Promise<void> {
         setGpsSpoofRepair({ cutoffUnix: repair.cutoffUnix, placements: result.placements });
         callbacks.rebuildTrips();
         log.info("spoofed recordings placed", { placed: result.placements.size, unplaced: result.unplaced });
+        // File names kept the real time, so the first rebuild already put every clip in its trip.
+        if (result.placements.size === 0 && result.unplaced === 0) return;
         notify({
             severity: "info",
             messageKey: "gpsSpoof.done",

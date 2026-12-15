@@ -30,7 +30,7 @@ import {
     classifyFilenameTime,
 } from "./parsers/filename/index.js";
 import { analyzeStaleGpsCandidates, type StaleGpsFix, usableCandidateRecords } from "./stale-gps.js";
-import { type GpsSpoofMark, markGpsSpoofCandidates, placeGpsSpoofCandidates } from "./gps-spoof.js";
+import { type GpsSpoofMark, markGpsSpoofCandidates, placeGpsSpoofCandidates, usableCreatedUtc } from "./gps-spoof.js";
 import { estimateTriggerNamedStartOffsets } from "./trigger-named-start.js";
 import { normalizeTripTrackSegments, type TripGpsSource } from "./trip-track-segments.js";
 
@@ -3497,7 +3497,7 @@ export function rederiveStartUtcForCandidates(
             // real wall span survives its plausibility checks.
             isTimelapse: c.isTimelapse || canInferTimelapse,
             durationSec: c.durationSec,
-            createdUtc: c.createdUtc,
+            createdUtc: usableCreatedUtc(c, filenameLocal),
             records: usableCandidateRecords(c),
             filenameNaiveSec: filenameLocal !== null ? filenameLocal.getTime() / 1000 : null,
         });
@@ -3528,7 +3528,7 @@ export function rederiveStartUtcForCandidates(
         const derived = deriveStartUtc({
             file: vendorFile,
             fingerprint: c.fingerprint,
-            createdUtc: c.createdUtc,
+            createdUtc: usableCreatedUtc(c, memoizedFilenameTime(vendorFile)),
             durationSec: c.durationSec,
             records: usableCandidateRecords(c),
             fingerprintTz: tzByFingerprint.get(scope) ?? null,

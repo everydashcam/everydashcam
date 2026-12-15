@@ -12,15 +12,15 @@ import { tripAllCandidates, type Trip, type VideoCandidate } from "./trips.js";
 /**
  * Where in the trip GPS went missing to spoofing:
  *  - "middle": real fixes on both sides, so the average speed is known;
- *  - "end" / "start": the trip ends or starts without real fixes;
- *  - "isolated": no real fix close enough on either side.
+ *  - "end" / "start": the trip ends or starts without real fixes.
  */
-export type SpoofSpanKind = "middle" | "end" | "start" | "isolated";
+export type SpoofSpanKind = "middle" | "end" | "start";
 
 export interface TripSpoofSpan {
     kind: SpoofSpanKind;
     /** Footage wall-clock bounds: the last real fix before and the first after
-     *  when they exist, the spoofed footage otherwise. */
+     *  when they exist, however far, since clips without any fix or missing
+     *  from the card can lie between; the spoofed footage otherwise. */
     startUnix: number;
     endUnix: number;
     /** Straight-line average between the real fixes around a middle span. */
@@ -44,9 +44,6 @@ export interface TripSpoofInfo {
     continuations: SpoofContinuation[];
 }
 
-/** Real fixes up to this far from the spoofed footage still bound it: a
- *  receiver takes a few seconds to lose a fake signal and lock again. */
-const ANCHOR_REACH_SEC = 60;
 /** Gaps between real fixes inside spoofed footage shorter than this are GPS
  *  cadence, not a spoofed stretch. */
 const MIN_SPAN_SEC = 5;
@@ -150,24 +147,28 @@ function mergeIntervals(intervals: [number, number][]): [number, number][] {
     return out;
 }
 
+/** A trip with any real fix has one on at least one side of every span. */
+function spanKind(before: GpsRecord | null, after: GpsRecord | null): SpoofSpanKind {
+    return before && after ? "middle" : before ? "end" : "start";
+}
+
 function boundSpan(good: readonly GpsRecord[], from: number, to: number): TripSpoofSpan {
     let before: GpsRecord | null = null;
     let after: GpsRecord | null = null;
     for (const record of good) {
-        if (record.unixSeconds <= from && from - record.unixSeconds <= ANCHOR_REACH_SEC) before = record;
-        if (record.unixSeconds >= to && record.unixSeconds - to <= ANCHOR_REACH_SEC) {
+        if (record.unixSeconds <= from) before = record;
+        if (record.unixSeconds >= to) {
             after = record;
             break;
         }
     }
-    const kind: SpoofSpanKind = before && after ? "middle" : before ? "end" : after ? "start" : "isolated";
     let speedMs: number | null = null;
     if (before && after && after.unixSeconds > before.unixSeconds) {
         speedMs =
             haversineMeters(before.lat, before.lon, after.lat, after.lon) / (after.unixSeconds - before.unixSeconds);
     }
     return {
-        kind,
+        kind: spanKind(before, after),
         startUnix: before?.unixSeconds ?? from,
         endUnix: after?.unixSeconds ?? to,
         speedMs,
@@ -190,8 +191,7 @@ function mergeSpans(spans: TripSpoofSpan[]): TripSpoofSpan[] {
     }
     for (let i = 0; i < out.length; i++) {
         const span = out[i]!;
-        const kind: SpoofSpanKind =
-            span.before && span.after ? "middle" : span.before ? "end" : span.after ? "start" : "isolated";
+        const kind = spanKind(span.before, span.after);
         if (kind !== span.kind) out[i] = { ...span, kind, speedMs: kind === "middle" ? span.speedMs : null };
     }
     return out;
