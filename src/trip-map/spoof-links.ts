@@ -1,0 +1,150 @@
+// Dotted links between trips that the GPS spoofing repair (gps-spoof.ts) left
+// without a route where one leads into the next. A drive, a parking stop and
+// the next drive stay separate trips, yet the car went from the last real fix
+// of the first drive to the first real fix of the second. The straight line
+// between the two is shared out by driving time: the car does not move while
+// parked, so a parking trip is one point on it.
+
+import { haversineMeters, unwrapLongitude } from "../coordinates.js";
+import { isTripFullySpoofed, tripGpsSpoofInfo } from "../gps-spoof-trip.js";
+import { isValidGpsFix } from "../parser.js";
+import type { GpsRecord } from "../parsers/types.js";
+import { candidateGroupingKey, tripAllCandidates, type Trip } from "../trips.js";
+import { worldX, worldY } from "./world.js";
+
+export interface WorldPoint {
+    x: number;
+    y: number;
+}
+
+/** What the links add to one trip, in world coordinates (see world.ts). */
+export interface TripSpoofLink {
+    /** Its route before the first real fix; a drive without any fix has only this one. */
+    before: [from: WorldPoint, to: WorldPoint] | null;
+    /** Its route after the last real fix. */
+    after: [from: WorldPoint, to: WorldPoint] | null;
+    /** Where a parking trip without any fix stood. */
+    stop: WorldPoint | null;
+}
+
+/** Footage may pause this long between two trips of a link; after a longer
+ *  pause the car may have been anywhere. */
+const MAX_UNRECORDED_SEC = 10 * 60;
+/** A link that needs a faster drive than this joins the wrong trips. */
+const MAX_LINK_SPEED_MS = 70;
+
+/** Links of every trip that has one; empty while the repair is off. */
+export function spoofLinks(trips: readonly Trip[]): Map<Trip, TripSpoofLink> {
+    const links = new Map<Trip, TripSpoofLink>();
+    if (!trips.some((trip) => tripGpsSpoofInfo(trip))) return links;
+    for (const group of tripsByCamera(trips)) {
+        group.sort((a, b) => a.startUtc - b.startUtc);
+        let end = -Infinity;
+        for (let i = 0; i < group.length; i++) {
+            // The way on starts at the end of a drive, not at a short parking clip inside it.
+            if (group[i]!.endUtc <= end) continue;
+            end = group[i]!.endUtc;
+            addLink(group, i, links);
+        }
+    }
+    return links;
+}
+
+/**
+ * Trips of each camera. Some formats keep the recording mode in the camera key
+ * (Viofo names parking clips `_PF`), so parking recordings look like a camera of
+ * their own. They join the driving recordings of the same source and format when
+ * only one camera there has any; with more, nothing says which one was parked.
+ */
+function tripsByCamera(trips: readonly Trip[]): Trip[][] {
+    const cameras = new Map<string, { format: string; trips: Trip[] }>();
+    for (const trip of trips) {
+        const candidate = tripAllCandidates(trip)[0];
+        if (!candidate) continue;
+        const key = candidateGroupingKey(candidate);
+        const camera = cameras.get(key);
+        if (camera) camera.trips.push(trip);
+        else {
+            const formatId = candidate.fingerprint.split("|", 1)[0]!;
+            cameras.set(key, { format: JSON.stringify([candidate.sourceKey ?? null, formatId]), trips: [trip] });
+        }
+    }
+    const all = [...cameras.values()];
+    const isParkingOnly = (camera: { trips: Trip[] }) => camera.trips.every((trip) => trip.isParking);
+    const driving = all.filter((camera) => !isParkingOnly(camera));
+    const groups = new Map(driving.map((camera) => [camera, [...camera.trips]]));
+    for (const parked of all.filter(isParkingOnly)) {
+        const owners = driving.filter((camera) => camera.format === parked.format);
+        if (owners.length === 1) groups.get(owners[0]!)!.push(...parked.trips);
+    }
+    return [...groups.values()];
+}
+
+/** Follows the recordings after `group[first]` to the next trip with a real fix and links the two. */
+function addLink(group: readonly Trip[], first: number, links: Map<Trip, TripSpoofLink>): void {
+    const from = group[first]!;
+    const lastFix = from.records.findLast(isValidGpsFix);
+    if (!lastFix) return;
+    const between: Trip[] = [];
+    let end = from.endUtc;
+    for (let i = first + 1; i < group.length; i++) {
+        const next = group[i]!;
+        // A short parking clip can lie inside a drive that goes on around it.
+        if (next.endUtc <= end) continue;
+        if (next.startUtc - end > MAX_UNRECORDED_SEC) return;
+        const firstFix = next.records.find(isValidGpsFix);
+        if (firstFix) {
+            linkTrips(from, lastFix, between, next, firstFix, links);
+            return;
+        }
+        between.push(next);
+        end = next.endUtc;
+    }
+}
+
+function linkTrips(
+    from: Trip,
+    lastFix: GpsRecord,
+    between: readonly Trip[],
+    to: Trip,
+    firstFix: GpsRecord,
+    links: Map<Trip, TripSpoofLink>,
+): void {
+    // Any other missing route is an ordinary gap, which the map leaves open.
+    const isSpoofed =
+        between.some(isTripFullySpoofed) ||
+        tripGpsSpoofInfo(from)?.spans.some((span) => span.kind === "end") ||
+        tripGpsSpoofInfo(to)?.spans.some((span) => span.kind === "start");
+    if (!isSpoofed) return;
+    const drivingSec = (trip: Trip, start: number, end: number) => (trip.isParking ? 0 : Math.max(0, end - start));
+    const afterSec = drivingSec(from, lastFix.unixSeconds, from.endUtc);
+    const beforeSec = drivingSec(to, to.startUtc, firstFix.unixSeconds);
+    const betweenSec = between.map((trip) => drivingSec(trip, trip.startUtc, trip.endUtc));
+    const totalSec = betweenSec.reduce((sum, seconds) => sum + seconds, afterSec + beforeSec);
+    const meters = haversineMeters(lastFix.lat, lastFix.lon, firstFix.lat, firstFix.lon);
+    if (totalSec <= 0 || meters / totalSec > MAX_LINK_SPEED_MS) return;
+
+    const start = { x: worldX(lastFix.lon), y: worldY(lastFix.lat) };
+    const finish = { x: worldX(unwrapLongitude(firstFix.lon, lastFix.lon)), y: worldY(firstFix.lat) };
+    const pointAt = (seconds: number): WorldPoint => ({
+        x: start.x + ((finish.x - start.x) * seconds) / totalSec,
+        y: start.y + ((finish.y - start.y) * seconds) / totalSec,
+    });
+    const linkOf = (trip: Trip): TripSpoofLink => {
+        const link = links.get(trip) ?? { before: null, after: null, stop: null };
+        links.set(trip, link);
+        return link;
+    };
+    let seconds = afterSec;
+    if (afterSec > 0) linkOf(from).after = [start, pointAt(seconds)];
+    between.forEach((trip, index) => {
+        if (trip.isParking) {
+            linkOf(trip).stop = pointAt(seconds);
+            return;
+        }
+        const legStart = pointAt(seconds);
+        seconds += betweenSec[index]!;
+        linkOf(trip).before = [legStart, pointAt(seconds)];
+    });
+    if (beforeSec > 0) linkOf(to).before = [pointAt(seconds), finish];
+}
