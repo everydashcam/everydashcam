@@ -258,6 +258,7 @@ export const dom = {
     tripJump: $id<HTMLButtonElement>("trip-jump"),
     // Map of all trips (src/ui/trip-map.ts): the search-bar toggle and its viewer surface.
     tripMapToggle: $id<HTMLButtonElement>("trip-map-toggle"),
+    gpsSpoofToggle: $id<HTMLButtonElement>("gps-spoof-toggle"),
     tripMapState: $id<HTMLElement>("trip-map-state"),
     tripMapCanvas: $id<HTMLDivElement>("trip-map"),
     tripMapCounter: $id<HTMLButtonElement>("trip-map-counter"),
@@ -285,6 +286,7 @@ export const dom = {
     tripMapStyleRetry: $id<HTMLButtonElement>("trip-map-style-retry"),
     tripMapStyleDismiss: $id<HTMLButtonElement>("trip-map-style-dismiss"),
     tripMapHint: $id<HTMLElement>("trip-map-hint"),
+    tripMapSpoofNote: $id<HTMLElement>("trip-map-spoof-note"),
     tripMapProbe: $id<HTMLElement>("trip-map-probe"),
     tripMapTip: $id<HTMLElement>("trip-map-tip"),
     tripPlaceBar: $id<HTMLElement>("trip-place-bar"),

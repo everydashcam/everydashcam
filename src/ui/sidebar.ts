@@ -12,9 +12,11 @@ import { subscribeUnitsChange } from "../units-pref.js";
 import { subscribeClockCorrectionChange } from "../clock-correction-pref.js";
 import type { Channel } from "../parsers/types.js";
 import type { Trip, VideoCandidate } from "../trips.js";
-import { frameChannels, tripAllCandidates, tripNeedsRecordingMetadata } from "../trips.js";
+import { displayClockDate, frameChannels, tripAllCandidates, tripNeedsRecordingMetadata } from "../trips.js";
+import { isTripFullySpoofed } from "../gps-spoof-trip.js";
+import { scheduleGpsSpoofCheck } from "./gps-spoof-ui.js";
 
-import { formatMonthYear, subscribeDateFormatChange } from "./date-format.js";
+import { formatDateTime, formatMonthYear, subscribeDateFormatChange } from "./date-format.js";
 import { buildEventList } from "./event-list.js";
 import { dom } from "./dom.js";
 import { syncEmptyState } from "./empty-state.js";
@@ -227,6 +229,10 @@ export function renderTrips(): void {
     const scope = entries.filter((entry) => matchesTripFilters(entry.facts, listFilters));
     setTripMapScope(scope.map((entry) => entry.idx));
     let displayed = entries.filter((entry) => matchesTripFilters(entry.facts, state.tripFilters));
+    // With the GPS spoofing repair on, a trip without any real fix has no date
+    // or place to sort it by: it gets its own section after everything else.
+    const isLostTrip = (entry: { trip: Trip }) => isTripFullySpoofed(entry.trip);
+    const lostTrips = displayed.filter(isLostTrip).sort((a, b) => a.trip.startUtc - b.trip.startUtc);
     if (displayed.length > 0) {
         dom.list.appendChild(buildSummaryItem(displayed.map((entry) => entry.trip)));
     } else if (state.trips.length > 0) {
@@ -252,6 +258,7 @@ export function renderTrips(): void {
         empty.append(message, reset);
         dom.list.append(empty);
     }
+    if (lostTrips.length > 0) displayed = displayed.filter((entry) => !isLostTrip(entry));
     const cmp = comparatorFor(state.tripSortKey);
     // Duration/distance are provisional while metadata is pending (a per-fingerprint
     // estimate / 0 distance), so ranking by them makes cards jump as the
@@ -308,7 +315,10 @@ export function renderTrips(): void {
     renderedDays = [];
     if (state.tripSortKey === "date") {
         // Month and day sections only make sense in date order.
-        const chronology = entries.map(({ trip, idx }) => ({ trip, tripIdx: idx })).sort((a, b) => cmp(a.trip, b.trip));
+        const chronology = entries
+            .filter((entry) => !isLostTrip(entry))
+            .map(({ trip, idx }) => ({ trip, tripIdx: idx }))
+            .sort((a, b) => cmp(a.trip, b.trip));
         if (state.tripSortDir === "desc") chronology.reverse();
         const nodes = foldParkingRuns(
             chronology,
@@ -333,6 +343,10 @@ export function renderTrips(): void {
         } else {
             appendCards(rest, dom.list, null);
         }
+    }
+
+    if (lostTrips.length > 0) {
+        dom.list.appendChild(buildBandSection("s:gps-spoofed", t("sidebar.bucket.gpsSpoofed"), lostTrips, appendCards));
     }
 
     if (state.unindexed.size > 0) {
@@ -366,6 +380,7 @@ export function renderTrips(): void {
     // Tell assistive tech the list is still updating while any card is provisional.
     dom.list.setAttribute("aria-busy", state.trips.some(tripNeedsRecordingMetadata) ? "true" : "false");
     scheduleRecognitionHelp();
+    scheduleGpsSpoofCheck();
 }
 
 /** Appends cards for `entries`; a row can omit a date only when its day heading names it. */
@@ -776,12 +791,21 @@ function buildTripCard(trip: Trip, tripIdx: number, dayKey: string | null): HTML
     title.className = "trip-title";
     // Custom name replaces the generated title; the generated one (date/time)
     // moves to the tooltip so it stays discoverable.
-    const generatedTitle = provisional ? formatTripStartTitle(trip) : formatTripTitle(trip);
+    // A trip the GPS spoofing repair left without any real fix has only the
+    // spoofer's date; the title says so instead of showing it.
+    const isLost = isTripFullySpoofed(trip);
+    const generatedTitle = isLost
+        ? t("trip.gpsSpoofed.title")
+        : provisional
+          ? formatTripStartTitle(trip)
+          : formatTripTitle(trip);
     // A parking run can cross midnight: only omit the date when the heading
     // actually names this trip's day.
-    const shownTitle = asRow && dayKey === tripDayKey(trip) ? formatTripClockTitle(trip, !provisional) : generatedTitle;
+    const shownTitle =
+        !isLost && asRow && dayKey === tripDayKey(trip) ? formatTripClockTitle(trip, !provisional) : generatedTitle;
     title.textContent = tripMeta?.name || shownTitle;
-    if (tripMeta?.name || shownTitle !== generatedTitle) title.title = generatedTitle;
+    if (isLost) title.title = t("trip.gpsSpoofed.hint");
+    else if (tripMeta?.name || shownTitle !== generatedTitle) title.title = generatedTitle;
     // Keyboard / screen-reader affordance: the title IS the trip's open/play
     // control. role=button + tabindex makes it focusable and Enter/Space
     // activatable (the header div carries the same data-action for broad
@@ -860,7 +884,7 @@ function buildTripCard(trip: Trip, tripIdx: number, dayKey: string | null): HTML
         badgeChips.push(failChip);
     }
     // A row says "no GPS" in its meta line, where the distance would be.
-    const noGps = !readFailed && !provisional && !gpsPending && !recordsHaveGps(trip.records);
+    const noGps = !readFailed && !provisional && !gpsPending && !isLost && !recordsHaveGps(trip.records);
     if (noGps && !asRow) {
         const noGpsChip = document.createElement("span");
         noGpsChip.className = "trip-vendor-badge warn";
@@ -1094,6 +1118,7 @@ function buildTripFileList(trip: Trip, tripIdx: number): HTMLUListElement {
             fmeta.appendChild(fchipWrap);
         }
         fli.appendChild(fmeta);
+        if (primary.gpsSpoof?.isEstimated) fli.appendChild(buildEstimatedClipTime(primary, trip));
 
         // Broad mouse-click target (matches trip-header: the container carries
         // data-action, the inner .file-name is the focusable control). The
@@ -1123,6 +1148,28 @@ function buildTripFileList(trip: Trip, tripIdx: number): HTMLUListElement {
         filesList.appendChild(fli);
     });
     return filesList;
+}
+
+/**
+ * A clip the GPS spoofing repair moved: the time its spoofed clock showed,
+ * struck through, and the estimated real time in the estimate color.
+ */
+function buildEstimatedClipTime(candidate: VideoCandidate, trip: Trip): HTMLElement {
+    const line = document.createElement("div");
+    line.className = "file-spoof-time";
+    const reported = document.createElement("s");
+    reported.className = "file-spoof-time__reported";
+    reported.title = t("trip.gpsSpoofed.reportedTime");
+    reported.textContent = formatDateTime(displayClockDate(candidate.gpsSpoof!.reportedStartUtc, trip.cameraTzSec), {
+        year: true,
+    });
+    const estimate = textSpan(
+        "file-spoof-time__estimate",
+        `~${formatDateTime(displayClockDate(candidate.startUtc, trip.cameraTzSec), { year: true })}`,
+    );
+    estimate.title = t("trip.gpsSpoofed.estimatedTime");
+    line.append(reported, " ", estimate);
+    return line;
 }
 
 /**

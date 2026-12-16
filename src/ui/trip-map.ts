@@ -13,7 +13,7 @@
 // instance lives only while the surface is shown.
 
 import type * as maplibregl from "maplibre-gl";
-import type { ExpressionSpecification, GeoJSONSource } from "maplibre-gl";
+import type { ExpressionSpecification, FilterSpecification, GeoJSONSource } from "maplibre-gl";
 
 import { probeWebGL } from "../capabilities.js";
 import { t } from "../i18n/index.js";
@@ -22,8 +22,10 @@ import { bundleStepForZoom, zoomStepForZoom, type TripBundle } from "../trip-map
 import { farDotRadiusPx, farTrips, groupFarDots, type FarDot, type FarDotTrip } from "../trip-map/far-dots.js";
 import { FOLLOW_FIT_DURATION_MS, FOLLOW_FIT_PADDING_PX, shouldReframe, type ScreenBox } from "../trip-map/follow.js";
 import { placeRadiusWorld, trackPositionAt, type PlaceCircle } from "../trip-map/queries.js";
-import type { TripMapTrack } from "../trip-map/track-geometry.js";
+import { spoofLinks, type TripSpoofLink, type WorldPoint } from "../trip-map/spoof-links.js";
+import { trackGaps, type TripMapTrack } from "../trip-map/track-geometry.js";
 import { tripNeedsRecordingMetadata, type Trip } from "../trips.js";
+import { isTripFullySpoofed, tripGpsSpoofInfo } from "../gps-spoof-trip.js";
 import {
     emptyBounds,
     extendBounds,
@@ -114,6 +116,11 @@ const MATCHED_LAYERS: CorridorLayers = {
     outline: "trip-map-matched-outline",
     core: "trip-map-matched-core",
 };
+// Straight joins across the stretches a spoofed receiver left without a route.
+const GAP_SOURCE_ID = "trip-map-gaps";
+const GAP_OUTLINE_LAYER_ID = "trip-map-gaps-outline";
+const GAP_CORE_LAYER_ID = "trip-map-gaps-core";
+const GAP_STOPS_LAYER_ID = "trip-map-gaps-stops";
 const PLACE_SOURCE_ID = "trip-map-place";
 const PLACE_FILL_LAYER_ID = "trip-map-place-fill";
 const PLACE_EDGE_LAYER_ID = "trip-map-place-edge";
@@ -121,6 +128,8 @@ const PLACE_LINE_LAYER_ID = "trip-map-place-line";
 const HIGHLIGHT_SOURCE_ID = "trip-map-highlight";
 const HIGHLIGHT_OUTLINE_LAYER_ID = "trip-map-highlight-outline";
 const HIGHLIGHT_CORE_LAYER_ID = "trip-map-highlight-core";
+const HIGHLIGHT_GAP_OUTLINE_LAYER_ID = "trip-map-highlight-gap-outline";
+const HIGHLIGHT_GAP_CORE_LAYER_ID = "trip-map-highlight-gap-core";
 const HIGHLIGHT_POINTS_LAYER_ID = "trip-map-highlight-points";
 
 // Corridor geometry is recomputed at most this often while tracks keep
@@ -163,6 +172,11 @@ const DIMMED_CORE_MIN_WIDTH_PX = 1.2;
 const DIMMED_CORE_WIDTH_SHARE = 0.4;
 const HIGHLIGHT_OUTLINE_WIDTH_PX = 7;
 const HIGHLIGHT_CORE_WIDTH_PX = 3.6;
+const GAP_OUTLINE_WIDTH_PX = 5;
+const GAP_CORE_WIDTH_PX = 3;
+// Distance between the dots of an estimated join, from center to center.
+const GAP_DOT_STEP_PX = 10;
+const GAP_STOP_RADIUS_PX = 5;
 // lucide: bookmark, filled for the marker's white glyph.
 const USER_MARKER_ICON =
     '<svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>';
@@ -844,6 +858,78 @@ function linesData(bundle: TripBundle | null): LinesData {
     return { type: "FeatureCollection", features };
 }
 
+type LngLatLine = [number, number][];
+
+/** Straight joins across the breaks of a trip under the GPS spoofing repair and
+ *  its share of the way to the neighbouring trips; any other trip keeps its
+ *  gaps open, since nothing says they are one drive. */
+function estimatedJoins(trip: Trip, track: TripMapTrack | null, link: TripSpoofLink | undefined): LngLatLine[] {
+    const gaps = track && tripGpsSpoofInfo(trip) ? trackGaps(track) : [];
+    const ends = [link?.before, link?.after].filter((line) => line != null);
+    return [...gaps, ...ends].map((line) => line.map(toLngLat));
+}
+
+function toLngLat(point: WorldPoint): [number, number] {
+    return [worldToLon(point.x), worldToLat(point.y)];
+}
+
+interface GapData {
+    type: "FeatureCollection";
+    features: {
+        type: "Feature";
+        properties: Record<string, never>;
+        geometry:
+            | { type: "MultiLineString"; coordinates: LngLatLine[] }
+            | { type: "MultiPoint"; coordinates: [number, number][] };
+    }[];
+}
+
+/** The dotted joins of the trips in the scope and the parking stops between them. */
+function gapData(): GapData {
+    const entries = tripMapEntries();
+    const links = spoofLinks(state.trips);
+    const lines: LngLatLine[] = [];
+    const stops: [number, number][] = [];
+    for (const index of tripMapScope()) {
+        const trip = state.trips[index];
+        if (!trip) continue;
+        const link = links.get(trip);
+        lines.push(...estimatedJoins(trip, entries[index]?.track ?? null, link));
+        if (link?.stop) stops.push(toLngLat(link.stop));
+    }
+    return {
+        type: "FeatureCollection",
+        features: [
+            { type: "Feature", properties: {}, geometry: { type: "MultiLineString", coordinates: lines } },
+            { type: "Feature", properties: {}, geometry: { type: "MultiPoint", coordinates: stops } },
+        ],
+    };
+}
+
+/** A dotted line, so an estimated join never reads as a recorded route. Both
+ *  passes keep one dot step: dash lengths count in widths of their own line. */
+function addDottedLayers(
+    map: maplibregl.Map,
+    source: string,
+    passes: { id: string; width: number; color: string }[],
+    filter?: FilterSpecification,
+): void {
+    for (const { id, width, color } of passes) {
+        map.addLayer({
+            id,
+            type: "line",
+            source,
+            ...(filter ? { filter } : {}),
+            layout: { "line-cap": "round" },
+            paint: {
+                "line-color": color,
+                "line-width": width,
+                "line-dasharray": [0, GAP_DOT_STEP_PX / width],
+            },
+        });
+    }
+}
+
 function corridorColors(layers: CorridorLayers): Record<string, string> {
     const colors = themeColors();
     return {
@@ -921,13 +1007,18 @@ function ownLayerIds(): { layers: string[]; sources: string[] } {
             HIGHLIGHT_POINTS_LAYER_ID,
             HIGHLIGHT_CORE_LAYER_ID,
             HIGHLIGHT_OUTLINE_LAYER_ID,
+            HIGHLIGHT_GAP_CORE_LAYER_ID,
+            HIGHLIGHT_GAP_OUTLINE_LAYER_ID,
             PLACE_LINE_LAYER_ID,
             PLACE_EDGE_LAYER_ID,
             ...corridor(MATCHED_LAYERS),
             PLACE_FILL_LAYER_ID,
             ...corridor(BASE_LAYERS),
+            GAP_STOPS_LAYER_ID,
+            GAP_CORE_LAYER_ID,
+            GAP_OUTLINE_LAYER_ID,
         ],
-        sources: [HIGHLIGHT_SOURCE_ID, MATCHED_LAYERS.source, PLACE_SOURCE_ID, BASE_LAYERS.source],
+        sources: [HIGHLIGHT_SOURCE_ID, MATCHED_LAYERS.source, PLACE_SOURCE_ID, BASE_LAYERS.source, GAP_SOURCE_ID],
     };
 }
 
@@ -940,6 +1031,24 @@ function addLayers(current: TripMapView): void {
     for (const id of own.sources) if (map.getSource(id)) map.removeSource(id);
     // An empty style shows the interface behind the canvas and has no streets to soften.
     const backdropColor = map.getLayersOrder().length > 0 ? viewerMapColors().background : null;
+    const colors = themeColors();
+    map.addSource(GAP_SOURCE_ID, { type: "geojson", data: gapData() });
+    addDottedLayers(map, GAP_SOURCE_ID, [
+        { id: GAP_OUTLINE_LAYER_ID, width: GAP_OUTLINE_WIDTH_PX, color: colors.trackOutline },
+        { id: GAP_CORE_LAYER_ID, width: GAP_CORE_WIDTH_PX, color: colors.trackCorridor },
+    ]);
+    map.addLayer({
+        id: GAP_STOPS_LAYER_ID,
+        type: "circle",
+        source: GAP_SOURCE_ID,
+        filter: ["==", ["geometry-type"], "Point"],
+        paint: {
+            "circle-radius": GAP_STOP_RADIUS_PX,
+            "circle-color": colors.trackCorridor,
+            "circle-stroke-color": colors.trackOutline,
+            "circle-stroke-width": TRACK_OUTLINE_WIDTH_PX,
+        },
+    });
     addCorridorLayers(map, BASE_LAYERS, current.bundle, backdropColor);
     map.addSource(PLACE_SOURCE_ID, { type: "geojson", data: placeData() });
     const place = placeColors();
@@ -966,6 +1075,15 @@ function addLayers(current: TripMapView): void {
     const highlight = highlightColors();
     map.addSource(HIGHLIGHT_SOURCE_ID, { type: "geojson", data: highlightData() });
     const isRoute: ExpressionSpecification = ["==", ["get", "kind"], "route"];
+    addDottedLayers(
+        map,
+        HIGHLIGHT_SOURCE_ID,
+        [
+            { id: HIGHLIGHT_GAP_OUTLINE_LAYER_ID, width: HIGHLIGHT_OUTLINE_WIDTH_PX, color: highlight.outline },
+            { id: HIGHLIGHT_GAP_CORE_LAYER_ID, width: HIGHLIGHT_CORE_WIDTH_PX, color: highlight.core },
+        ],
+        ["==", ["get", "kind"], "gap"],
+    );
     map.addLayer({
         id: HIGHLIGHT_OUTLINE_LAYER_ID,
         type: "line",
@@ -987,9 +1105,9 @@ function addLayers(current: TripMapView): void {
         id: HIGHLIGHT_POINTS_LAYER_ID,
         type: "circle",
         source: HIGHLIGHT_SOURCE_ID,
-        filter: ["!", isRoute],
+        filter: ["==", ["geometry-type"], "Point"],
         paint: {
-            "circle-radius": ["match", ["get", "kind"], "pass", 4.5, 5],
+            "circle-radius": ["match", ["get", "kind"], "pass", 4.5, "stop", 6, 5],
             "circle-color": ["match", ["get", "kind"], "start", highlight.start, "end", highlight.end, highlight.pass],
             "circle-stroke-color": ["match", ["get", "kind"], "pass", highlight.outline, themeColors().chartSurface],
             "circle-stroke-width": ["match", ["get", "kind"], "pass", 1.6, 2],
@@ -1006,6 +1124,10 @@ function applyThemeColors(current: TripMapView): void {
             map.setPaintProperty(layerId, "line-color", color);
         }
     }
+    map.setPaintProperty(GAP_OUTLINE_LAYER_ID, "line-color", themeColors().trackOutline);
+    map.setPaintProperty(GAP_CORE_LAYER_ID, "line-color", themeColors().trackCorridor);
+    map.setPaintProperty(GAP_STOPS_LAYER_ID, "circle-color", themeColors().trackCorridor);
+    map.setPaintProperty(GAP_STOPS_LAYER_ID, "circle-stroke-color", themeColors().trackOutline);
     const place = placeColors();
     map.setPaintProperty(PLACE_FILL_LAYER_ID, "fill-color", place.fill);
     map.setPaintProperty(PLACE_EDGE_LAYER_ID, "line-color", place.edge);
@@ -1013,6 +1135,8 @@ function applyThemeColors(current: TripMapView): void {
     const highlight = highlightColors();
     map.setPaintProperty(HIGHLIGHT_OUTLINE_LAYER_ID, "line-color", highlight.outline);
     map.setPaintProperty(HIGHLIGHT_CORE_LAYER_ID, "line-color", highlight.core);
+    map.setPaintProperty(HIGHLIGHT_GAP_OUTLINE_LAYER_ID, "line-color", highlight.outline);
+    map.setPaintProperty(HIGHLIGHT_GAP_CORE_LAYER_ID, "line-color", highlight.core);
 }
 
 /** With a place chosen the base corridors fade to thin lines; the matched ones carry the full style. */
@@ -1024,6 +1148,10 @@ function applyEmphasis(current: TripMapView): void {
     if (map.getLayer(BASE_LAYERS.backdrop)) {
         map.setPaintProperty(BASE_LAYERS.backdrop, "line-opacity", isDimmed ? 0 : CORRIDOR_BACKDROP_OPACITY);
     }
+    map.setPaintProperty(GAP_OUTLINE_LAYER_ID, "line-opacity", isDimmed ? 0 : 1);
+    map.setPaintProperty(GAP_CORE_LAYER_ID, "line-opacity", isDimmed ? DIMMED_CORE_OPACITY : 1);
+    map.setPaintProperty(GAP_STOPS_LAYER_ID, "circle-opacity", isDimmed ? DIMMED_CORE_OPACITY : 1);
+    map.setPaintProperty(GAP_STOPS_LAYER_ID, "circle-stroke-opacity", isDimmed ? 0 : 1);
     map.setPaintProperty(BASE_LAYERS.halo, "line-opacity", isDimmed ? 0 : 1);
     map.setPaintProperty(BASE_LAYERS.outline, "line-opacity", isDimmed ? 0 : 1);
     map.setPaintProperty(BASE_LAYERS.core, "line-opacity", isDimmed ? DIMMED_CORE_OPACITY : 1);
@@ -1037,6 +1165,7 @@ function applyEmphasis(current: TripMapView): void {
 function renderLines(current: TripMapView): void {
     if (!current.isStyleReady) return;
     const { map } = current;
+    map.getSource<GeoJSONSource>(GAP_SOURCE_ID)?.setData(gapData());
     map.getSource<GeoJSONSource>(BASE_LAYERS.source)?.setData(linesData(current.bundle));
     map.getSource<GeoJSONSource>(MATCHED_LAYERS.source)?.setData(linesData(current.matchedBundle));
 }
@@ -1376,7 +1505,7 @@ interface HighlightData {
     type: "FeatureCollection";
     features: {
         type: "Feature";
-        properties: { kind: "route" | "start" | "end" | "pass" };
+        properties: { kind: "route" | "gap" | "start" | "end" | "stop" | "pass" };
         geometry:
             | { type: "MultiLineString"; coordinates: [number, number][][] }
             | { type: "Point"; coordinates: [number, number] };
@@ -1388,16 +1517,16 @@ function highlightData(): HighlightData {
     const empty: HighlightData = { type: "FeatureCollection", features: [] };
     const tripIndex = highlightedTrip ? state.trips.indexOf(highlightedTrip) : -1;
     if (tripIndex < 0) return empty;
-    const track = tripMapEntries()[tripIndex]?.track;
-    if (!track || track.times.length === 0) return empty;
-    const lngLat = (index: number): [number, number] => [
-        worldToLon(track.points[index * 2]!),
-        worldToLat(track.points[index * 2 + 1]!),
-    ];
-    const lines: [number, number][][] = [[lngLat(0)]];
-    for (let index = 1; index < track.times.length; index++) {
-        if (track.breaks[index - 1] === 1) lines.push([]);
-        lines.at(-1)!.push(lngLat(index));
+    const trip = state.trips[tripIndex]!;
+    const track = tripMapEntries()[tripIndex]?.track ?? null;
+    const link = spoofLinks(state.trips).get(trip);
+    const route: LngLatLine = [];
+    const lines: LngLatLine[] = [[]];
+    for (let index = 0; track && index < track.times.length; index++) {
+        if (index > 0 && track.breaks[index - 1] === 1) lines.push([]);
+        const vertex = toLngLat({ x: track.points[index * 2]!, y: track.points[index * 2 + 1]! });
+        lines.at(-1)!.push(vertex);
+        route.push(vertex);
     }
     const features: HighlightData["features"] = [
         {
@@ -1405,13 +1534,24 @@ function highlightData(): HighlightData {
             properties: { kind: "route" },
             geometry: { type: "MultiLineString", coordinates: lines.filter((line) => line.length > 1) },
         },
-        { type: "Feature", properties: { kind: "start" }, geometry: { type: "Point", coordinates: lngLat(0) } },
         {
             type: "Feature",
-            properties: { kind: "end" },
-            geometry: { type: "Point", coordinates: lngLat(track.times.length - 1) },
+            properties: { kind: "gap" },
+            geometry: { type: "MultiLineString", coordinates: estimatedJoins(trip, track, link) },
         },
     ];
+    // The trip runs to the ends of its dotted share, not only to its real fixes.
+    const start = link?.before ? toLngLat(link.before[0]) : route[0];
+    const end = link?.after ? toLngLat(link.after[1]) : (route.at(-1) ?? (link?.before && toLngLat(link.before[1])));
+    const ends = [
+        { kind: "start" as const, point: start },
+        { kind: "end" as const, point: end },
+        { kind: "stop" as const, point: link?.stop && toLngLat(link.stop) },
+    ];
+    for (const { kind, point } of ends) {
+        if (point)
+            features.push({ type: "Feature", properties: { kind }, geometry: { type: "Point", coordinates: point } });
+    }
     for (const pass of tripMapPassesFor(tripIndex)) {
         features.push({
             type: "Feature",
@@ -1439,16 +1579,26 @@ export function syncTripMapStatus(): void {
     if (!view) return;
     const scope = tripMapScope();
     const entries = tripMapEntries();
+    const links = spoofLinks(state.trips);
     let onMap = 0;
     let read = 0;
     for (const index of scope) {
-        const hasRoute = Boolean(entries[index]?.track);
+        const trip = state.trips[index];
+        const hasRoute = Boolean(entries[index]?.track) || (trip !== undefined && links.has(trip));
         if (hasRoute) onMap++;
         // A route can arrive from a GPS file before the video's own read ends.
-        const trip = state.trips[index];
         if (hasRoute || (trip && !tripNeedsRecordingMetadata(trip))) read++;
     }
     const total = scope.length;
+    // With the GPS spoofing repair on, trips without any real fix stay off the
+    // map on purpose, unless a link between their neighbours places them; the
+    // map says so over itself, not only in the counter.
+    const spoofedOff = scope.filter((index) => {
+        const trip = state.trips[index];
+        return trip !== undefined && isTripFullySpoofed(trip) && !links.has(trip);
+    }).length;
+    dom.tripMapSpoofNote.hidden = spoofedOff === 0;
+    if (spoofedOff > 0) dom.tripMapSpoofNote.textContent = t("tripMap.gpsSpoofed", { n: spoofedOff });
     const isReadingRecordings = state.recordingAnalysisProgress !== null && read < total;
     const readNow = isReadingRecordings ? null : trackReadProgress();
     const isReading = isReadingRecordings || readNow !== null;

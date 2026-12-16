@@ -6,6 +6,7 @@
 
 import { getDateLocale, t } from "../i18n/index.js";
 import { formatSpeedReading } from "../gps-telemetry.js";
+import { spoofSpanAt, tripGpsSpoofInfo, type TripSpoofSpan } from "../gps-spoof-trip.js";
 import { isValidGpsFix } from "../parser.js";
 import { contentToFrame, contentToWallUtc, displayClockDate, displayTzSec, type Trip } from "../trips.js";
 import type { GpsRecord } from "../parser.js";
@@ -32,16 +33,27 @@ function setSpeedText(value: string, unit: string, isEstimated = false): void {
     dom.metrics.barUnit.textContent = unit;
 }
 
+/** "estimated": the GPS spoofing repair dropped the fixes here (gps-spoof-trip.ts). */
+type ShownFix = FixState | "estimated";
+
 // Last-applied state: refreshMetrics runs at timeupdate rate, and the class
 // toggle plus the t() lookup are wasted on every call that does not change it.
-let shownFixState: FixState | null = null;
+let shownFixState: ShownFix | null = null;
 
-function applyFixState(fix: FixState): void {
+function applyFixState(fix: ShownFix): void {
     if (fix === shownFixState) return;
     shownFixState = fix;
-    dom.metrics.readout.classList.toggle("is-nofix", fix !== "ok");
-    dom.metrics.fixLabel.textContent =
-        fix === "ok" ? t("readout.gps.ok") : fix === "lost" ? t("readout.gps.lost") : t("readout.gps.none");
+    const isEstimated = fix === "estimated";
+    dom.metrics.readout.classList.toggle("is-nofix", fix !== "ok" && !isEstimated);
+    dom.metrics.readout.classList.toggle("is-gps-estimate", isEstimated);
+    dom.metrics.barSpeedToggle.classList.toggle("is-gps-estimate", isEstimated);
+    dom.metrics.fixLabel.textContent = isEstimated
+        ? t("readout.gps.spoofed")
+        : fix === "ok"
+          ? t("readout.gps.ok")
+          : fix === "lost"
+            ? t("readout.gps.lost")
+            : t("readout.gps.none");
 }
 
 /** Blanks every value. The unit labels stay correct: the user can still click
@@ -111,6 +123,7 @@ function refreshMetrics(
     shownUnits = units;
     if (locale !== shownLocale) shownFixState = null;
     shownLocale = locale;
+    shownEstimate = null;
     if (rec === null) {
         applyFixState("none");
         showPlaceholders();
@@ -136,6 +149,55 @@ function refreshMetrics(
     dom.metrics.distanceUnit.textContent = t(distance.unitKey);
     // Map marker updates via rAF-loop with GPS interpolation - it moves
     // smoothly without us setting position here.
+}
+
+// The spoofed stretch and whole second last shown, with the same formatting
+// inputs as the GPS path above.
+let shownEstimate: {
+    span: TripSpoofSpan;
+    second: number;
+    clockOffsetSec: number;
+    units: ReturnType<typeof getUnits>;
+    locale: string;
+} | null = null;
+
+/**
+ * Inside footage whose fixes the spoofing repair dropped: the clock is the
+ * estimated real time and, between two real fixes, the speed is their average
+ * (approximate, so marked like an estimated speed). Without a real fix on both
+ * sides there is no speed to show. The place stays blank: drawing it would be
+ * a guess.
+ */
+function refreshEstimate(span: TripSpoofSpan, unixSeconds: number, cameraTzSec: number | null): void {
+    const second = Math.floor(unixSeconds);
+    const clockOffsetSec = displayTzSec(unixSeconds, cameraTzSec);
+    const units = getUnits();
+    const locale = getDateLocale();
+    const shown = shownEstimate;
+    if (
+        shown?.span === span &&
+        shown.second === second &&
+        shown.clockOffsetSec === clockOffsetSec &&
+        shown.units === units &&
+        shown.locale === locale
+    )
+        return;
+    shownEstimate = { span, second, clockOffsetSec, units, locale };
+    // The next GPS sample must repaint even if it is the one shown before.
+    shownRecord = undefined;
+    if (locale !== shownLocale) shownFixState = null;
+    shownLocale = locale;
+    applyFixState("estimated");
+    const speed = formatSpeedFromMs(span.speedMs ?? 0);
+    const sample =
+        span.speedMs === null
+            ? ({ speedMs: 0, speedSource: "unavailable" } as const)
+            : ({ speedMs: span.speedMs, speedSource: "estimated" } as const);
+    setSpeedText(formatSpeedReading(sample, speed.value, 1), t(speed.unitKey), span.speedMs !== null);
+    const ph = t("player.metrics.placeholder");
+    dom.metrics.coords.textContent = ph;
+    dom.metrics.distance.textContent = ph;
+    dom.metrics.time.textContent = `~${formatClock(displayClockDate(unixSeconds, cameraTzSec), { seconds: true })}`;
 }
 
 // Last-written file name: the value changes once per clip, the caller asks at
@@ -179,6 +241,12 @@ export function refreshMetricsFromActiveFrame(tripCurrentSec: number): void {
     }
     // tripCurrentSec is footage-axis; map to wall-clock to find the GPS record.
     const targetUnix = contentToWallUtc(af.trip.timeline, tripCurrentSec);
+    const spoofed = spoofSpanAt(tripGpsSpoofInfo(af.trip), targetUnix);
+    if (spoofed) {
+        refreshEstimate(spoofed, targetUnix, af.trip.cameraTzSec);
+        annotateClock(false, false);
+        return;
+    }
     const metrics = resolvePlayerMetrics(af.trip.records, targetUnix);
     refreshMetrics(metrics.record, af.trip.cameraTzSec, metrics.distanceKm, metrics.fix);
     const showsTime = metrics.fix === "ok";

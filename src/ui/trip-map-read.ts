@@ -7,6 +7,8 @@
 import { createLogger } from "../log.js";
 import { createSubscribers } from "../subscribers.js";
 import { tripAllCandidates, type Trip } from "../trips.js";
+import { isTripFullySpoofed } from "../gps-spoof-trip.js";
+import { spoofLinks } from "../trip-map/spoof-links.js";
 import { vendorFileKey } from "../vendor-file-key.js";
 import { state } from "./state.js";
 import { tripMapEntries } from "./trip-map-library.js";
@@ -66,12 +68,16 @@ function hasRoute(tripIndex: number): boolean {
     return Boolean(tripMapEntries()[tripIndex]?.track);
 }
 
-/** Splits the scope's trips without a route into those with an unread track and the rest. */
+/** Splits the scope's trips without a route into those with an unread track and
+ *  the rest. Trips the GPS spoofing repair places between their neighbours are
+ *  on the map, and those it keeps off have their own note there (see
+ *  syncTripMapStatus); both count as neither. */
 export function untrackedTrips(): UntrackedTrips {
     const counts: UntrackedTrips = { withoutGps: 0, unread: 0 };
+    const links = spoofLinks(state.trips);
     for (const index of tripMapScope()) {
         const trip = state.trips[index];
-        if (!trip || hasRoute(index)) continue;
+        if (!trip || hasRoute(index) || isTripFullySpoofed(trip) || links.has(trip)) continue;
         if (unreadKeys(trip).length > 0 || isBeingRead(trip)) counts.unread++;
         else counts.withoutGps++;
     }
