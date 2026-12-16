@@ -1,0 +1,108 @@
+import {
+    QUIET_THEN_LOUD,
+    audioContexts,
+    checkAutoVolume,
+    installAudioProbe,
+    latestPeak,
+    play,
+    toggleAutoVolume,
+} from "./_auto-volume.js";
+import { DESKTOP, MOBILE, expect, gotoApp, loadTrip, pausePlayback, presetLocalStorage, test } from "./_fixtures.js";
+
+const ENABLED = { "everydashcam:auto-volume": "1" };
+
+test.use({ viewerMap: "route-only" });
+
+test.beforeEach(async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await installAudioProbe(page);
+});
+
+test("evens out a quiet and a loud clip without clipping", async ({ page }) => {
+    await presetLocalStorage(page);
+    await gotoApp(page);
+    await checkAutoVolume(page);
+});
+
+test("a stored choice applies on the next visit, and turning it off restores the recorded level", async ({ page }) => {
+    await presetLocalStorage(page, { preferences: ENABLED });
+    await gotoApp(page);
+    await loadTrip(page, QUIET_THEN_LOUD);
+    await pausePlayback(page);
+    await play(page);
+    await expect(page.locator("#auto-volume-status")).toBeVisible();
+    await expect.poll(() => latestPeak(page), "the quiet clip is boosted").toBeGreaterThan(0.04);
+
+    await toggleAutoVolume(page);
+    await expect(page.locator("#auto-volume-status")).toBeHidden();
+    await expect.poll(() => latestPeak(page)).toBeLessThan(0.03);
+    expect(await latestPeak(page), "sound keeps playing").toBeGreaterThan(0.01);
+});
+
+test("the user's volume and mute still apply", async ({ page }) => {
+    await presetLocalStorage(page, { preferences: { ...ENABLED, "everydashcam:volume": "0.25" } });
+    await gotoApp(page);
+    await loadTrip(page, QUIET_THEN_LOUD);
+    await pausePlayback(page);
+    await play(page);
+    await page.waitForTimeout(4000);
+    const peak = await latestPeak(page);
+    expect(peak, "a quarter of the boosted level").toBeGreaterThan(0.008);
+    expect(peak).toBeLessThan(0.04);
+    await page.locator("#player-mute").click();
+    await expect.poll(() => latestPeak(page), "mute is silent").toBe(0);
+});
+
+test("hovering the status text opens the volume popover", async ({ page }) => {
+    await presetLocalStorage(page);
+    await gotoApp(page);
+    await loadTrip(page, QUIET_THEN_LOUD);
+    await toggleAutoVolume(page);
+    const popover = page.locator("#player-volume-popover");
+    await page.mouse.move(700, 200);
+    await expect(popover).toBeHidden();
+
+    const status = page.locator("#auto-volume-status");
+    await expect(status).toHaveText("Volume level is auto-adjusting");
+    await status.hover();
+    await expect(popover).toBeVisible();
+    // The pointer has time to cross the bar and stay on the popover.
+    await page.locator("#player-volume").hover();
+    await page.waitForTimeout(900);
+    await expect(popover).toBeVisible();
+    await page.mouse.move(700, 200);
+    await expect(popover).toBeHidden();
+});
+
+test("the phone overflow menu carries the switch", async ({ page }) => {
+    await page.setViewportSize(MOBILE);
+    await presetLocalStorage(page);
+    await gotoApp(page);
+    await loadTrip(page, QUIET_THEN_LOUD);
+    await page.locator("#player-overflow").click();
+    const toggle = page.locator("#player-overflow-menu [data-auto-volume-toggle]");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => audioContexts(page)).toBe(1);
+});
+
+test.describe("without the audio worklet", () => {
+    test.use({ tolerateConsole: [/auto-volume/] });
+
+    test("a failed start keeps native sound and says so", async ({ page }) => {
+        // Playwright does not intercept worklet module requests.
+        await page.addInitScript(() => {
+            AudioWorklet.prototype.addModule = () => Promise.reject(new Error("module unavailable"));
+        });
+        await presetLocalStorage(page);
+        await gotoApp(page);
+        await loadTrip(page, QUIET_THEN_LOUD);
+        await toggleAutoVolume(page);
+        await expect(page.locator("#toast-container")).toContainText("Couldn't turn on automatic volume");
+        await expect(page.locator("#player-volume-popover [data-auto-volume-toggle]")).toHaveAttribute(
+            "aria-pressed",
+            "false",
+        );
+        expect(await page.evaluate(() => window.__everydashcam.dom.player.volume)).toBe(1);
+    });
+});

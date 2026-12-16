@@ -164,6 +164,37 @@
     display: none;
 }
 
+/* ----- Automatic volume status -----
+   Not a GPS reading, so it sits outside the live group, which a lost fix
+   empties. The auto margin keeps it on the left beside the readings. */
+.auto-volume-status {
+    appearance: none;
+    flex: 0 1 auto;
+    min-width: 0;
+    margin: 0 auto 0 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--fg-mute);
+    font-family: var(--dc-font-body);
+    font-size: var(--dc-text-xs);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+.auto-volume-status[hidden] {
+    display: none;
+}
+.auto-volume-status:hover {
+    color: var(--fg);
+}
+.auto-volume-status:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+    border-radius: var(--dc-radius-xs);
+}
+
 /* ----- Context group -----
    Truncation happens here and nowhere else: min-width:0 lets the group shrink
    below its content, and the file name is the one item allowed to lose its

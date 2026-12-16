@@ -124,6 +124,7 @@ import {
     isSpeedMenuOpen,
     syncSpeedButton,
 } from "./player-speed.js";
+import { initAutoVolume, routeElementAudio } from "./auto-volume.js";
 import { initPlayerVolume, syncMuteButton, toggleMuted } from "./player-volume.js";
 import { holdTripPreviews, setPreviewPlaybackActive } from "./trip-preview.js";
 import { clearOpeningTrip, renderTrips, syncActiveTripHighlight, updateActiveFrameHighlight } from "./sidebar.js";
@@ -1910,7 +1911,7 @@ function syncAudioRouting(): void {
 function routeChannelAudio(v: HTMLVideoElement, ch: Channel, source: Channel = playbackAudioChannel()): void {
     const isAudioSource = ch === source;
     v.muted = !isAudioSource || state.preferredMuted;
-    v.volume = isAudioSource ? state.preferredVolume : 0;
+    routeElementAudio(v, isAudioSource ? state.preferredVolume : 0, [channelPlayers[ch], preloadPlayer(ch)]);
 }
 
 // Proxy master commands to slaves. Listener is on the active <video>; we duplicate the action
@@ -2494,6 +2495,7 @@ export function initPlayer(): void {
         }
     });
 
+    initAutoVolume({ applyAudioRouting: syncAudioRouting });
     initPlayerVolume({ applyAudioRouting: syncAudioRouting });
 
     initPlayerZoom();
