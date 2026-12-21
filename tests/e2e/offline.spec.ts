@@ -5,11 +5,13 @@
 // the shell and direct cache fetches outside the strict console-error fixture.
 
 import { expect, test } from "@playwright/test";
+import { QUIET_THEN_LOUD, installAudioProbe, latestPeak, play, toggleAutoVolume } from "./_auto-volume.js";
 import {
     installExportCapture,
     loadTrip,
     masterVideoTime,
     openExport,
+    pausePlayback,
     presetLocalStorage,
     readExportResult,
 } from "./_fixtures.js";
@@ -63,6 +65,23 @@ async function navigateOffline(navigate: () => Promise<unknown>): Promise<void> 
 }
 
 test.describe("offline", () => {
+    test("automatic volume can start for the first time offline", async ({ page, context }) => {
+        await installAudioProbe(page);
+        await installServiceWorker(page);
+        await context.route(/^https?:\/\//, (route) => route.abort("internetdisconnected"));
+        const response = await page.reload();
+        expect(response?.fromServiceWorker()).toBe(true);
+        await loadTrip(page, QUIET_THEN_LOUD);
+        await pausePlayback(page);
+        // Worklet requests can bypass Playwright routing. Cut connectivity
+        // after the shell loads and before the first request for the module.
+        await context.setOffline(true);
+        await toggleAutoVolume(page);
+        await expect(page.locator("#auto-volume-status")).toBeVisible();
+        await play(page);
+        await expect.poll(() => latestPeak(page), "cached worklet boosts the quiet clip").toBeGreaterThan(0.04);
+    });
+
     test("boots, ingests local recordings and exports a clip with all network requests blocked", {
         tag: "@golden-offline",
     }, async ({ page, context }) => {
