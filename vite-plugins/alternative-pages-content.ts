@@ -18,7 +18,7 @@ import type { Lang } from "../src/i18n/index.js";
 export const COMMUNITY_ALT_CONTENT: Record<AltSlug, Partial<Record<Lang, AltLocaleContent>>> = {
     "dashcam-viewer": {
         "de": {
-            "title": "Dashcam Viewer-Alternative im Browser | everydashcam",
+            "title": "Kostenlose Alternative zu Dashcam Viewer | everydashcam",
             "metaDescription": "Kostenlose Dashcam-Viewer-Alternative im Browser: GPS-Karte, Diagramme, synchronisierte Kameras und lokale Verarbeitung ohne Installation.",
             "ogTitle": "Kostenlose Dashcam Viewer-Alternative — im Browser",
             "ogDescription": "Dashcam Viewer bietet Free-, Plus- und Pro-Tarife. everydashcam deckt die schnelle lokale Sichtung kostenlos im Browser ab.",
@@ -122,7 +122,7 @@ export const COMMUNITY_ALT_CONTENT: Record<AltSlug, Partial<Record<Lang, AltLoca
             "ctaPrimary": "Deine Aufnahmen öffnen",
         },
         "es": {
-            "title": "Alternativa a Dashcam Viewer en el navegador | everydashcam",
+            "title": "Alternativa gratis a Dashcam Viewer | everydashcam",
             "metaDescription": "Alternativa gratuita a Dashcam Viewer en el navegador: mapa GPS, gráficos, cámaras sincronizadas y procesamiento local sin instalar.",
             "ogTitle": "Alternativa gratuita a Dashcam Viewer — en tu navegador",
             "ogDescription": "Dashcam Viewer ofrece planes Free, Plus y Pro. everydashcam cubre gratis la revisión local rápida en el navegador.",
@@ -226,7 +226,7 @@ export const COMMUNITY_ALT_CONTENT: Record<AltSlug, Partial<Record<Lang, AltLoca
             "ctaPrimary": "Abre tus grabaciones",
         },
         "fr": {
-            "title": "Alternative à Dashcam Viewer dans le navigateur | everydashcam",
+            "title": "Alternative gratuite à Dashcam Viewer | everydashcam",
             "metaDescription": "Alternative gratuite à Dashcam Viewer dans le navigateur : carte GPS, graphiques, caméras synchronisées et traitement local sans installation.",
             "ogTitle": "Alternative gratuite à Dashcam Viewer — dans ton navigateur",
             "ogDescription": "Dashcam Viewer propose des formules Free, Plus et Pro. everydashcam couvre gratuitement la consultation locale rapide dans le navigateur.",
@@ -538,7 +538,7 @@ export const COMMUNITY_ALT_CONTENT: Record<AltSlug, Partial<Record<Lang, AltLoca
             "ctaPrimary": "내 녹화 영상 열기",
         },
         "pl": {
-            "title": "Alternatywa dla Dashcam Viewer w przeglądarce | everydashcam",
+            "title": "Darmowa alternatywa dla Dashcam Viewer | everydashcam",
             "metaDescription": "Darmowa alternatywa dla Dashcam Viewer w przeglądarce: mapa GPS, wykresy, synchronizacja kamer i lokalne przetwarzanie bez instalacji.",
             "ogTitle": "Darmowa alternatywa dla Dashcam Viewer — w przeglądarce",
             "ogDescription": "Dashcam Viewer ma plany Free, Plus i Pro. everydashcam bezpłatnie obsługuje szybki lokalny przegląd w przeglądarce.",
@@ -642,7 +642,7 @@ export const COMMUNITY_ALT_CONTENT: Record<AltSlug, Partial<Record<Lang, AltLoca
             "ctaPrimary": "Otwórz swoje nagrania",
         },
         "pt": {
-            "title": "Alternativa ao Dashcam Viewer no navegador | everydashcam",
+            "title": "Alternativa grátis ao Dashcam Viewer | everydashcam",
             "metaDescription": "Alternativa gratuita ao Dashcam Viewer no navegador: mapa GPS, gráficos, câmeras sincronizadas e processamento local sem instalação.",
             "ogTitle": "Alternativa gratuita ao Dashcam Viewer — no seu navegador",
             "ogDescription": "O Dashcam Viewer tem planos Free, Plus e Pro. O everydashcam cobre grátis a revisão local rápida no navegador.",
@@ -852,14 +852,14 @@ export const COMMUNITY_ALT_CONTENT: Record<AltSlug, Partial<Record<Lang, AltLoca
     },
     "telemetry-overlay": {
         "de": {
-            "title": "Telemetry Overlay-Alternative im Browser | everydashcam",
+            "title": "Kostenlose Alternative zu Telemetry Overlay | everydashcam",
             "metaDescription": "Kostenlose Alternative zu Telemetry Overlay: Dashcam-GPS lesen, Route und Tempo anzeigen, einfache Overlays exportieren. Ohne Installation.",
             "ogTitle": "Kostenlose Telemetry Overlay-Alternative für Dashcam-Aufnahmen",
             "ogDescription": "Telemetry Overlay ist ein kostenpflichtiges Desktop-Overlay-Tool. Für Dashcam-Aufnahmen liest everydashcam das GPS und brennt ein Geschwindigkeits-/Karten-Overlay ein — kostenlos, im Browser.",
             "h1": "Eine kostenlose Alternative zu Telemetry Overlay im Browser — für Dashcam-Aufnahmen",
             "lead": "Telemetry Overlay ist ein leistungsstarkes, kostenpflichtiges Desktop-Tool, um Anzeigen auf Action-Cam-Videos zu brennen. Wenn deine Aufnahmen von einer Dashcam stammen und du einfach nur Route, Geschwindigkeit und G-Kraft sehen willst — und vielleicht ein einfaches Geschwindigkeits- und Karten-Overlay einbrennen — dann macht everydashcam das kostenlos, in deinem Browser, und liest das GPS direkt von der Karte. Keine Lizenz, keine Installation. Für aufwendige Videos mit Datenanzeigen ist Telemetry Overlay weiterhin das fähigere Tool.",
             "cardHint": "Kostenpflichtiges Desktop-Overlay-Tool; everydashcam liest Dashcam-GPS kostenlos im Browser",
-            "whatItIs": "Telemetry Overlay von Goprotelemetryextractor ist eine kostenpflichtige Desktop-App für Windows, macOS und Linux. Sie kombiniert Video mit Telemetrie aus Action-Cams und externen Dateien wie GPX, FIT und NMEA, bietet Hunderte anpassbare Anzeigen und exportiert das gerenderte Ergebnis. Die offizielle Testversion läuft drei Tage und versieht Exporte mit einem Wasserzeichen. Es ist ein Produktionswerkzeug für Overlays; everydashcam ist ein interaktiver Player mit einfachem Clip-Export.",
+            "whatItIs": "Telemetry Overlay von GoPro Telemetry Extractor ist eine kostenpflichtige Desktop-App für Windows, macOS und Linux. Sie kombiniert Video mit Telemetrie aus Action-Cams und externen Dateien wie GPX, FIT und NMEA, bietet Hunderte anpassbare Anzeigen und exportiert das gerenderte Ergebnis. Die offizielle Testversion läuft drei Tage und versieht Exporte mit einem Wasserzeichen. Es ist ein Produktionswerkzeug für Overlays; everydashcam ist ein interaktiver Player mit einfachem Clip-Export.",
             "comparisonIntro": "Telemetry Overlay geht bei den Anzeigen tiefer. Hier hat ein kostenloses Browser-Tool speziell für Dashcam-Aufnahmen die Nase vorn.",
             "compareRows": [
                 {
@@ -912,14 +912,14 @@ export const COMMUNITY_ALT_CONTENT: Record<AltSlug, Partial<Record<Lang, AltLoca
             "ctaPrimary": "Deine Aufnahmen öffnen",
         },
         "es": {
-            "title": "Alternativa a Telemetry Overlay en el navegador | everydashcam",
+            "title": "Alternativa gratis a Telemetry Overlay | everydashcam",
             "metaDescription": "Alternativa gratuita a Telemetry Overlay: lee el GPS de la dashcam, muestra mapa y velocidad y exporta overlays sencillos. Sin instalar.",
             "ogTitle": "Alternativa gratis a Telemetry Overlay para dashcam",
             "ogDescription": "Telemetry Overlay es una herramienta de overlay de escritorio de pago. Para grabaciones de dashcam, everydashcam lee el GPS y quema un overlay de velocidad/mapa gratis, en tu navegador.",
             "h1": "Una alternativa gratuita y en el navegador a Telemetry Overlay — para grabaciones de dashcam",
             "lead": "Telemetry Overlay es una potente herramienta de escritorio de pago para quemar indicadores sobre vídeo de cámaras de acción. Si tu material es de una dashcam y solo quieres ver la ruta, la velocidad y la fuerza G — y quizá quemar un overlay sencillo de velocidad y mapa — everydashcam lo hace gratis, en tu navegador, leyendo el GPS directamente desde la tarjeta. Sin licencia, sin instalar. Para crear vídeos con indicadores más elaborados, Telemetry Overlay sigue siendo la herramienta más capaz.",
             "cardHint": "Herramienta de overlay de escritorio de pago; everydashcam lee el GPS de la dashcam gratis en el navegador",
-            "whatItIs": "Telemetry Overlay de Goprotelemetryextractor es una aplicación de pago para Windows, macOS y Linux. Combina vídeo con telemetría de cámaras de acción y archivos externos como GPX, FIT y NMEA, ofrece cientos de indicadores personalizables y exporta el resultado renderizado. La prueba oficial dura tres días y añade una marca de agua. Es una herramienta de producción de overlays; everydashcam es un visor interactivo con exportación sencilla de clips.",
+            "whatItIs": "Telemetry Overlay de GoPro Telemetry Extractor es una aplicación de pago para Windows, macOS y Linux. Combina vídeo con telemetría de cámaras de acción y archivos externos como GPX, FIT y NMEA, ofrece cientos de indicadores personalizables y exporta el resultado renderizado. La prueba oficial dura tres días y añade una marca de agua. Es una herramienta de producción de overlays; everydashcam es un visor interactivo con exportación sencilla de clips.",
             "comparisonIntro": "Telemetry Overlay va más a fondo en los indicadores. Aquí es donde una herramienta gratuita en el navegador tiene ventaja específicamente para grabaciones de dashcam.",
             "compareRows": [
                 {
@@ -979,7 +979,7 @@ export const COMMUNITY_ALT_CONTENT: Record<AltSlug, Partial<Record<Lang, AltLoca
             "h1": "Une alternative gratuite à Telemetry Overlay, dans le navigateur — pour les vidéos de dashcam",
             "lead": "Telemetry Overlay est un outil de bureau puissant et payant qui incruste des jauges sur les vidéos d'action-cam. Si tes images viennent d'une dashcam et que tu veux simplement voir le trajet, la vitesse et la force G — et peut-être incruster un overlay simple vitesse-et-carte — everydashcam le fait gratuitement, dans ton navigateur, en lisant le GPS directement sur la carte SD. Pas de licence, pas d'installation. Pour la production poussée de jauges, Telemetry Overlay reste l'outil le plus capable.",
             "cardHint": "Outil d'overlay payant pour le bureau ; everydashcam lit le GPS de la dashcam gratuitement dans le navigateur",
-            "whatItIs": "Telemetry Overlay de Goprotelemetryextractor est une application payante pour Windows, macOS et Linux. Elle combine la vidéo avec la télémétrie de caméras d’action et de fichiers externes comme GPX, FIT et NMEA, propose des centaines de jauges personnalisables et exporte le rendu. L’essai officiel dure trois jours et ajoute un filigrane. C’est un outil de production d’overlays ; everydashcam est un lecteur interactif avec un export simple de clips.",
+            "whatItIs": "Telemetry Overlay de GoPro Telemetry Extractor est une application payante pour Windows, macOS et Linux. Elle combine la vidéo avec la télémétrie de caméras d’action et de fichiers externes comme GPX, FIT et NMEA, propose des centaines de jauges personnalisables et exporte le rendu. L’essai officiel dure trois jours et ajoute un filigrane. C’est un outil de production d’overlays ; everydashcam est un lecteur interactif avec un export simple de clips.",
             "comparisonIntro": "Telemetry Overlay va plus loin sur les jauges. Voici où un outil gratuit dans le navigateur prend l'avantage, spécifiquement pour les vidéos de dashcam.",
             "compareRows": [
                 {
@@ -1039,7 +1039,7 @@ export const COMMUNITY_ALT_CONTENT: Record<AltSlug, Partial<Record<Lang, AltLoca
             "h1": "Telemetry Overlay の無料の代替ツール — ドラレコ映像をブラウザで確認",
             "lead": "Telemetry Overlay は、アクションカメラ映像にゲージを焼き込む強力な有料デスクトップツールです。映像がドラレコのもので、ルート・速度・G値をただ見たいだけ — そしてシンプルな速度とマップのオーバーレイを焼き込みたい程度 — なら、everydashcam がそれをブラウザで無料で行い、GPSをカードから直接読み取ります。ライセンスも、インストールも不要です。本格的なゲージ制作なら、Telemetry Overlay のほうが依然として高機能なツールです。",
             "cardHint": "有料のデスクトップ用オーバーレイツール。everydashcamはドラレコのGPSをブラウザで無料で読み取ります",
-            "whatItIs": "Goprotelemetryextractor の Telemetry Overlay は Windows・macOS・Linux 向けの有料アプリです。アクションカメラや GPX・FIT・NMEA などの外部ファイルのテレメトリを動画と組み合わせ、数百種類のカスタマイズ可能なゲージを使ってレンダリング結果を書き出します。公式トライアルは 3 日間で、透かしが入ります。Overlay 制作用のツールであり、everydashcam は対話的な確認と簡単なクリップ書き出し向けです。",
+            "whatItIs": "GoPro Telemetry Extractor の Telemetry Overlay は Windows・macOS・Linux 向けの有料アプリです。アクションカメラや GPX・FIT・NMEA などの外部ファイルのテレメトリを動画と組み合わせ、数百種類のカスタマイズ可能なゲージを使ってレンダリング結果を書き出します。公式トライアルは 3 日間で、透かしが入ります。Overlay 制作用のツールであり、everydashcam は対話的な確認と簡単なクリップ書き出し向けです。",
             "comparisonIntro": "Telemetry Overlay はゲージの面でより深掘りしています。ドラレコ映像に限れば、無料のブラウザツールが優位に立つのはこんなところです。",
             "compareRows": [
                 {
@@ -1099,7 +1099,7 @@ export const COMMUNITY_ALT_CONTENT: Record<AltSlug, Partial<Record<Lang, AltLoca
             "h1": "블랙박스 영상을 위한 무료 Telemetry Overlay 대안 — 브라우저에서 바로",
             "lead": "Telemetry Overlay는 액션캠 영상에 게이지를 입혀 주는 강력한 유료 데스크톱 도구입니다. 영상이 블랙박스에서 나온 것이고 그저 경로, 속도, G 포스를 보고 싶을 뿐이라면 — 그리고 어쩌면 간단한 속도·지도 오버레이를 입히고 싶다면 — everydashcam가 그 일을 무료로, 브라우저에서, 카드에서 GPS를 바로 읽어 해냅니다. 라이선스도, 설치도 없습니다. 깊이 있는 게이지 제작이라면 Telemetry Overlay가 여전히 더 강력한 도구입니다.",
             "cardHint": "유료 데스크톱 오버레이 도구; everydashcam은 블랙박스 GPS를 브라우저에서 무료로 읽습니다",
-            "whatItIs": "Goprotelemetryextractor의 Telemetry Overlay는 Windows, macOS, Linux용 유료 앱입니다. 액션캠과 GPX, FIT, NMEA 같은 외부 파일의 텔레메트리를 영상과 결합하고 수백 개의 맞춤형 게이지로 렌더링 결과를 내보냅니다. 공식 체험판은 3일 동안 사용할 수 있으며 워터마크가 붙습니다. 오버레이 제작 도구이고, everydashcam는 대화형 확인과 간단한 클립 내보내기에 맞춰져 있습니다.",
+            "whatItIs": "GoPro Telemetry Extractor의 Telemetry Overlay는 Windows, macOS, Linux용 유료 앱입니다. 액션캠과 GPX, FIT, NMEA 같은 외부 파일의 텔레메트리를 영상과 결합하고 수백 개의 맞춤형 게이지로 렌더링 결과를 내보냅니다. 공식 체험판은 3일 동안 사용할 수 있으며 워터마크가 붙습니다. 오버레이 제작 도구이고, everydashcam는 대화형 확인과 간단한 클립 내보내기에 맞춰져 있습니다.",
             "comparisonIntro": "Telemetry Overlay는 게이지에서 더 깊이 들어갑니다. 특히 블랙박스 영상에서 무료 브라우저 도구가 유리한 지점을 보세요.",
             "compareRows": [
                 {
@@ -1152,14 +1152,14 @@ export const COMMUNITY_ALT_CONTENT: Record<AltSlug, Partial<Record<Lang, AltLoca
             "ctaPrimary": "내 녹화 영상 열기",
         },
         "pl": {
-            "title": "Alternatywa dla Telemetry Overlay w przeglądarce | everydashcam",
+            "title": "Darmowa alternatywa dla Telemetry Overlay | everydashcam",
             "metaDescription": "Darmowa alternatywa dla Telemetry Overlay: odczytuje GPS z kamery, pokazuje trasę i prędkość oraz eksportuje proste nakładki.",
             "ogTitle": "Darmowa alternatywa dla Telemetry Overlay do nagrań z wideorejestratora",
             "ogDescription": "Telemetry Overlay to płatne narzędzie desktopowe do nakładek. Dla nagrań z wideorejestratora everydashcam czyta GPS i nakłada prędkość/mapę za darmo, w przeglądarce.",
             "h1": "Darmowa, działająca w przeglądarce alternatywa dla Telemetry Overlay — do nagrań z wideorejestratora",
             "lead": "Telemetry Overlay to potężne, płatne narzędzie desktopowe do wypalania wskaźników na wideo z kamer sportowych. Jeśli Twoje nagranie pochodzi z wideorejestratora i chcesz po prostu zobaczyć trasę, prędkość i przeciążenia — a może wypalić prostą nakładkę z prędkością i mapą — everydashcam robi to za darmo, w przeglądarce, czytając GPS prosto z karty. Bez licencji, bez instalacji. Do tworzenia bardziej rozbudowanych nakładek ze wskaźnikami Telemetry Overlay wciąż jest bardziej wszechstronnym narzędziem.",
             "cardHint": "Płatne narzędzie desktopowe do nakładek; everydashcam odczytuje GPS z wideorejestratora za darmo w przeglądarce",
-            "whatItIs": "Telemetry Overlay firmy Goprotelemetryextractor to płatna aplikacja na Windows, macOS i Linux. Łączy wideo z telemetrią kamer sportowych i plików zewnętrznych, takich jak GPX, FIT i NMEA, oferuje setki konfigurowalnych wskaźników i eksportuje wyrenderowany wynik. Oficjalna wersja próbna działa trzy dni i dodaje znak wodny. To narzędzie do produkcji nakładek; everydashcam jest interaktywnym odtwarzaczem z prostym eksportem klipów.",
+            "whatItIs": "Telemetry Overlay firmy GoPro Telemetry Extractor to płatna aplikacja na Windows, macOS i Linux. Łączy wideo z telemetrią kamer sportowych i plików zewnętrznych, takich jak GPX, FIT i NMEA, oferuje setki konfigurowalnych wskaźników i eksportuje wyrenderowany wynik. Oficjalna wersja próbna działa trzy dni i dodaje znak wodny. To narzędzie do produkcji nakładek; everydashcam jest interaktywnym odtwarzaczem z prostym eksportem klipów.",
             "comparisonIntro": "Telemetry Overlay idzie głębiej w kwestii wskaźników. Oto gdzie darmowe narzędzie przeglądarkowe ma przewagę konkretnie przy nagraniach z wideorejestratora.",
             "compareRows": [
                 {
@@ -1212,14 +1212,14 @@ export const COMMUNITY_ALT_CONTENT: Record<AltSlug, Partial<Record<Lang, AltLoca
             "ctaPrimary": "Otwórz swoje nagrania",
         },
         "pt": {
-            "title": "Alternativa ao Telemetry Overlay no navegador | everydashcam",
+            "title": "Alternativa grátis ao Telemetry Overlay | everydashcam",
             "metaDescription": "Alternativa gratuita ao Telemetry Overlay: lê o GPS da dashcam, mostra mapa e velocidade e exporta overlays simples. Sem instalação.",
             "ogTitle": "Alternativa gratuita ao Telemetry Overlay para dashcam",
             "ogDescription": "O Telemetry Overlay é uma ferramenta de overlay de desktop paga. Para gravações de dashcam, o everydashcam lê o GPS e grava um overlay de velocidade/mapa grátis, no seu navegador.",
             "h1": "Uma alternativa gratuita ao Telemetry Overlay, no navegador — para gravações de dashcam",
             "lead": "O Telemetry Overlay é uma ferramenta de desktop poderosa e paga para gravar medidores em vídeos de câmeras de ação. Se a sua gravação é de uma dashcam e você só quer ver a rota, a velocidade e a força G — e talvez gravar um overlay simples de velocidade e mapa —, o everydashcam faz isso grátis, no seu navegador, lendo o GPS direto do cartão. Sem licença, sem instalação. Para produção avançada de medidores, o Telemetry Overlay continua sendo a ferramenta mais capaz.",
             "cardHint": "Ferramenta de overlay de desktop paga; o everydashcam lê o GPS da dashcam grátis no navegador",
-            "whatItIs": "O Telemetry Overlay, da Goprotelemetryextractor, é um app pago para Windows, macOS e Linux. Ele combina vídeo com telemetria de câmeras de ação e arquivos externos como GPX, FIT e NMEA, oferece centenas de medidores personalizáveis e exporta o resultado renderizado. O teste oficial dura três dias e adiciona marca-d’água. É uma ferramenta de produção de overlays; o everydashcam é um visualizador interativo com exportação simples de clipes.",
+            "whatItIs": "O Telemetry Overlay, da GoPro Telemetry Extractor, é um app pago para Windows, macOS e Linux. Ele combina vídeo com telemetria de câmeras de ação e arquivos externos como GPX, FIT e NMEA, oferece centenas de medidores personalizáveis e exporta o resultado renderizado. O teste oficial dura três dias e adiciona marca-d’água. É uma ferramenta de produção de overlays; o everydashcam é um visualizador interativo com exportação simples de clipes.",
             "comparisonIntro": "O Telemetry Overlay vai mais fundo nos medidores. Veja onde uma ferramenta gratuita de navegador leva vantagem especificamente para gravações de dashcam.",
             "compareRows": [
                 {
@@ -1279,7 +1279,7 @@ export const COMMUNITY_ALT_CONTENT: Record<AltSlug, Partial<Record<Lang, AltLoca
             "h1": "免费、在浏览器里运行的 Telemetry Overlay 替代方案 — 面向行车记录仪素材",
             "lead": "Telemetry Overlay 是一款功能强大的付费桌面工具，用于把仪表烧录到运动相机视频上。如果你的素材来自行车记录仪，而你只想看路线、速度和 G 力 — 也许再烧录一个简单的速度加地图叠加 — everydashcam 在浏览器里免费完成这件事，直接从存储卡读取 GPS。无需授权，无需安装。在制作复杂的仪表叠加视频方面，Telemetry Overlay 仍然是更强的工具。",
             "cardHint": "付费的桌面叠加工具；everydashcam 在浏览器里免费读取行车记录仪 GPS",
-            "whatItIs": "Goprotelemetryextractor 的 Telemetry Overlay 是一款面向 Windows、macOS 和 Linux 的付费应用。它把视频与运动相机以及 GPX、FIT、NMEA 等外部文件的遥测数据结合起来，提供数百种可自定义仪表并导出渲染结果。官方试用期为三天，导出会带水印。它是叠加层制作工具；everydashcam 则是交互式播放器和简单的片段导出工具。",
+            "whatItIs": "GoPro Telemetry Extractor 的 Telemetry Overlay 是一款面向 Windows、macOS 和 Linux 的付费应用。它把视频与运动相机以及 GPX、FIT、NMEA 等外部文件的遥测数据结合起来，提供数百种可自定义仪表并导出渲染结果。官方试用期为三天，导出会带水印。它是叠加层制作工具；everydashcam 则是交互式播放器和简单的片段导出工具。",
             "comparisonIntro": "Telemetry Overlay 在仪表上更深入。下面看看在行车记录仪素材这件事上，一个免费浏览器工具的优势在哪里。",
             "compareRows": [
                 {
@@ -2349,7 +2349,7 @@ export const COMMUNITY_ALT_INDEX: Partial<Record<Lang, AltIndexLocale>> = {
         "lead": "Du steigst von einem anderen Dashcam-Player um? everydashcam spielt deine Aufnahmen im Browser ab — kostenlos, ohne Installation — mit synchroner GPS-Karte, einem Geschwindigkeits- und G-Kraft-Diagramm und Wiedergabe mehrerer Kameras. So schlägt es sich gegen die Tools, die heute im Einsatz sind."
     },
     "es": {
-        "title": "Alternativas a visores de dashcam | everydashcam",
+        "title": "Alternativas gratis a visores de dashcam | everydashcam",
         "metaDescription": "Compara everydashcam con Dashcam Viewer, CamGeoPlayer y Telemetry Overlay: mapa GPS, velocidad y reproducción local, sin instalar.",
         "ogTitle": "Alternativa gratuita en el navegador a los visores de dashcam",
         "ogDescription": "Compara everydashcam con Dashcam Viewer, CamGeoPlayer y Telemetry Overlay — gratis y en tu navegador.",
@@ -2357,7 +2357,7 @@ export const COMMUNITY_ALT_INDEX: Partial<Record<Lang, AltIndexLocale>> = {
         "lead": "¿Vienes de otro visor de dashcam? everydashcam reproduce tus grabaciones en el navegador — gratis, sin instalar nada — con un mapa GPS sincronizado, un gráfico de velocidad y fuerza G y reproducción de varias cámaras. Así es como se compara con las herramientas que la gente usa hoy."
     },
     "fr": {
-        "title": "Alternatives aux lecteurs dashcam | everydashcam",
+        "title": "Alternatives gratuites aux lecteurs dashcam | everydashcam",
         "metaDescription": "Compare everydashcam à Dashcam Viewer, CamGeoPlayer et Telemetry Overlay : carte GPS, vitesse et lecture locale dans le navigateur.",
         "ogTitle": "Alternative gratuite aux lecteurs de dashcam, dans le navigateur",
         "ogDescription": "Compare everydashcam à Dashcam Viewer, CamGeoPlayer et Telemetry Overlay — gratuitement, dans ton navigateur.",
@@ -2381,7 +2381,7 @@ export const COMMUNITY_ALT_INDEX: Partial<Record<Lang, AltIndexLocale>> = {
         "lead": "다른 블랙박스 뷰어에서 갈아타시나요? everydashcam는 녹화 영상을 브라우저에서 바로 재생합니다 — 무료, 설치 불필요 — 동기화된 GPS 지도, 속도와 G 포스 차트, 여러 카메라 동시 재생까지 갖췄습니다. 오늘날 사람들이 쓰는 도구들과 어떻게 비교되는지 확인해 보세요."
     },
     "pl": {
-        "title": "Alternatywy dla odtwarzaczy wideorejestratorów | everydashcam",
+        "title": "Darmowe alternatywy dla odtwarzaczy kamer | everydashcam",
         "metaDescription": "Porównaj everydashcam z Dashcam Viewer, CamGeoPlayer i Telemetry Overlay: mapa GPS, prędkość i lokalne odtwarzanie w przeglądarce.",
         "ogTitle": "Darmowa alternatywa dla odtwarzaczy kamer — w przeglądarce",
         "ogDescription": "Porównaj everydashcam z Dashcam Viewer, CamGeoPlayer i Telemetry Overlay — za darmo, w przeglądarce.",
@@ -2389,7 +2389,7 @@ export const COMMUNITY_ALT_INDEX: Partial<Record<Lang, AltIndexLocale>> = {
         "lead": "Przesiadasz się z innego odtwarzacza nagrań z kamery samochodowej? everydashcam odtwarza Twoje nagrania w przeglądarce — za darmo, bez instalacji — z synchronizowaną mapą GPS, wykresem prędkości i przeciążeń oraz odtwarzaniem wielokanałowym. Oto jak wypada na tle narzędzi, których ludzie używają dzisiaj."
     },
     "pt": {
-        "title": "Alternativas a players de dashcam | everydashcam",
+        "title": "Alternativas grátis a players de dashcam | everydashcam",
         "metaDescription": "Compare o everydashcam com Dashcam Viewer, CamGeoPlayer e Telemetry Overlay — mapa GPS, gráfico de velocidade e sem instalação.",
         "ogTitle": "Alternativa gratuita no navegador a visualizadores de dashcam",
         "ogDescription": "Compare o everydashcam com Dashcam Viewer, CamGeoPlayer e Telemetry Overlay — grátis, no seu navegador.",

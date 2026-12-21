@@ -96,14 +96,14 @@ const PAGES: EstablishedCamera[] = [
         features: MULTI_CAMERA_FEATURES,
         locales: {
             en: {
-                lead: "Watch 70mai A810, A800, A510, A500S, M500 and X800 trips with video, a route map and speed. Open the original folder in your browser.",
+                lead: "Watch 70mai A810, A800, A510, A500S, M500 and X800 trips with GPS map and speed on Windows, Mac or Linux — straight from the SD card in your browser.",
                 compatibility:
                     "GPS is supported for the listed recordings, including older Pro D02/D03 files. A510 keeps GPS in the front recording; keep it when watching the rear view.",
                 openTip:
                     "Open the whole card, including the GPSData*.txt logs used by X800, A500S and A800. A800 keeps them in a .GPS folder that your file manager may hide. Keep the original front, rear and cabin filenames; a video copied on its own can leave the route behind.",
             },
             ru: {
-                lead: "Смотри поездки с 70mai A810, A800, A510, A500S, M500 и X800: видео, маршрут и скорость. Открой исходную папку в браузере.",
+                lead: "Смотри поездки с 70mai A810, A800, A510, A500S, M500 и X800 с GPS-картой и скоростью на Windows, Mac или Linux — прямо с SD-карты в браузере.",
                 compatibility:
                     "GPS поддерживается в перечисленных записях, включая старые Pro D02/D03. У A510 GPS хранится в передней записи: сохрани её для просмотра заднего ракурса с картой.",
                 openTip:
@@ -174,14 +174,14 @@ const PAGES: EstablishedCamera[] = [
         features: MULTI_CAMERA_FEATURES,
         locales: {
             en: {
-                lead: "Review Viofo A119, A329 and T130 recordings with a route and speed. Keep camera views together and save a clip in your browser.",
+                lead: "Play Viofo A119, A329 and T130 recordings with GPS route and speed on Windows, Mac or Linux — no desktop player to install, straight in your browser.",
                 compatibility:
                     "GPS is supported for recordings from the listed models. A119 V3 TS recordings are supported too; a map still needs GPS saved during the drive.",
                 openTip:
                     "Open the original MP4 or TS folder. Keep filename endings such as F, R and I for the camera views, and parking files such as _PF and _PR. Do not rename dated clips.",
             },
             ru: {
-                lead: "Смотри записи Viofo A119, A329 и T130 с маршрутом и скоростью. Открой ракурсы вместе и сохрани фрагмент в браузере.",
+                lead: "Смотри записи Viofo A119, A329 и T130 с маршрутом GPS и скоростью на Windows, Mac или Linux — без установки программы, прямо в браузере.",
                 compatibility:
                     "GPS поддерживается в записях перечисленных моделей, в том числе A119 V3 в TS. Для карты нужны GPS-данные, сохранённые во время поездки.",
                 openTip:
@@ -471,14 +471,14 @@ const PAGES: EstablishedCamera[] = [
         features: MULTI_CAMERA_FEATURES,
         locales: {
             en: {
-                lead: "Review Vantrue N2X and S1 Pro Max recordings with the GPS route and speed saved in the video. Find a moment and save it locally in your browser.",
+                lead: "Play Vantrue N2X and S1 Pro Max recordings with GPS route and speed on Windows, Mac or Linux — locally in your browser, no player to install.",
                 compatibility:
                     "GPS is checked on N2X and S1 Pro Max recordings. Other Vantrue models can use different GPS formats. Letters identify camera views, but the player may need you to choose their positions.",
                 openTip:
                     "Open the original folder and retain the A, B or C endings in filenames. Keep normal, event and parking clips with their original names so the trip and camera views can be grouped.",
             },
             ru: {
-                lead: "Смотри записи Vantrue N2X и S1 Pro Max с GPS-маршрутом и скоростью из видео. Найди нужный момент и сохрани его локально в браузере.",
+                lead: "Смотри записи Vantrue N2X и S1 Pro Max с GPS-маршрутом и скоростью на Windows, Mac или Linux — локально в браузере, без установки программы.",
                 compatibility:
                     "GPS проверен на записях N2X и S1 Pro Max. Другие модели Vantrue могут хранить GPS иначе. Буквы обозначают ракурсы, но их положение может потребоваться выбрать в плеере.",
                 openTip:
@@ -613,42 +613,42 @@ const PAGES: EstablishedCamera[] = [
         features: GPS_FEATURES,
         locales: {
             en: {
-                lead: "Open original Nextbase 322GW and 422GW recordings with a GPS route and speed chart. Review the drive and save a clip locally in your browser.",
+                lead: "Open original Nextbase 322GW and 422GW recordings with GPS route and speed — locally in your browser on Windows, Mac or Linux, without MyNextbase Player.",
                 compatibility:
                     "Video and GPS are checked on a 322GW recording ending _FH and on a 422GW recording. This does not confirm other Nextbase models or every front/rear recording combination.",
                 openTip:
                     "Use the original high-quality clips, with H at the end of the filename, such as _FH.MP4. L versions are smaller copies of the same view; keep the original names and dates.",
             },
             ru: {
-                lead: "Открой исходные записи Nextbase 322GW и 422GW с GPS-маршрутом и графиком скорости. Просмотри поездку и сохрани фрагмент локально в браузере.",
+                lead: "Открой исходные записи Nextbase 322GW и 422GW с GPS-маршрутом и скоростью — локально в браузере на Windows, Mac или Linux, без MyNextbase Player.",
                 compatibility:
                     "Видео и GPS проверены на записи 322GW с окончанием _FH и на записи 422GW. Это не подтверждает другие модели Nextbase или все сочетания передней и задней камер.",
                 openTip:
                     "Используй исходные ролики высокого качества с H в конце имени, например _FH.MP4. Версии L — уменьшенные копии того же ракурса; сохрани исходные имена и даты.",
             },
             de: {
-                lead: "Öffne originale Aufnahmen von Nextbase 322GW und 422GW mit GPS-Route und Tempo-Diagramm. Prüfe die Fahrt und speichere einen Clip lokal im Browser.",
+                lead: "Öffne originale Aufnahmen von Nextbase 322GW und 422GW mit GPS-Route und Tempo — lokal im Browser unter Windows, Mac oder Linux, ohne MyNextbase Player.",
                 compatibility:
                     "Video und GPS wurden an einer 322GW-Aufnahme mit der Endung _FH und an einer 422GW-Aufnahme geprüft. Andere Nextbase-Modelle oder alle Front-Heck-Kombinationen sind damit nicht bestätigt.",
                 openTip:
                     "Nutze die Originalclips hoher Qualität mit H am Namensende, etwa _FH.MP4. L-Versionen sind kleinere Kopien derselben Ansicht. Behalte die ursprünglichen Namen und Datumsangaben.",
             },
             es: {
-                lead: "Abre las grabaciones originales de Nextbase 322GW y 422GW con ruta GPS y gráfico de velocidad. Revisa el viaje y guarda un fragmento localmente en el navegador.",
+                lead: "Abre grabaciones originales de Nextbase 322GW y 422GW con ruta GPS y velocidad — localmente en tu navegador (Windows, Mac o Linux), sin MyNextbase Player.",
                 compatibility:
                     "El vídeo y el GPS se han comprobado en una grabación del 322GW terminada en _FH y en una grabación del 422GW. Esto no confirma la compatibilidad de otros modelos Nextbase ni de todas las combinaciones de grabaciones delanteras y traseras.",
                 openTip:
                     "Usa los vídeos originales de alta calidad, con H al final del nombre, como _FH.MP4. Las versiones L son copias más pequeñas de la misma vista; conserva los nombres y las fechas originales.",
             },
             fr: {
-                lead: "Ouvre les vidéos originales Nextbase 322GW et 422GW avec trajet GPS et graphique de vitesse. Regarde le trajet et garde un extrait localement.",
+                lead: "Ouvre les vidéos originales Nextbase 322GW et 422GW avec trajet GPS et vitesse — en local dans le navigateur (Windows, Mac, Linux), sans MyNextbase Player.",
                 compatibility:
                     "La vidéo et le GPS ont été vérifiés sur un fichier 322GW finissant par _FH et sur un fichier 422GW. Cela ne confirme pas les autres Nextbase ni toutes les combinaisons avant/arrière.",
                 openTip:
                     "Utilise les originaux de haute qualité avec H à la fin du nom, comme _FH.MP4. Les versions L sont des copies plus petites de la même vue. Garde les noms et dates d’origine.",
             },
             pl: {
-                lead: "Otwórz oryginalne nagrania Nextbase 322GW i 422GW z trasą GPS i wykresem prędkości. Przejrzyj przejazd i zapisz fragment lokalnie w przeglądarce.",
+                lead: "Otwórz oryginalne nagrania Nextbase 322GW i 422GW z trasą GPS i prędkością — lokalnie w przeglądarce (Windows, Mac, Linux), bez programu MyNextbase Player.",
                 compatibility:
                     "Wideo i GPS sprawdzono na nagraniu 322GW z końcówką _FH oraz na nagraniu 422GW. Nie potwierdza to innych Nextbase ani wszystkich połączeń przedniej i tylnej kamery.",
                 openTip:
@@ -663,14 +663,14 @@ const PAGES: EstablishedCamera[] = [
         features: MULTI_CAMERA_FEATURES,
         locales: {
             en: {
-                lead: "Watch REDTIGER F7NP-4K and F17 recordings with their camera views, GPS map and speed. Save the part you need without uploading the drive.",
+                lead: "Play REDTIGER F7NP-4K and F17 recordings with GPS map and speed on Windows, Mac or Linux — locally in your browser, with no player to install.",
                 compatibility:
                     "Video, paired cameras and GPS are checked on F7NP-4K and F17 recordings. The older encrypted F7N GPS format is not readable; its speed stamp alone cannot provide a route map.",
                 openTip:
                     "Open the common parent of Movie_F and Movie_R on F7NP-4K, or Video_Front, Video_Inside and Video_Rear on F17. Keep any Event or Parking folders and the original names so camera views stay together.",
             },
             ru: {
-                lead: "Смотри записи REDTIGER F7NP-4K и F17 с ракурсами камер, GPS-картой и скоростью. Сохрани нужный участок без загрузки поездки на сервер.",
+                lead: "Смотри записи REDTIGER F7NP-4K и F17 с GPS-картой и скоростью на Windows, Mac или Linux — локально в браузере, без установки программы.",
                 compatibility:
                     "Видео, парные камеры и GPS проверены на записях F7NP-4K и F17. Старый зашифрованный GPS-формат F7N не читается; одного штампа скорости недостаточно для карты маршрута.",
                 openTip:
