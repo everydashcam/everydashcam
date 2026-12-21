@@ -6,7 +6,7 @@
 // The limiter behind it looks ahead and holds every sample under a fixed
 // ceiling, whatever the leveler asked for, so a boost can never clip.
 //
-// One instance spans every clip that plays. The gain carries over a file
+// One instance spans consecutive clips of a trip. The gain carries over a file
 // boundary instead of starting again, which is what keeps clips even.
 
 /** Loudness (LUFS) that playback settles at: below typical music mastering, so

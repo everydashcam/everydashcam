@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { chooseAudioSource } from "./_cameras.js";
 import {
     QUIET_THEN_LOUD,
     audioContexts,
@@ -10,9 +13,24 @@ import {
     play,
     toggleAutoVolume,
 } from "./_auto-volume.js";
-import { DESKTOP, MOBILE, expect, gotoApp, loadTrip, pausePlayback, presetLocalStorage, test } from "./_fixtures.js";
+import {
+    DESKTOP,
+    MOBILE,
+    expect,
+    gotoApp,
+    loadTrip,
+    openTripWithRecording,
+    pausePlayback,
+    presetLocalStorage,
+    test,
+} from "./_fixtures.js";
 
 const ENABLED = { "everydashcam:auto-volume": "1" };
+
+function toneFile(name: string, level: "quiet" | "loud") {
+    const file = level === "quiet" ? "20260101_120000.mp4" : "20260101_120008.mp4";
+    return { name, mimeType: "video/mp4", buffer: readFileSync(join(QUIET_THEN_LOUD, file)) };
+}
 
 test.use({ viewerMap: "route-only" });
 
@@ -82,6 +100,51 @@ test("pauses save audio work and playback resumes with or without leveling @webk
     await expect.poll(() => audioState(page)).toBe("running");
     await pausePlayback(page);
     await expect.poll(() => audioState(page)).toBe("suspended");
+    expect(await audioContexts(page)).toBe(1);
+});
+
+test("a new trip does not inherit attenuation from a loud trip", async ({ page }) => {
+    await presetLocalStorage(page, { preferences: ENABLED });
+    await gotoApp(page);
+    const quiet = "20260102_120000.mp4";
+    const loud = "20260101_120008.mp4";
+    await page.locator("#file-input").setInputFiles([toneFile(loud, "loud"), toneFile(quiet, "quiet")]);
+    await expect(page.locator("li.trip:not(.unindexed-note)")).toHaveCount(2);
+    await openTripWithRecording(page, loud);
+    await pausePlayback(page);
+    await play(page);
+    await expect.poll(() => latestPeak(page)).toBeGreaterThan(0.1);
+    await expect.poll(() => latestPeak(page), "the loud recording settles").toBeLessThan(0.2);
+    await openTripWithRecording(page, quiet);
+    await pausePlayback(page);
+    await expect.poll(() => audioState(page)).toBe("suspended");
+    await play(page);
+    await page.waitForFunction(() => window.__everydashcam.dom.player.currentTime > 0.6);
+    const peak = await latestPeak(page);
+    expect(peak, "the quiet recording starts at its own level").toBeGreaterThan(0.015);
+    expect(peak).toBeLessThan(0.04);
+    expect(await audioContexts(page)).toBe(1);
+});
+
+test("switching audio to a second camera routes it through the same context", async ({ page }) => {
+    await presetLocalStorage(page, { preferences: ENABLED });
+    await gotoApp(page);
+    const front = "NO20260101-120000-000001F.MP4";
+    await page
+        .locator("#file-input")
+        .setInputFiles([toneFile(front, "quiet"), toneFile("NO20260101-120000-000001B.MP4", "loud")]);
+    await page.locator("#missing-70mai-gps-dismiss").click();
+    await openTripWithRecording(page, front);
+    await pausePlayback(page);
+    await play(page);
+    await expect.poll(() => latestPeak(page)).toBeGreaterThan(0.01);
+    expect(await latestPeak(page), "the quiet front camera is heard").toBeLessThan(0.1);
+    await chooseAudioSource(page, "rear");
+    await expect.poll(() => latestPeak(page), "the louder rear camera is heard").toBeGreaterThan(0.1);
+    await expect(page.locator(".video-tile.active video:not(.preload-slot)")).toHaveJSProperty("muted", true);
+    await chooseAudioSource(page, "front");
+    await expect.poll(() => latestPeak(page)).toBeLessThan(0.05);
+    expect(await latestPeak(page), "the front camera is audible again").toBeGreaterThan(0);
     expect(await audioContexts(page)).toBe(1);
 });
 

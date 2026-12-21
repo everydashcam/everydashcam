@@ -4,6 +4,7 @@
 import type * as AutoVolume from "../ui/auto-volume.js";
 
 export const initAutoVolume: typeof AutoVolume.initAutoVolume = () => {};
+export const resetAutoVolumeForTrip: typeof AutoVolume.resetAutoVolumeForTrip = () => {};
 export const isAutoVolumeSupported: typeof AutoVolume.isAutoVolumeSupported = () => false;
 export const isAutoVolumeEnabled: typeof AutoVolume.isAutoVolumeEnabled = () => false;
 export const isAutoVolumeActive: typeof AutoVolume.isAutoVolumeActive = () => false;

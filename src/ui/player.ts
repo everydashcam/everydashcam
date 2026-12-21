@@ -124,7 +124,7 @@ import {
     isSpeedMenuOpen,
     syncSpeedButton,
 } from "./player-speed.js";
-import { initAutoVolume, routeElementAudio } from "./auto-volume.js";
+import { initAutoVolume, resetAutoVolumeForTrip, routeElementAudio } from "./auto-volume.js";
 import { initPlayerVolume, syncMuteButton, toggleMuted } from "./player-volume.js";
 import { holdTripPreviews, setPreviewPlaybackActive } from "./trip-preview.js";
 import { clearOpeningTrip, renderTrips, syncActiveTripHighlight, updateActiveFrameHighlight } from "./sidebar.js";
@@ -756,6 +756,7 @@ export function playFrame(
     if (tripChanged) resetVideoZoom();
 
     if (tripChanged) {
+        resetAutoVolumeForTrip();
         // Reset the composition for the new trip. Crops always reset (a crop in
         // fractions of the previous trip's frames would land wrong here), and
         // the audio follows the main camera again. Multi-camera trips restore

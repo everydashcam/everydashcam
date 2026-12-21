@@ -4,7 +4,7 @@
 //
 //   <video> -> per-element gain -> leveler worklet -> user volume -> speakers
 //
-// All clips share the chain, so its gain carries over file boundaries.
+// All clips of a trip share the leveler, so its gain carries over file boundaries.
 // createMediaElementSource is permanent for an element; after the user turns the
 // leveler off, adopted elements keep playing through the chain, which then
 // bypasses the worklet.
@@ -104,6 +104,15 @@ function adoptElement({ context, input }: Chain, v: HTMLVideoElement): void {
     const gain = new GainNode(context, { gain: 0 });
     context.createMediaElementSource(v).connect(gain).connect(input);
     elementGains.set(v, gain);
+}
+
+/** Keep the adopted sources, but discard the previous trip's measurement,
+ * gain and delayed samples together. */
+export function resetAutoVolumeForTrip(): void {
+    if (!chain?.leveler) return;
+    // The previous trip may still be playing until the grid attaches the new files.
+    for (const gain of elementGains.values()) gain.gain.value = 0;
+    connectLeveler();
 }
 
 function connectLeveler(): void {
