@@ -165,25 +165,27 @@ test("the user's volume and mute still apply", async ({ page }) => {
     await expect.poll(() => latestPeak(page), "unmute wakes the audio context").toBeGreaterThan(0.005);
 });
 
-test("hovering the status text opens the volume popover", async ({ page }) => {
+test("the volume badge keeps the mute control and keyboard toggle usable", async ({ page }) => {
     await presetLocalStorage(page);
     await gotoApp(page);
     await loadTrip(page, QUIET_THEN_LOUD);
-    await toggleAutoVolume(page);
-    const popover = page.locator("#player-volume-popover");
+    await pausePlayback(page);
+    const mute = page.locator("#player-mute");
+    const toggle = page.locator("#player-volume-popover [data-auto-volume-toggle]");
+    await mute.focus();
+    await page.keyboard.press("Tab");
+    await expect(toggle).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#player-play")).toHaveAttribute("data-paused", "true");
+    await expect(mute.locator("#auto-volume-status")).toBeVisible();
+    await expect(mute).toHaveAccessibleDescription("Automatic volume is on");
+    await page.keyboard.press("Enter");
+    await expect(mute.locator("#auto-volume-status")).toBeHidden();
+    await expect(mute).not.toHaveAttribute("aria-description");
     await page.mouse.move(700, 200);
-    await expect(popover).toBeHidden();
-
-    const status = page.locator("#auto-volume-status");
-    await expect(status).toHaveText("Volume level is auto-adjusting");
-    await status.hover();
-    await expect(popover).toBeVisible();
-    // The pointer has time to cross the bar and stay on the popover.
-    await page.locator("#player-volume").hover();
-    await page.waitForTimeout(900);
-    await expect(popover).toBeVisible();
-    await page.mouse.move(700, 200);
-    await expect(popover).toBeHidden();
+    await page.locator("#player-play").focus();
+    await expect(page.locator("#player-volume-popover")).toBeHidden();
 });
 
 test("the phone overflow menu carries the switch", async ({ page }) => {
@@ -210,7 +212,7 @@ test.describe("audio worklet failures", () => {
         await toggleAutoVolume(page);
         await expect(page.locator("#auto-volume-status")).toBeVisible();
         await play(page);
-        await expect(page.locator("#toast-container")).toContainText("Couldn't turn on automatic volume");
+        await expect(page.locator("#toast-container")).toContainText("Automatic volume is off.");
         await expect(page.locator("#auto-volume-status")).toBeHidden();
         await expect.poll(() => latestPeak(page), "the original sound continues").toBeGreaterThan(0.01);
         await toggleAutoVolume(page);
@@ -228,7 +230,7 @@ test.describe("audio worklet failures", () => {
         await gotoApp(page);
         await loadTrip(page, QUIET_THEN_LOUD);
         await toggleAutoVolume(page);
-        await expect(page.locator("#toast-container")).toContainText("Couldn't turn on automatic volume");
+        await expect(page.locator("#toast-container")).toContainText("Automatic volume is off.");
         await expect(page.locator("#player-volume-popover [data-auto-volume-toggle]")).toHaveAttribute(
             "aria-pressed",
             "false",

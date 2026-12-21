@@ -365,8 +365,23 @@
     background: var(--bg-hover);
     color: var(--fg);
 }
-.player-mute-wrap {
+.player-mute-wrap,
+#player-mute {
     position: relative;
+}
+.auto-volume-status {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-width: 12px;
+    line-height: 12px;
+    border-radius: var(--dc-radius-xs);
+    background: var(--accent);
+    color: var(--accent-contrast);
+    font-family: var(--dc-font-body);
+    font-size: var(--dc-text-2xs);
+    font-weight: 700;
+    pointer-events: none;
 }
 .player-volume-popover {
     position: absolute;

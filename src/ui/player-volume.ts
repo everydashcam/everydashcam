@@ -1,7 +1,7 @@
 // Volume + mute state, persistence and popover.
 // Owns: persisted volume/muted (localStorage round-trip), the mute icon + aria
 // state, the slider popover above the mute button, the slider 'input' listener,
-// and the automatic volume switch with its status text (auto-volume.ts does the
+// and the automatic volume switch with its badge (auto-volume.ts does the
 // audio work).
 
 import { readLocalStorage, writeLocalStorage } from "../local-storage.js";
@@ -75,7 +75,12 @@ export function syncMuteButton(): void {
     if (volXIcon) volXIcon.toggleAttribute("hidden", !muted);
     const label = muted ? t("player.unmute") : t("player.mute");
     dom.playerBar.mute.setAttribute("aria-label", label);
-    dom.playerBar.mute.title = withShortcutHint(label, "U");
+    const title = withShortcutHint(label, "U");
+    const status = isAutoVolumeActive() ? t("player.autoVolume.status") : "";
+    dom.playerBar.autoVolumeStatus.hidden = !status;
+    dom.playerBar.mute.title = status ? `${title} · ${status}` : title;
+    if (status) dom.playerBar.mute.setAttribute("aria-description", status);
+    else dom.playerBar.mute.removeAttribute("aria-description");
 }
 
 /**
@@ -161,7 +166,7 @@ function showVolumePopover(): void {
     dom.playerBar.volumePopover.hidden = false;
 }
 
-function hideVolumePopover(delayMs = 120): void {
+function hideVolumePopover(): void {
     // Don't hide if focus is still inside the wrapper (user tabbed to the
     // slider) - it would break keyboard navigation.
     if (dom.playerBar.muteWrap.contains(document.activeElement)) return;
@@ -171,23 +176,18 @@ function hideVolumePopover(delayMs = 120): void {
         // Double-check: focus may have returned during the delay.
         if (dom.playerBar.muteWrap.contains(document.activeElement)) return;
         dom.playerBar.volumePopover.hidden = true;
-    }, delayMs);
+    }, 120);
 }
 
 // === Automatic volume ===
 
-/** Long enough to move the pointer from the status text across the bar to the
- *  popover. */
-const STATUS_HIDE_DELAY_MS = 700;
-
-/** Refreshes every switch (the popover's and the overflow menu's) and the
- *  status text. */
+/** Refresh both the popover and the overflow menu after the audio state changes. */
 function syncAutoVolume(): void {
     for (const button of document.querySelectorAll<HTMLButtonElement>("[data-auto-volume-toggle]")) {
         button.hidden = !isAutoVolumeSupported();
         button.setAttribute("aria-pressed", String(isAutoVolumeEnabled()));
     }
-    dom.playerBar.autoVolumeStatus.hidden = !isAutoVolumeActive();
+    syncMuteButton();
 }
 
 /** Wires a switch that is already in the document or about to be added. */
@@ -201,22 +201,6 @@ export function initAutoVolumeToggle(button: HTMLButtonElement): void {
         e.stopPropagation();
         if (coarseDismissTimer) armCoarseDismiss();
         setAutoVolumeEnabled(!isAutoVolumeEnabled());
-    });
-}
-
-function initAutoVolumeUi(): void {
-    const { autoVolumeStatus: status, volumePopover } = dom.playerBar;
-    initAutoVolumeToggle(volumePopover.querySelector<HTMLButtonElement>("[data-auto-volume-toggle]")!);
-    subscribeAutoVolume(syncAutoVolume);
-    syncAutoVolume();
-    status.addEventListener("mouseenter", showVolumePopover);
-    status.addEventListener("mouseleave", () => hideVolumePopover(STATUS_HIDE_DELAY_MS));
-    status.addEventListener("focus", showVolumePopover);
-    status.addEventListener("blur", () => hideVolumePopover());
-    status.addEventListener("click", () => {
-        showVolumePopover();
-        if (isCoarsePointer()) armCoarseDismiss();
-        else dom.playerBar.volumeSlider.focus({ preventScroll: true });
     });
 }
 
@@ -248,9 +232,9 @@ export function initPlayerVolume(deps: { applyAudioRouting: () => void }): void 
     });
 
     dom.playerBar.muteWrap.addEventListener("mouseenter", showVolumePopover);
-    dom.playerBar.muteWrap.addEventListener("mouseleave", () => hideVolumePopover());
+    dom.playerBar.muteWrap.addEventListener("mouseleave", hideVolumePopover);
     dom.playerBar.muteWrap.addEventListener("focusin", showVolumePopover);
-    dom.playerBar.muteWrap.addEventListener("focusout", () => hideVolumePopover());
+    dom.playerBar.muteWrap.addEventListener("focusout", hideVolumePopover);
 
     // Touch: tapping outside the mute cluster dismisses the revealed slider.
     document.addEventListener("pointerdown", (e) => {
@@ -270,5 +254,7 @@ export function initPlayerVolume(deps: { applyAudioRouting: () => void }): void 
         applyVolumeLevel(Number(dom.playerBar.volumeSlider.value));
     });
 
-    initAutoVolumeUi();
+    initAutoVolumeToggle(dom.playerBar.volumePopover.querySelector<HTMLButtonElement>("[data-auto-volume-toggle]")!);
+    subscribeAutoVolume(syncAutoVolume);
+    syncAutoVolume();
 }
