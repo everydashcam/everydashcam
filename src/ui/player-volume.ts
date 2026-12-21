@@ -1,10 +1,18 @@
 // Volume + mute state, persistence and popover.
 // Owns: persisted volume/muted (localStorage round-trip), the mute icon + aria
-// state, the slider popover above the mute button, and the slider 'input'
-// listener.
+// state, the slider popover above the mute button, the slider 'input' listener,
+// and the automatic volume switch with its badge (auto-volume.ts does the
+// audio work).
 
 import { readLocalStorage, writeLocalStorage } from "../local-storage.js";
 import { t } from "../i18n/index.js";
+import {
+    isAutoVolumeActive,
+    isAutoVolumeEnabled,
+    isAutoVolumeSupported,
+    setAutoVolumeEnabled,
+    subscribeAutoVolume,
+} from "./auto-volume.js";
 import { dom } from "./dom.js";
 import { isCoarsePointer } from "./media-queries.js";
 import { state } from "./state.js";
@@ -67,7 +75,12 @@ export function syncMuteButton(): void {
     if (volXIcon) volXIcon.toggleAttribute("hidden", !muted);
     const label = muted ? t("player.unmute") : t("player.mute");
     dom.playerBar.mute.setAttribute("aria-label", label);
-    dom.playerBar.mute.title = withShortcutHint(label, "U");
+    const title = withShortcutHint(label, "U");
+    const status = isAutoVolumeActive() ? t("player.autoVolume.status") : "";
+    dom.playerBar.autoVolumeStatus.hidden = !status;
+    dom.playerBar.mute.title = status ? `${title} · ${status}` : title;
+    if (status) dom.playerBar.mute.setAttribute("aria-description", status);
+    else dom.playerBar.mute.removeAttribute("aria-description");
 }
 
 /**
@@ -166,6 +179,31 @@ function hideVolumePopover(): void {
     }, 120);
 }
 
+// === Automatic volume ===
+
+/** Refresh both the popover and the overflow menu after the audio state changes. */
+function syncAutoVolume(): void {
+    for (const button of document.querySelectorAll<HTMLButtonElement>("[data-auto-volume-toggle]")) {
+        button.hidden = !isAutoVolumeSupported();
+        button.setAttribute("aria-pressed", String(isAutoVolumeEnabled()));
+    }
+    syncMuteButton();
+}
+
+/** Wires a switch that is already in the document or about to be added. */
+export function initAutoVolumeToggle(button: HTMLButtonElement): void {
+    button.hidden = !isAutoVolumeSupported();
+    button.setAttribute("aria-pressed", String(isAutoVolumeEnabled()));
+    // A mouse press keeps the focus where it was: focus inside the popover
+    // holds it open, and Space would then flip the switch instead of playback.
+    button.addEventListener("mousedown", (e) => e.preventDefault());
+    button.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (coarseDismissTimer) armCoarseDismiss();
+        setAutoVolumeEnabled(!isAutoVolumeEnabled());
+    });
+}
+
 /**
  * Wires up volume/mute UI: restores persisted values into state, syncs the
  * slider to that state, and installs all popover + slider + mute-button
@@ -215,4 +253,8 @@ export function initPlayerVolume(deps: { applyAudioRouting: () => void }): void 
         if (coarseDismissTimer) armCoarseDismiss();
         applyVolumeLevel(Number(dom.playerBar.volumeSlider.value));
     });
+
+    initAutoVolumeToggle(dom.playerBar.volumePopover.querySelector<HTMLButtonElement>("[data-auto-volume-toggle]")!);
+    subscribeAutoVolume(syncAutoVolume);
+    syncAutoVolume();
 }

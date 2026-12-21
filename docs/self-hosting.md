@@ -37,10 +37,11 @@ The recorder does not run the application, and formatting the card erases the
 HTML along with its other files.
 
 The portable edition includes playback, GPS, charts, notes, manual blur and
-clip export. Automatic face/plate detection, object following, PWA installation,
-analytics and remote crash reporting are omitted. Editing and export still
-depend on the browser's media capabilities; the app explains unavailable
-features. The direct-file workflow has been verified in desktop Chromium.
+clip export. Automatic face/plate detection, object following, automatic
+volume, PWA installation, analytics and remote crash reporting are omitted.
+Editing and export still depend on the browser's media capabilities; the app
+explains unavailable features. The direct-file workflow has been verified in
+desktop Chromium.
 Native save dialogs and direct file opening in Firefox, Safari and mobile
 browsers have not been verified.
 

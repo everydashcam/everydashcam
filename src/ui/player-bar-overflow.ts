@@ -13,7 +13,7 @@ import { dom } from "./dom.js";
 import { isMobileLayout, MOBILE_LAYOUT_QUERY } from "./media-queries.js";
 import { type OverflowableItem, initOverflowBar, visibleRightEdge } from "./overflow-bar.js";
 import { state } from "./state.js";
-import { applyVolumeLevel } from "./player-volume.js";
+import { applyVolumeLevel, initAutoVolumeToggle } from "./player-volume.js";
 import { initPlayerPopoverPosition } from "./player-popover.js";
 
 /**
@@ -301,7 +301,18 @@ function renderVolumeMenuRow(): HTMLElement {
         applyVolumeLevel(Number(slider.value));
     });
 
-    li.appendChild(label);
-    li.appendChild(slider);
+    const auto = document.createElement("button");
+    auto.type = "button";
+    auto.className = "auto-volume-toggle";
+    auto.dataset.autoVolumeToggle = "";
+    auto.textContent = t("player.autoVolume.short");
+    auto.title = t("player.autoVolume.hint");
+    auto.setAttribute("aria-label", t("player.autoVolume.label"));
+    initAutoVolumeToggle(auto);
+
+    const header = document.createElement("div");
+    header.className = "overflow-menu-volume-header";
+    header.append(label, auto);
+    li.append(header, slider);
     return li;
 }
