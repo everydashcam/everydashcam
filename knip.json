@@ -3,6 +3,10 @@
     "vite": true,
     "entry": [
         "scripts/*.{mjs,mts}",
+        "vite.portable.config.ts",
+        "src/portable/bootstrap.ts",
+        "src/portable/auto-volume-disabled.ts",
+        "src/portable/blur-disabled.ts",
         "src/dev-entry.ts",
         "src/parsers/__fixtures__/**/build-*.mjs",
         "src/sw.ts"
@@ -14,5 +18,5 @@
         "src/parsers/__fixtures__/**/build-*.mjs"
     ],
     "ignoreExportsUsedInFile": true,
-    "ignoreBinaries": ["ffmpeg", "ffprobe"]
+    "ignoreBinaries": ["ffmpeg", "ffprobe", "magick"]
 }
