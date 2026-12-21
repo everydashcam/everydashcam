@@ -118,7 +118,9 @@ async function createChain(): Promise<Chain> {
             channelCount: 2,
             channelCountMode: "explicit",
         });
-        const volume = new GainNode(context);
+        // The first volume target ramps in. Starting at unity would play a
+        // loud transient when the user enables the leveler mid-clip.
+        const volume = new GainNode(context, { gain: 0 });
         volume.connect(context.destination);
         return { context, input: new GainNode(context), leveler, volume };
     } catch (error) {

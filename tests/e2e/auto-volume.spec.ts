@@ -2,6 +2,7 @@ import {
     QUIET_THEN_LOUD,
     audioContexts,
     checkAutoVolume,
+    highestPeak,
     installAudioProbe,
     latestPeak,
     play,
@@ -22,6 +23,25 @@ test("evens out a quiet and a loud clip without clipping", async ({ page }) => {
     await presetLocalStorage(page);
     await gotoApp(page);
     await checkAutoVolume(page);
+});
+
+test("enabling automatic volume mid-clip respects a low volume from the first sample", async ({ page }) => {
+    await presetLocalStorage(page, { preferences: { "everydashcam:volume": "0.05" } });
+    await gotoApp(page);
+    await loadTrip(page, QUIET_THEN_LOUD);
+    await pausePlayback(page);
+    await page.evaluate(() => {
+        window.__everydashcam.dom.player.currentTime = 7.4;
+    });
+    await play(page);
+    await page.waitForFunction(() => {
+        const { state, dom } = window.__everydashcam;
+        return state.active?.frame === 1 && dom.player.currentTime > 0.5;
+    });
+    await toggleAutoVolume(page);
+    await expect.poll(() => highestPeak(page), "audio reaches the output").toBeGreaterThan(0.005);
+    // The analyser retains the initial transient even after the volume settles.
+    expect(await highestPeak(page)).toBeLessThanOrEqual(0.05);
 });
 
 test("a stored choice applies on the next visit, and turning it off restores the recorded level", async ({ page }) => {

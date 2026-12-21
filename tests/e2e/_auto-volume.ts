@@ -57,6 +57,9 @@ const readings = (page: Page): Promise<Reading[]> =>
 
 export const latestPeak = async (page: Page): Promise<number> => (await readings(page)).at(-1)?.peak ?? 0;
 
+export const highestPeak = async (page: Page): Promise<number> =>
+    (await readings(page)).reduce((peak, sample) => Math.max(peak, sample.peak), 0);
+
 /** Turns the switch on through the popover, as a mouse user does. */
 export async function toggleAutoVolume(page: Page): Promise<void> {
     await page.locator("#player-mute").hover();
