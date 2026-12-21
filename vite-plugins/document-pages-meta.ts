@@ -4,16 +4,16 @@ import type { DocumentSlug } from "./document-pages.js";
 // Metadata summarizes the existing articles; legal terms stay in their source.
 export const DOCUMENT_DESCRIPTIONS: Record<DocumentSlug, Record<Lang, string>> = {
     privacy: {
-        en: "everydashcam privacy policy: how recordings are handled, analytics and crash reporting, data retention and your rights under GDPR / CCPA.",
-        ru: "Политика конфиденциальности everydashcam: обработка записей, аналитика и отчёты о сбоях, хранение данных и твои права по GDPR / CCPA.",
-        de: "Datenschutzerklärung von everydashcam: Umgang mit Aufnahmen, Analysen und Absturzberichten, Datenspeicherung und deine Rechte nach DSGVO / CCPA.",
-        es: "Política de privacidad de everydashcam: grabaciones, análisis e informes de fallos, conservación de datos y tus derechos según el RGPD / CCPA.",
-        fr: "Politique de confidentialité d’everydashcam : enregistrements, statistiques et rapports de plantage, conservation des données et droits RGPD / CCPA.",
-        ja: "everydashcam のプライバシーポリシー：録画の取り扱い、アクセス解析とクラッシュレポート、データの保存、GDPR / CCPA に基づく権利。",
-        ko: "everydashcam 개인정보 처리방침: 녹화 파일 처리, 분석 및 오류 보고, 데이터 보관과 GDPR / CCPA에 따른 권리.",
-        pl: "Polityka prywatności everydashcam: przetwarzanie nagrań, analityka i raporty awarii, przechowywanie danych oraz prawa wynikające z RODO / CCPA.",
-        pt: "Política de privacidade do everydashcam: gravações, análises e relatórios de falhas, retenção de dados e seus direitos segundo o GDPR / CCPA.",
-        zh: "everydashcam 隐私政策：录像处理、统计分析与崩溃报告、数据保留，以及你依据 GDPR / CCPA 享有的权利。",
+        en: "everydashcam privacy policy: how recordings are handled, cookieless analytics, data retention and your rights under GDPR / CCPA.",
+        ru: "Политика конфиденциальности everydashcam: обработка записей, аналитика без cookies, хранение данных и твои права по GDPR / CCPA.",
+        de: "Datenschutzerklärung von everydashcam: Umgang mit Aufnahmen, cookielose Analysen, Datenspeicherung und deine Rechte nach DSGVO / CCPA.",
+        es: "Política de privacidad de everydashcam: grabaciones, análisis sin cookies, conservación de datos y tus derechos según el RGPD / CCPA.",
+        fr: "Politique de confidentialité d’everydashcam : enregistrements, statistiques sans cookies, conservation des données et droits RGPD / CCPA.",
+        ja: "everydashcam のプライバシーポリシー：録画の取り扱い、クッキー不使用のアクセス解析、データの保存、GDPR / CCPA に基づく権利。",
+        ko: "everydashcam 개인정보 처리방침: 녹화 파일 처리, 쿠키 없는 분석, 데이터 보관과 GDPR / CCPA에 따른 권리.",
+        pl: "Polityka prywatności everydashcam: przetwarzanie nagrań, analityka bez cookies, przechowywanie danych oraz prawa wynikające z RODO / CCPA.",
+        pt: "Política de privacidade do everydashcam: gravações, análises sem cookies, retenção de dados e seus direitos segundo o GDPR / CCPA.",
+        zh: "everydashcam 隐私政策：录像处理、无 cookie 统计分析、数据保留，以及你依据 GDPR / CCPA 享有的权利。",
     },
     terms: {
         en: "everydashcam terms of use: a free dashcam viewer in your browser, provided as is. Your recordings stay on your device and remain yours.",

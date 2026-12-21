@@ -17,7 +17,6 @@ import { bindRecordingLogs } from "../gps-time-association.js";
 import { applyStoredCameraTimezones } from "../camera-timezone.js";
 import { createLogger } from "../log.js";
 import { createSubscribers } from "../subscribers.js";
-import { captureSentryException, captureSentryMessage } from "../sentry.js";
 import { SLICE_COST_STREAM_ABOVE } from "../parsers/internal/mp4-walker.js";
 import { cameraFingerprint } from "../parsers/camera-fingerprint.js";
 import { classifyFilenameClockTimelapse, classifyFilenameTime } from "../parsers/filename/index.js";
@@ -64,7 +63,7 @@ import {
 } from "./ingest-regroup.js";
 import { embeddedResultHasEffect } from "./ingest-core.js";
 import { createRecordingAccelStore } from "./recording-accel.js";
-import { reportParseErrors, reportSkippedGpsRecords } from "./ingest-diagnostics.js";
+import { reportSkippedGpsRecords } from "./ingest-diagnostics.js";
 import { planEmbeddedGpsQueue } from "./embedded-gps-queue.js";
 import { applyEmbeddedGpsFailures, applyEmbeddedGpsResult } from "./embedded-gps-state.js";
 import { videoCloneAffinityKeyOf } from "./gps-extract-artifacts.js";
@@ -1098,7 +1097,6 @@ async function readRecordingData(
             session.metadataReadFailed = true;
             session.controller.abort();
             log.warn("recording metadata stage failed", { err: err instanceof Error ? err.message : String(err) });
-            captureSentryException(err, { tags: { feature: "ingest", stage: "recording-metadata" } });
             return;
         }
         if (signal.aborted) return;
@@ -1460,20 +1458,11 @@ async function completeProgressiveRun(run: ProgressiveIngestRun, generation: num
 
     const ctx = run.context;
     if (state.trips.length === 0 && !ctx.hasUnsupportedFormats) {
-        if (looksLikeRecordings(ctx.sourceFiles)) {
-            captureSentryMessage("ingest produced no playable trips", {
-                level: "warning",
-                fingerprint: ["ingest_nothing_loaded"],
-                // Unknown filename suffixes are user text, so the detailed
-                // extension histogram stays in the local ingest log.
-                extra: { fileCount: ctx.sourceFiles.length, candidateCount: ctx.allCandidates.length },
-            });
-            showNoRecordingsModal();
-        } else notify({ severity: "warn", messageKey: "status.nothingLoaded" });
+        if (looksLikeRecordings(ctx.sourceFiles)) showNoRecordingsModal();
+        else notify({ severity: "warn", messageKey: "status.nothingLoaded" });
     }
 
     reportSkippedGpsRecords(ctx.skippedLinesBaseline);
-    if (run.embeddedErrors.length > 0) reportParseErrors("embedded", run.embeddedErrors);
 
     const durationMs = Math.round(performance.now() - ctx.ingestStart);
     const stageMs = {

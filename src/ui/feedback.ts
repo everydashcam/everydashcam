@@ -13,7 +13,6 @@ import { downloadBlob } from "../download.js";
 import { getDateLocale, t } from "../i18n/index.js";
 import { createLogger } from "../log.js";
 import { buildStructureReport, buildStructureReportFromSnapshot } from "../report-structure.js";
-import { captureSentryException } from "../sentry.js";
 import { displayClockDate, frameMediaOffset, tripAllCandidates, wallToContentSec } from "../trips.js";
 import { formatDistanceFromKm } from "../units-pref.js";
 import { APP_VERSION } from "../version.js";
@@ -269,11 +268,6 @@ function downloadReport(): void {
     } catch (err) {
         log.error("feedback report build failed", err);
         notify({ severity: "error", messageKey: "feedback.error.reportFailed" });
-        // Meta-signal: our OWN report channel failed (often an OOM). Without this
-        // it never reaches us - the user cannot send the report that failed.
-        captureSentryException(err, {
-            tags: { feature: "feedback-report", preset: preset ?? "unknown" },
-        });
         return;
     }
     const step1 = getEl("#feedback-post-download-step1");

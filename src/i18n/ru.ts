@@ -994,11 +994,6 @@ export const ruDict = {
     "settings.modal.title": "Настройки",
     "settings.navigation": "Разделы",
     "settings.modal.close": "Закрыть",
-    "settings.privacy.section": "Приватность",
-    "settings.privacy.policyLink": "Политика конфиденциальности",
-
-    "settings.privacy.crash.label": "Отчёты о сбоях",
-    "settings.privacy.crash.description": "Если приложение ломается, анонимный отчёт помогает мне это починить — без видео, без GPS, без имён файлов: только что пошло не так и в каком браузере. Включено по умолчанию; здесь можно выключить.",
     "settings.playback.section": "Воспроизведение",
     "settings.playback.units.label": "Единицы измерения",
     "settings.playback.units.metric": "Метрические (км/ч, км)",
@@ -1107,7 +1102,7 @@ export const ruDict = {
     "settings.about.clearCache.description": "При следующем открытии браузер скачает свежую версию приложения. Настройки и язык сохранятся.",
 
     "settings.danger.section": "Сброс данных",
-    "settings.danger.description": "Удаляет данные everydashcam, сохранённые в этом браузере: настройки, язык, тему, выбор настроек приватности, офлайн-данные, названия поездок, заметки, избранное, маркеры и запомненные папки. Сами файлы записей останутся без изменений.",
+    "settings.danger.description": "Удаляет данные everydashcam, сохранённые в этом браузере: настройки, язык, тему, офлайн-данные, названия поездок, заметки, избранное, маркеры и запомненные папки. Сами файлы записей останутся без изменений.",
     "settings.danger.cta": "Сбросить всё",
     "settings.danger.confirm.title": "Сбросить все локальные данные?",
     "settings.danger.confirm.body": "Все сохранённые настройки, cookies, офлайн-данные и все твои пометки о поездках будут стёрты, затем страница перезагрузится. Отменить нельзя.",

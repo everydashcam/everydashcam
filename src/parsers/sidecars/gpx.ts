@@ -86,8 +86,8 @@ export async function parseGpxTrack(
 /**
  * Returns the browser's description of an XML parse failure without the source
  * line that Firefox echoes in a `<sourcetext>` child. That line is raw GPX, so
- * it can carry coordinates and times, and the error message reaches logs and
- * crash-report breadcrumbs. Chromium and WebKit report only the error text.
+ * it can carry coordinates and times, and the error message reaches diagnostic
+ * logs. Chromium and WebKit report only the error text.
  */
 function parserErrorDescription(parserError: Element): string {
     let description = "";

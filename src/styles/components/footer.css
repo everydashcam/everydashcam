@@ -3,10 +3,10 @@
    the content rather than staying docked to the viewport edge - a docked strip
    wrapped into several link rows on phones and permanently ate viewport
    height. Visibility is inherited: .landing is display:none outside
-   body.no-trips, so in app-mode the footer is hidden with it (privacy is
-   reachable there via the settings-modal). No border-top / explicit background
-   - it doesn't cut the page with a horizontal line. Contains the word
-   "Privacy" in a link, as CalOPPA wants it: clear and conspicuous.
+   body.no-trips, so in app-mode the footer is hidden with it. No border-top /
+   explicit background - it doesn't cut the page with a horizontal line.
+   Contains the word "Privacy" in a link, as CalOPPA wants it: clear and
+   conspicuous.
 
    Two centered rows on one axis: links, then the "built with" credits half a
    step quieter. Both rows separate their items with a middot rather than wide

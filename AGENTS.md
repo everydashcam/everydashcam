@@ -72,8 +72,8 @@ For browser tests, install Playwright's pinned full browser with
 When updating dependencies, keep coupled packages aligned: `rolldown` within
 `vite`'s `rolldown` range (one deduped copy shared with
 `scripts/parser-cache-revisions.mjs`), `@maplibre/maplibre-gl-style-spec` with
-`maplibre-gl`, `@sentry/browser` with `@sentry/vite-plugin`, `vitest` with
-`@vitest/coverage-v8`, and `biome.json`'s `$schema` with `@biomejs/biome`.
+`maplibre-gl`, `vitest` with `@vitest/coverage-v8`, and `biome.json`'s
+`$schema` with `@biomejs/biome`.
 
 ## Architecture and entry points
 
@@ -127,8 +127,7 @@ When updating dependencies, keep coupled packages aligned: `rolldown` within
   log fields or rethrow unchanged after cleanup.
 - Application diagnostics use `src/log.ts`, never direct `console.*`. Keep logs
   actionable and out of frame/record/packet loops and `timeupdate`. Preserve the
-  local ring buffer and optional, errors-only, PII-scrubbed reporting in
-  `src/sentry.ts` and `src/sentry-scrub.ts`; no DSN must remove the SDK from builds.
+  local ring buffer for user-initiated diagnostics.
 - Design for the whole change, not the first call site. A setting, format or
   policy that several surfaces share gets one owning module; call sites state
   what they need instead of branching on it themselves. Fix a fault where it

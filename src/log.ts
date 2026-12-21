@@ -9,8 +9,7 @@
 //    ring buffer.
 //  - Ring buffer (500 entries) in memory - the user exports it via
 //    __everydashcam.downloadLog() for a bug report. No backend; this is the
-//    primary local diagnostic channel. An optional Sentry sink
-//    (setLogSink) mirrors scrubbed records as breadcrumbs - see src/sentry.ts.
+//    primary local diagnostic channel.
 //  - Override via __everydashcam.setLogRules("ingest=debug,vendor:*=info,*=warn");
 //    pass null to restore defaults. Wildcard only at the end of the
 //    namespace ("vendor:*"). Multiple rules: LAST match wins.
@@ -58,21 +57,6 @@ interface LogRecord {
     err?: { name: string; message: string; stack?: string };
 }
 
-/**
- * Public subset of a log record handed to an optional external sink
- * (setLogSink). Lets the Sentry module mirror logs as breadcrumbs without
- * coupling log.ts to it - the sink is registered at runtime via a callback,
- * so log.ts stays a graph root with no import of the Sentry module.
- */
-export interface LogSinkEntry {
-    level: LogLevel;
-    ns: string;
-    msg: string;
-    scope?: "worker";
-    ctx?: Record<string, unknown>;
-    err?: { name: string; message: string; stack?: string };
-}
-
 export interface Logger {
     debug(msg: string, ctx?: unknown): void;
     info(msg: string, ctx?: unknown): void;
@@ -108,22 +92,6 @@ let bufferCount = 0;
 const pageStart = typeof performance !== "undefined" ? performance.now() : 0;
 
 let installed = false;
-
-// Optional external sink invoked for every emitted record (and forwarded worker
-// records). Registered by the Sentry module to mirror logs as breadcrumbs; null
-// when crash reporting is off/disabled. Never set in worker scope - the SDK runs
-// only on the main thread. Single nullable callback - exactly one consumer.
-let logSink: ((entry: LogSinkEntry) => void) | null = null;
-
-/**
- * Registers (or clears, with null) a sink invoked for every record right after
- * it is buffered. The reverse dependency (Sentry -> logger) is broken by this
- * callback. Sink errors are swallowed by the callers (emit / bridge) - a sink
- * must never break logging.
- */
-export function setLogSink(sink: ((entry: LogSinkEntry) => void) | null): void {
-    logSink = sink;
-}
 
 // True when running inside a Web Worker (not main thread, not Node).
 // Workers lack window but have globalThis.postMessage. Node.js has no
@@ -291,14 +259,6 @@ function emit(ns: string, level: LogLevel, msg: string, payload?: unknown): void
     };
     pushBuffer(rec);
 
-    if (logSink) {
-        try {
-            logSink(rec);
-        } catch {
-            // A sink (e.g. Sentry breadcrumb forwarding) must never break logging.
-        }
-    }
-
     // In a worker, also forward the record to the main thread so it ends up
     // in the main ring buffer (exported via __everydashcam.downloadLog). Without
     // forwarding, worker logs would be missing from bug reports (no backend;
@@ -390,15 +350,6 @@ export function installWorkerLogBridge(worker: Worker): void {
         // DevTools tab; duplicating to the main console adds noise.
         const entry: LogRecord = { ...rec, scope: "worker" };
         pushBuffer(entry);
-        // Forward worker logs to the sink too (Sentry breadcrumbs) so a crash
-        // on main has the worker's trail; tagged scope:"worker".
-        if (logSink) {
-            try {
-                logSink(entry);
-            } catch {
-                // sink must never break the bridge
-            }
-        }
     });
 }
 
@@ -422,5 +373,4 @@ export function _resetForTests(): void {
     rules = [];
     levelCache.clear();
     installed = false;
-    logSink = null;
 }

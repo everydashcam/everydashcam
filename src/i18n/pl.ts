@@ -989,11 +989,6 @@ export const plDict = {
     "settings.modal.title": "Ustawienia",
     "settings.navigation": "Sekcje",
     "settings.modal.close": "Zamknij",
-    "settings.privacy.section": "Prywatność",
-    "settings.privacy.policyLink": "Polityka prywatności",
-
-    "settings.privacy.crash.label": "Raporty awarii",
-    "settings.privacy.crash.description": "Gdy aplikacja się zawiesi, anonimowy raport pomaga mi to naprawić — bez wideo, bez GPS, bez nazw plików, tylko co i w której przeglądarce poszło nie tak. Domyślnie włączone; tutaj możesz wyłączyć.",
     "settings.playback.section": "Odtwarzanie",
     "settings.playback.units.label": "Jednostki miary",
     "settings.playback.units.metric": "Metryczne (km/h, km)",
@@ -1102,7 +1097,7 @@ export const plDict = {
     "settings.about.clearCache.description": "Przy następnym otwarciu pobierze świeżą wersję aplikacji. Ustawienia i język zostaną zachowane.",
 
     "settings.danger.section": "Resetowanie danych aplikacji",
-    "settings.danger.description": "Usuwa dane everydashcam zapisane w tej przeglądarce: ustawienia, język, motyw, wybory dotyczące prywatności, dane offline, nazwy przejazdów, notatki, ulubione, znaczniki i zapamiętane foldery. Pliki z nagraniami pozostają bez zmian.",
+    "settings.danger.description": "Usuwa dane everydashcam zapisane w tej przeglądarce: ustawienia, język, motyw, dane offline, nazwy przejazdów, notatki, ulubione, znaczniki i zapamiętane foldery. Pliki z nagraniami pozostają bez zmian.",
     "settings.danger.cta": "Zresetuj wszystko",
     "settings.danger.confirm.title": "Zresetować wszystkie dane lokalne?",
     "settings.danger.confirm.body": "Wszystkie zapisane ustawienia, ciasteczka, dane offline i wszystko, co zapisano o przejazdach, zostaną wyczyszczone, a następnie strona przeładuje się. Tej operacji nie da się cofnąć.",

@@ -36,7 +36,7 @@ Thumbs.db
 
 # Vite env with local secrets. The template is .env.example - that one IS
 # committed. .env.local / .env.*.local are local, not committed (may contain
-# a staging Sentry DSN, source-map upload tokens, etc.).
+# local map API keys, etc.).
 /.env
 /.env.local
 /.env.*.local

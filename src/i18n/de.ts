@@ -987,11 +987,6 @@ export const deDict = {
     "settings.modal.title": "Einstellungen",
     "settings.navigation": "Bereiche",
     "settings.modal.close": "Schließen",
-    "settings.privacy.section": "Datenschutz",
-    "settings.privacy.policyLink": "Datenschutzerklärung",
-
-    "settings.privacy.crash.label": "Absturzberichte",
-    "settings.privacy.crash.description": "Wenn die App abstürzt, hilft mir ein anonymer Bericht beim Beheben — kein Video, kein GPS, keine Dateinamen, nur was schiefging und in welchem Browser. Standardmäßig an; hier abschaltbar.",
     "settings.playback.section": "Wiedergabe",
     "settings.playback.units.label": "Maßeinheiten",
     "settings.playback.units.metric": "Metrisch (km/h, km)",
@@ -1100,7 +1095,7 @@ export const deDict = {
     "settings.about.clearCache.description": "Beim nächsten Öffnen wird eine frische App-Version heruntergeladen. Einstellungen und Sprache bleiben erhalten.",
 
     "settings.danger.section": "App-Daten zurücksetzen",
-    "settings.danger.description": "Löscht die everydashcam-Daten in diesem Browser: Einstellungen, Sprache, Design, Datenschutz-Einstellungen, Offline-Daten, Fahrtnamen, Notizen, Favoriten, Marker und gemerkte Ordner. Deine Aufnahmedateien bleiben unverändert.",
+    "settings.danger.description": "Löscht die everydashcam-Daten in diesem Browser: Einstellungen, Sprache, Design, Offline-Daten, Fahrtnamen, Notizen, Favoriten, Marker und gemerkte Ordner. Deine Aufnahmedateien bleiben unverändert.",
     "settings.danger.cta": "Alles zurücksetzen",
     "settings.danger.confirm.title": "Alle lokalen Daten zurücksetzen?",
     "settings.danger.confirm.body": "Alle gespeicherten Einstellungen, Cookies, Offline-Daten und alles, was du zu deinen Fahrten notiert hast, werden gelöscht, danach lädt die Seite neu. Das lässt sich nicht rückgängig machen.",

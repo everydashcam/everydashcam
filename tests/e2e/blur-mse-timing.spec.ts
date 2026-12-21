@@ -20,7 +20,7 @@ test("MSE paused frames keep held privacy pixels on the displayed target after t
         input: resolve(REPO_ROOT, "tests/helpers/mse-blur-harness.ts"),
         platform: "browser",
         resolve: { extensionAlias: { ".js": [".ts", ".js"] } },
-        transform: { define: { "import.meta.env": JSON.stringify({ PROD: false, VITE_SENTRY_DSN: "" }) } },
+        transform: { define: { "import.meta.env": JSON.stringify({ PROD: false }) } },
         plugins: [
             {
                 name: "built-mse-worker-url",

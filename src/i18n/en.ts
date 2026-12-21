@@ -990,11 +990,6 @@ export const enDict = {
     "settings.modal.title": "Settings",
     "settings.navigation": "Sections",
     "settings.modal.close": "Close",
-    "settings.privacy.section": "Privacy",
-    "settings.privacy.policyLink": "Privacy policy",
-
-    "settings.privacy.crash.label": "Crash reports",
-    "settings.privacy.crash.description": "If the app breaks, an anonymized report helps me fix it — no video, no GPS, no file names, just what went wrong and on which browser. On by default; switch it off here.",
     "settings.playback.section": "Playback",
     "settings.playback.units.label": "Units of measurement",
     "settings.playback.units.metric": "Metric (km/h, km)",
@@ -1103,7 +1098,7 @@ export const enDict = {
     "settings.about.clearCache.description": "Downloads a fresh copy of the app next time you open it. Settings and language stay the same.",
 
     "settings.danger.section": "Reset app data",
-    "settings.danger.description": "Erases everydashcam data saved in this browser: settings, language, theme, privacy choices, offline data, trip names, notes, favorites, markers and remembered folders. Your recording files stay unchanged.",
+    "settings.danger.description": "Erases everydashcam data saved in this browser: settings, language, theme, offline data, trip names, notes, favorites, markers and remembered folders. Your recording files stay unchanged.",
     "settings.danger.cta": "Reset everything",
     "settings.danger.confirm.title": "Reset all local data?",
     "settings.danger.confirm.body": "All saved settings, cookies, offline data and everything you saved about your trips will be cleared, then the page will reload. This can't be undone.",

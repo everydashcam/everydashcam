@@ -1001,11 +1001,6 @@ export const jaDict = {
     "settings.modal.title": "設定",
     "settings.navigation": "セクション",
     "settings.modal.close": "閉じる",
-    "settings.privacy.section": "プライバシー",
-    "settings.privacy.policyLink": "プライバシーポリシー",
-
-    "settings.privacy.crash.label": "クラッシュレポート",
-    "settings.privacy.crash.description": "アプリが落ちたとき、匿名のレポートが修正に役立ちます。動画もGPSもファイル名も送りません — 何が、どのブラウザで起きたかだけ。既定でオン。ここでオフにできます。",
     "settings.playback.section": "再生",
     "settings.playback.units.label": "単位",
     "settings.playback.units.metric": "メートル法 (km/h, km)",
@@ -1114,7 +1109,7 @@ export const jaDict = {
     "settings.about.clearCache.description": "次回開いたときに最新版のアプリをダウンロードします。設定と言語は保持されます。",
 
     "settings.danger.section": "アプリのデータをリセット",
-    "settings.danger.description": "このブラウザに保存された everydashcam のデータを削除します。設定、言語、テーマ、プライバシーの選択、オフラインデータ、走行名、メモ、お気に入り、マーカー、記憶したフォルダーが対象です。録画ファイルは変更されません。",
+    "settings.danger.description": "このブラウザに保存された everydashcam のデータを削除します。設定、言語、テーマ、オフラインデータ、走行名、メモ、お気に入り、マーカー、記憶したフォルダーが対象です。録画ファイルは変更されません。",
     "settings.danger.cta": "すべてリセット",
     "settings.danger.confirm.title": "この端末のデータをすべてリセットしますか？",
     "settings.danger.confirm.body": "保存されたすべての設定、Cookie、オフラインデータ、走行について保存した内容が削除され、その後ページが再読み込みされます。この操作は元に戻せません。",

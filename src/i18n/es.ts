@@ -989,11 +989,6 @@ export const esDict = {
     "settings.modal.title": "Ajustes",
     "settings.navigation": "Secciones",
     "settings.modal.close": "Cerrar",
-    "settings.privacy.section": "Privacidad",
-    "settings.privacy.policyLink": "Política de privacidad",
-
-    "settings.privacy.crash.label": "Informes de fallos",
-    "settings.privacy.crash.description": "Si la app falla, un informe anónimo me ayuda a arreglarlo — sin vídeo, sin GPS, sin nombres de archivo, solo qué salió mal y en qué navegador. Activado por defecto; puedes desactivarlo aquí.",
     "settings.playback.section": "Reproducción",
     "settings.playback.units.label": "Unidades de medida",
     "settings.playback.units.metric": "Métricas (km/h, km)",
@@ -1102,7 +1097,7 @@ export const esDict = {
     "settings.about.clearCache.description": "Descarga una copia nueva de la app la próxima vez que la abras. Se conservan los ajustes y el idioma.",
 
     "settings.danger.section": "Restablecer datos",
-    "settings.danger.description": "Borra los datos de everydashcam guardados en este navegador: ajustes, idioma, tema, preferencias de privacidad, datos sin conexión, nombres de trayectos, notas, favoritos, marcadores y carpetas recordadas. Los archivos de tus grabaciones no se modifican.",
+    "settings.danger.description": "Borra los datos de everydashcam guardados en este navegador: ajustes, idioma, tema, datos sin conexión, nombres de trayectos, notas, favoritos, marcadores y carpetas recordadas. Los archivos de tus grabaciones no se modifican.",
     "settings.danger.cta": "Restablecer todo",
     "settings.danger.confirm.title": "¿Restablecer todos los datos locales?",
     "settings.danger.confirm.body": "Se borrarán todos los ajustes guardados, las cookies, los datos sin conexión y todo lo que hayas guardado sobre tus trayectos, y después la página se recargará. Esto no se puede deshacer.",

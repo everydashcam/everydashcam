@@ -126,7 +126,7 @@ export function wrapPortAsFsaWritable(
             closeReject = null;
         } else if (msg.k === "error") {
             // Re-attach the main-side class name: the error travels as plain data,
-            // and the pipeline's failure surfaces (logs, Sentry, the export flow's
+            // and the pipeline's failure surfaces (logs and the export flow's
             // error mapping) all read `name`.
             const err = new Error(msg.message);
             err.name = msg.name;

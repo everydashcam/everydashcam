@@ -581,8 +581,8 @@
             </svg>
         </button>
 
-        <!-- Settings - opens a modal with the crash-reports toggle (Privacy
-             tab) plus playback/ingest preferences and the danger-zone reset.
+        <!-- Settings - opens a modal with playback/ingest preferences,
+             notes backup, diagnostics and the danger-zone reset.
              Placed between feedback-btn and theme-toggle: feedback = "report a
              problem", settings = "manage the app", theme/lang = frequent
              toggles. The danger zone is universal, so this is visible in the
@@ -2646,9 +2646,8 @@
     </div>
 
     <!-- Settings modal. Structure mirrors .export-modal (overlay + card +
-         section); initially it only contains a Privacy tab with the anonymous-
-         analytics toggle - other preferences will move here later. JS lazily
-         manages the hidden flag via openSettings()/closeSettings(). -->
+         section). JS lazily manages the hidden flag via
+         openSettings()/closeSettings(). -->
     <div data-nosnippet id="settings-modal" class="export-modal modal-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
         <div class="export-modal-card modal-card">
             <header class="settings-modal-header">
@@ -2833,21 +2832,6 @@
                         <p class="settings-toggle-desc" data-i18n="settings.ingest.gap.description">Applies to folders you open from now on and re-groups trips already loaded.</p>
                     </div>
                 </div>
-                <!-- web-only:start -->
-                <div class="export-modal-section" id="settings-privacy-section">
-                    <h3 class="settings-section-title" data-i18n="settings.privacy.section">Privacy</h3>
-                    <div class="settings-row" id="settings-crash-row">
-                        <label class="settings-toggle">
-                            <input type="checkbox" id="settings-crash-toggle">
-                            <span class="settings-toggle-slider" aria-hidden="true"></span>
-                            <span class="settings-toggle-label" data-i18n="settings.privacy.crash.label">Crash reports</span>
-                        </label>
-                        <p id="settings-crash-description" class="settings-toggle-desc" data-i18n="settings.privacy.crash.description">If the app breaks, an anonymized report helps me fix it — no video, no GPS, no file names, just what went wrong and on which browser. On by default; switch it off here.</p>
-                        <a href="/en/privacy/" target="_blank" rel="noopener" class="settings-policy-link"
-                           data-i18n="settings.privacy.policyLink">Privacy policy</a>
-                    </div>
-                </div>
-                <!-- web-only:end -->
                 <div class="export-modal-section">
                     <h3 class="settings-section-title" data-i18n="settings.notes.section">Trip notes</h3>
                     <div class="settings-row">
@@ -2935,7 +2919,7 @@
                 </div>
                 <!-- Danger zone. Wired up in src/ui/settings-modal.ts: the button
                      opens #reset-confirm-modal; the actual wipe lives in
-                     src/ui/reset.ts. Visually separated from Privacy via the
+                     src/ui/reset.ts. Visually separated via the
                      .settings-danger class (red accents, divider above). -->
                 <div class="export-modal-section settings-danger">
                     <h3 class="settings-section-title" data-i18n="settings.danger.section">Reset app data</h3>
@@ -2945,7 +2929,7 @@
                                 data-i18n="settings.danger.onboarding.cta">Replay tips</button>
                     </div>
                     <div class="settings-row">
-                        <p class="settings-toggle-desc" data-i18n="settings.danger.description" data-portable-i18n="portable.reset.description">Erases everydashcam data saved in this browser: settings, language, theme, privacy choices, offline data, trip names, notes, favorites, markers and remembered folders. Your recording files stay unchanged.</p>
+                        <p class="settings-toggle-desc" data-i18n="settings.danger.description" data-portable-i18n="portable.reset.description">Erases everydashcam data saved in this browser: settings, language, theme, offline data, trip names, notes, favorites, markers and remembered folders. Your recording files stay unchanged.</p>
                         <button id="settings-reset-btn" class="dc-btn dc-btn--danger" type="button"
                                 data-i18n="settings.danger.cta">Reset everything</button>
                     </div>

@@ -1,12 +1,9 @@
 // Settings modal. Opened by the gear icon #settings-btn in the header.
-// Includes ordinary preferences, a portable notes-backup section, optional
-// crash-report privacy controls, diagnostics/cache actions and the destructive
-// reset section.
+// Includes ordinary preferences, a portable notes-backup section,
+// diagnostics/cache actions and the destructive reset section.
 //
 // Lifecycle:
 //  - settings-btn icon is always shown (Danger zone is universal).
-//  - Crash-reports toggle.checked mirrors the stored choice - synced
-//    on open. Flipping it spins Sentry up / tears it down at runtime.
 //  - Modal closes on the "Close" button, backdrop click, or Escape.
 //  - "Reset everything" opens #reset-confirm-modal; confirmation triggers
 //    resetAllAppState() from src/ui/reset.ts, which wipes storage and reloads.
@@ -21,7 +18,6 @@ import {
 import { type I18nKey, t } from "../i18n/index.js";
 import { getEncoderPreference, isEncoderPreference, setEncoderPreference } from "../encoder-pref.js";
 import { createLogger, downloadLogBuffer } from "../log.js";
-import { crashReportingEnabled, isCrashReportingBuilt, setCrashReportingEnabled } from "../sentry.js";
 import { setTripGapSec, tripAllCandidates, getTripGapSec, projectEventsOntoTimeline } from "../trips.js";
 import {
     DEFAULT_INDEX_CACHE_LIMIT_BYTES,
@@ -100,17 +96,6 @@ function resetModalEl(): HTMLElement | null {
     return document.getElementById("reset-confirm-modal");
 }
 
-function crashToggleEl(): HTMLInputElement | null {
-    return document.getElementById("settings-crash-toggle") as HTMLInputElement | null;
-}
-
-/** Sync the checkbox with the stored choice and this site's default. */
-function syncCrashToggleFromState(): void {
-    const toggle = crashToggleEl();
-    if (!toggle) return;
-    toggle.checked = crashReportingEnabled();
-}
-
 function isOpen(el: HTMLElement | null): boolean {
     return !!el && !el.hidden;
 }
@@ -120,7 +105,6 @@ let resetNavigation: (() => void) | undefined;
 function openSettings(): void {
     const m = modalEl();
     if (!m) return;
-    if (!__PORTABLE__) syncCrashToggleFromState();
     syncUnitsSelect();
     syncDateFormatSelect();
     syncEncoderSelect();
@@ -404,18 +388,6 @@ export function initSettingsModal(): void {
         return;
     }
 
-    // Privacy section holds the crash-reports toggle (Sentry build flag).
-    // Hidden entirely when crash reporting is not built into this
-    // bundle, so a fork without a Sentry DSN sees no dangling Privacy header.
-    const crashBuilt = !__PORTABLE__ && isCrashReportingBuilt();
-    if (!crashBuilt) {
-        const crashRow = document.getElementById("settings-crash-row");
-        if (crashRow) crashRow.hidden = true;
-        const privacySection = document.getElementById("settings-privacy-section");
-        if (privacySection) privacySection.hidden = true;
-        log.debug("privacy section hidden (no crash reporting)");
-    }
-
     resetNavigation = initSettingsNavigation(m);
 
     settingsBtn?.addEventListener("click", () => {
@@ -433,14 +405,6 @@ export function initSettingsModal(): void {
     // reset-confirm does NOT stack on settings - openResetConfirm closes
     // settings first and its onClose reopens them, so Escape walks back one
     // step instead of dropping out of the flow.
-
-    // Crash reporting toggle. Flipping it persists the choice and
-    // spins up / tears down Sentry at runtime - no reload needed.
-    if (!__PORTABLE__)
-        crashToggleEl()?.addEventListener("change", (ev) => {
-            const target = ev.target as HTMLInputElement;
-            setCrashReportingEnabled(target.checked);
-        });
 
     // --- Playback: units select ---
 

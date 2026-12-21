@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { addSentryConnectSource } from "../vite-plugins/csp-hash.js";
 
 const HEADERS_PATH = resolve(process.cwd(), "public/_headers");
 
@@ -35,33 +34,4 @@ describe("CSP policy", () => {
             ]),
         );
     });
-
-    it.each([undefined, "", "   "])("omits reporting origins without a DSN (%s)", (dsn) => {
-        const policy = extractHeaderCsp(readFileSync(HEADERS_PATH, "utf-8"));
-        expect(addSentryConnectSource(policy, dsn)).toBe(policy);
-    });
-
-    it("allows the configured ingest origin without its credentials, path or query", () => {
-        const policy = "default-src 'self'; connect-src 'self'; worker-src 'self' blob:";
-        expect(
-            addSentryConnectSource(policy, "https://public:secret@reports.example.test:8443/sentry/1?private=yes"),
-        ).toBe("default-src 'self'; connect-src 'self' https://reports.example.test:8443; worker-src 'self' blob:");
-        expect(addSentryConnectSource(policy, "http://public@localhost:9000/1")).toContain(
-            "connect-src 'self' http://localhost:9000;",
-        );
-    });
-
-    it("does not duplicate an origin already allowed by the deployment policy", () => {
-        const policy = "connect-src 'self' https://reports.example.test";
-        expect(addSentryConnectSource(policy, "https://public@reports.example.test/1")).toBe(policy);
-    });
-
-    it.each(["invalid", "data:text/plain,secret", "javascript:secret"])(
-        "rejects invalid reporting origins (%s)",
-        (dsn) => {
-            expect(() => addSentryConnectSource("connect-src 'self'", dsn)).toThrow(
-                "VITE_SENTRY_DSN must be an HTTP(S) URL",
-            );
-        },
-    );
 });

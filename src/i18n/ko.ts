@@ -999,11 +999,6 @@ export const koDict = {
     "settings.modal.title": "설정",
     "settings.navigation": "섹션",
     "settings.modal.close": "닫기",
-    "settings.privacy.section": "개인정보",
-    "settings.privacy.policyLink": "개인정보 처리방침",
-
-    "settings.privacy.crash.label": "오류 보고",
-    "settings.privacy.crash.description": "앱이 멈추면 익명 보고서가 문제 해결에 도움이 돼요 — 영상도 GPS도 파일 이름도 보내지 않고, 무엇이 어떤 브라우저에서 잘못됐는지만. 기본으로 켜져 있으며 여기서 끌 수 있어요.",
     "settings.playback.section": "재생",
     "settings.playback.units.label": "측정 단위",
     "settings.playback.units.metric": "미터법 (km/h, km)",
@@ -1112,7 +1107,7 @@ export const koDict = {
     "settings.about.clearCache.description": "다음에 열 때 최신 앱을 다시 받아요. 설정과 언어는 그대로 유지돼요.",
 
     "settings.danger.section": "앱 데이터 초기화",
-    "settings.danger.description": "이 브라우저에 저장된 everydashcam 데이터를 지워요. 설정, 언어, 테마, 개인정보 선택, 오프라인 데이터, 주행 이름, 메모, 즐겨찾기, 마커, 기억한 폴더가 대상이에요. 녹화 파일은 바뀌지 않아요.",
+    "settings.danger.description": "이 브라우저에 저장된 everydashcam 데이터를 지워요. 설정, 언어, 테마, 오프라인 데이터, 주행 이름, 메모, 즐겨찾기, 마커, 기억한 폴더가 대상이에요. 녹화 파일은 바뀌지 않아요.",
     "settings.danger.cta": "모두 초기화",
     "settings.danger.confirm.title": "모든 로컬 데이터를 초기화할까요?",
     "settings.danger.confirm.body": "저장된 설정, 쿠키, 오프라인 데이터, 주행에 대해 저장한 내용이 모두 지워지고 페이지가 다시 로드돼요. 되돌릴 수 없어요.",

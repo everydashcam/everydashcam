@@ -28,7 +28,6 @@ import { DETECTION_QUALITY_DEFAULT, type DetectionQuality } from "../tracking/de
 import { DETECTION_POLICIES, detectionPolicy, type DetectionThresholds } from "../tracking/detector-policy.js";
 import { requireDetectionWebGpu, webGpuUnavailableError } from "../tracking/webgpu-support.js";
 import { createLogger } from "../log.js";
-import { captureSentryException, captureSentryMessage } from "../sentry.js";
 import { tripAllCandidates } from "../trips.js";
 import type { Trip } from "../trips.js";
 import type { Channel } from "../parsers/types.js";
@@ -929,13 +928,6 @@ function startRun(trip: Trip, params: PassParams, exportProtected = false): void
                     lastFailedRun = { trip: run.trip, key: params.key };
                     run.failure = new Error("blur detection timed out");
                     log.warn("detect pass timed out", { key: params.key });
-                    if (!run.exportProtected) {
-                        captureSentryMessage("blur detection timed out", {
-                            level: "error",
-                            fingerprint: ["blur_detection_timeout"],
-                            tags: { feature: "blur", stage: "detection" },
-                        });
-                    }
                     notify({
                         severity: "warn",
                         messageKey: "export.blur.detect.failed",
@@ -951,11 +943,6 @@ function startRun(trip: Trip, params: PassParams, exportProtected = false): void
                 // turn them off. The panel still lets checked boxes be cleared.
                 if (gpuUnavailable) probeConcludedNoGpu = true;
                 log.warn("detect pass failed", { key: params.key, err: String(err) });
-                // Save-time detection is already awaited and captured by the
-                // export flow. A live preview pass has no other error boundary.
-                if (!run.exportProtected) {
-                    captureSentryException(err, { tags: { feature: "blur", stage: "detection" } });
-                }
                 notify({
                     severity: "warn",
                     messageKey: gpuUnavailable

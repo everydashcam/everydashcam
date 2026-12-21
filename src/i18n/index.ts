@@ -53,7 +53,7 @@ const I18N_ISLAND_ID = "dc-i18n";
  *
  * Throws if the island is missing or empty - a build/deploy invariant, not a
  * recoverable state: without a dictionary the UI cannot render text at all, so
- * failing loudly (into the uncaught-error hook + Sentry) beats a silently
+ * failing loudly into the uncaught-error hook beats a silently
  * blank UI.
  */
 function readI18nIsland(): Record<I18nKey, string> {

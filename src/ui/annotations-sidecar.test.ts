@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VendorFile } from "../parsers/types.js";
 import type { AnnotationRecord, NotesFileRecord, RememberedFolder, TripMetaAnnotation } from "../persist/types.js";
 import type { NotesConnector } from "./folder-sources.js";
-import * as sentry from "../sentry.js";
 
 const mocks = vi.hoisted(() => ({
     annotationHook: null as (() => void) | null,
@@ -504,8 +503,7 @@ describe("active notes file", () => {
         });
     });
 
-    it("reports a notes write outage once and reports a later outage after recovery", async () => {
-        const capture = vi.spyOn(sentry, "captureSentryMessage");
+    it("tracks a notes write outage and recovers on a later write", async () => {
         const notes = fakeNotesFile(payload([], 2));
         mocks.notesState = { id: "global", handle: notes.handle, access: "file" };
         mocks.records.set("pending", tripMeta("pending", "folder-1", 200));
@@ -517,11 +515,6 @@ describe("active notes file", () => {
         expect(await saveNotesForRestart()).toBe(false);
         mocks.annotationHook?.();
         await flushPendingSidecarWrites();
-        expect(capture).toHaveBeenCalledExactlyOnceWith("notes file write failed", {
-            level: "error",
-            fingerprint: ["notes_file_write_failed"],
-            tags: { feature: "annotations", storage: "sidecar" },
-        });
 
         notes.setWriteFailure(null);
         mocks.annotationHook?.();
@@ -531,25 +524,28 @@ describe("active notes file", () => {
         notes.setWriteFailure(new Error("another private note"));
         mocks.annotationHook?.();
         await flushPendingSidecarWrites();
-        expect(capture).toHaveBeenCalledTimes(2);
-        expect(JSON.stringify(capture.mock.calls)).not.toContain("private note");
-    });
-
-    it.each(["AbortError", "NotAllowedError", "SecurityError"])("keeps a notes write %s local", async (errorKind) => {
-        const capture = vi.spyOn(sentry, "captureSentryMessage");
-        const notes = fakeNotesFile(payload([], 2));
-        mocks.notesState = { id: "global", handle: notes.handle, access: "file" };
-        initAnnotationsSidecar();
-        notes.setWriteFailure(new DOMException("unavailable", errorKind));
-
-        mocks.annotationHook?.();
-        await flushPendingSidecarWrites();
-        expect(capture).not.toHaveBeenCalled();
         await expect(mocks.connector!.status()).resolves.toEqual({
             state: "needsAttention",
             fileName: "notes.dashcamigo",
         });
     });
+
+    it.each(["AbortError", "NotAllowedError", "SecurityError"])(
+        "marks notes storage as needsAttention on %s",
+        async (errorKind) => {
+            const notes = fakeNotesFile(payload([], 2));
+            mocks.notesState = { id: "global", handle: notes.handle, access: "file" };
+            initAnnotationsSidecar();
+            notes.setWriteFailure(new DOMException("unavailable", errorKind));
+
+            mocks.annotationHook?.();
+            await flushPendingSidecarWrites();
+            await expect(mocks.connector!.status()).resolves.toEqual({
+                state: "needsAttention",
+                fileName: "notes.dashcamigo",
+            });
+        },
+    );
 
     it("reports storage globally, without requiring a recording folder", async () => {
         initAnnotationsSidecar();

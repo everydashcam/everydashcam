@@ -109,7 +109,7 @@ createTypedWorkerServer<IngestWorkerContract>(self, {
                     // a DDPai gps dir turns out to be real XML - which it cannot
                     // parse (no DOMParser in a worker). Return a marker so the
                     // shim reroutes to the main-thread gpxSidecar instead of
-                    // surfacing a user-visible parse error + Sentry event.
+                    // surfacing a user-visible parse error.
                     if (err instanceof WrongFormatError) {
                         return { records: [], wrongFormat: true } satisfies ParseSidecarResult;
                     }

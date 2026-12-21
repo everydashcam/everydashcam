@@ -56,7 +56,7 @@ describe("landing lazy boundaries in bundled output", () => {
         expect(entry.dynamicImports.length).toBeGreaterThan(0);
     });
 
-    it.each(["maplibre-gl", "chart.js", "mediabunny", "onnxruntime-web", "@sentry/browser", "@sentry/core"])(
+    it.each(["maplibre-gl", "chart.js", "mediabunny", "onnxruntime-web"])(
         "rejects %s even when it adds only a few bytes to the entry",
         async (packageName) => {
             await expect(

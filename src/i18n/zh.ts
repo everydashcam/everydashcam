@@ -987,11 +987,6 @@ export const zhDict = {
     "settings.modal.title": "设置",
     "settings.navigation": "设置分类",
     "settings.modal.close": "关闭",
-    "settings.privacy.section": "隐私",
-    "settings.privacy.policyLink": "隐私政策",
-
-    "settings.privacy.crash.label": "崩溃报告",
-    "settings.privacy.crash.description": "如果应用出错，匿名报告能帮我修复——不含视频、不含 GPS、不含文件名，只有出了什么问题、在哪个浏览器。默认开启；可在此关闭。",
     "settings.playback.section": "播放",
     "settings.playback.units.label": "度量单位",
     "settings.playback.units.metric": "公制（公里/小时、公里）",
@@ -1100,7 +1095,7 @@ export const zhDict = {
     "settings.about.clearCache.description": "下次打开时会下载最新版应用。设置和语言会保留。",
 
     "settings.danger.section": "重置应用数据",
-    "settings.danger.description": "删除此浏览器中保存的 everydashcam 数据，包括设置、语言、主题、隐私选择、离线数据、行程名称、备注、收藏、标记和记住的文件夹。录像文件不会被修改。",
+    "settings.danger.description": "删除此浏览器中保存的 everydashcam 数据，包括设置、语言、主题、离线数据、行程名称、备注、收藏、标记和记住的文件夹。录像文件不会被修改。",
     "settings.danger.cta": "重置全部",
     "settings.danger.confirm.title": "重置所有本地数据？",
     "settings.danger.confirm.body": "将清除所有已保存的设置、cookies、离线数据以及你为行程保存的一切，然后页面会重新加载。此操作无法撤销。",

@@ -2,22 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { transfer } from "comlink";
 
 import { _resetForTests } from "../../log.js";
-import { captureSentryException } from "../../sentry.js";
 import { makePairedEndpoints, flushMicrotasks } from "./test-helpers.js";
 import { createWorkerClient, type WorkerEndpoint } from "./worker-client.js";
 import { isWorkerUnavailableError } from "./worker-error.js";
 import { createWorkerServer } from "./worker-server.js";
 
-// Spy on the Sentry capture so the crash-path tests can assert WHAT gets
-// reported (fingerprint, tags) without a live SDK. Other exports stay real.
-vi.mock("../../sentry.js", async (importOriginal) => {
-    const orig = await importOriginal<typeof import("../../sentry.js")>();
-    return { ...orig, captureSentryException: vi.fn() };
-});
-
 afterEach(() => {
     _resetForTests();
-    vi.mocked(captureSentryException).mockClear();
 });
 
 describe("createWorkerClient + createWorkerServer", () => {
@@ -271,29 +262,6 @@ describe("createWorkerClient + createWorkerServer", () => {
         expect(onCrash).toHaveBeenCalledTimes(1);
         expect(client.disposed).toBe(true);
         expect(terminated()).toBe(true);
-        // A request was in flight, so the crash surfaces at the awaiting call
-        // site - the direct Sentry capture must stay silent (no double-report).
-        expect(captureSentryException).not.toHaveBeenCalled();
-    });
-
-    it("idle crash (no request in flight) is captured directly with diagnostic tags", async () => {
-        const { mainEndpoint, workerEndpoint, fireMainError } = makePairedEndpoints();
-        createWorkerServer(workerEndpoint, {});
-        createWorkerClient(mainEndpoint, { name: "test-idle-crash" });
-
-        // Prewarm scenario: the worker dies before any request was sent.
-        // Nothing downstream observes this, so the client captures directly.
-        fireMainError({});
-
-        expect(captureSentryException).toHaveBeenCalledTimes(1);
-        const [err, ctx] = vi.mocked(captureSentryException).mock.calls[0]!;
-        expect(err).toMatchObject({ message: "test-idle-crash script failed to load" });
-        expect(ctx).toEqual({
-            fingerprint: ["worker_crash", "test-idle-crash", "load-failure"],
-            // `worker`, not `worker_name`: *name*-keys are masked to "***" by
-            // the scrubber, which would erase the one tag this exists for.
-            tags: { worker: "test-idle-crash", crash_kind: "load-failure" },
-        });
     });
 
     it("messageerror also triggers crash with diagnostics", async () => {
@@ -311,36 +279,29 @@ describe("createWorkerClient + createWorkerServer", () => {
         expect(terminated()).toBe(true);
     });
 
-    it.each(["error", "messageerror"] as const)(
-        "leaves an idle %s to a caller that owns recovery and reporting",
-        (event) => {
-            const pair = makePairedEndpoints();
-            const onCrash = vi.fn();
-            const client = createWorkerClient(pair.mainEndpoint, {
-                name: "playback",
-                reportIdleCrash: false,
-                onCrash,
-            });
-            if (event === "error") pair.fireMainError({});
-            else pair.fireMainMessageError({});
-
-            expect(onCrash).toHaveBeenCalledTimes(1);
-            expect(client.disposed).toBe(true);
-            expect(pair.terminated()).toBe(true);
-            expect(captureSentryException).not.toHaveBeenCalled();
-        },
-    );
-
-    it("keeps stack-based grouping for idle runtime exceptions", () => {
+    it.each(["error", "messageerror"] as const)("notifies onCrash and disposes on an idle %s", (event) => {
         const pair = makePairedEndpoints();
-        createWorkerClient(pair.mainEndpoint, { name: "runtime" });
+        const onCrash = vi.fn();
+        const client = createWorkerClient(pair.mainEndpoint, {
+            name: "playback",
+            onCrash,
+        });
+        if (event === "error") pair.fireMainError({});
+        else pair.fireMainMessageError({});
+
+        expect(onCrash).toHaveBeenCalledTimes(1);
+        expect(client.disposed).toBe(true);
+        expect(pair.terminated()).toBe(true);
+    });
+
+    it("preserves Error name and stack on idle runtime crashes", () => {
+        const pair = makePairedEndpoints();
+        const onCrash = vi.fn();
+        createWorkerClient(pair.mainEndpoint, { name: "runtime", onCrash });
         const error = new TypeError("invalid state");
         pair.fireMainError({ error });
 
-        expect(captureSentryException).toHaveBeenCalledWith(
-            expect.objectContaining({ name: "TypeError", stack: error.stack }),
-            expect.objectContaining({ fingerprint: ["worker_crash", "runtime", "{{ default }}"] }),
-        );
+        expect(onCrash).toHaveBeenCalledWith(expect.objectContaining({ name: "TypeError", stack: error.stack }));
     });
 
     it("multiple concurrent requests stay correlated by id", async () => {
