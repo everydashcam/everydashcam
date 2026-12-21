@@ -21,7 +21,7 @@ const STORAGE_KEY = "everydashcam:auto-volume";
 interface Chain {
     context: AudioContext;
     input: GainNode;
-    leveler: AudioWorkletNode;
+    leveler: AudioWorkletNode | null;
     volume: GainNode;
 }
 
@@ -76,8 +76,14 @@ export function setAutoVolumeEnabled(enabled: boolean): void {
  */
 export function routeElementAudio(v: HTMLVideoElement, level: number, slots: readonly HTMLVideoElement[]): void {
     if (level > 0 && isEnabled && isAutoVolumeSupported()) {
-        if (chain?.context.state === "running") for (const slot of slots) adoptElement(chain, slot);
-        else startAutoVolume();
+        if (chain?.context.state === "running") {
+            try {
+                for (const slot of slots) adoptElement(chain, slot);
+            } catch (error) {
+                log.error("could not attach audio source", { err: String(error) });
+                disableAfterFailure();
+            }
+        } else startAutoVolume();
     }
     const gain = elementGains.get(v);
     if (!gain || !chain) {
@@ -100,29 +106,52 @@ function adoptElement({ context, input }: Chain, v: HTMLVideoElement): void {
 
 function connectLeveler(): void {
     if (!chain) return;
-    const { input, leveler, volume } = chain;
+    const { context, input, leveler, volume } = chain;
     input.disconnect();
-    leveler.disconnect();
-    if (isEnabled) input.connect(leveler).connect(volume);
-    else input.connect(volume);
-}
-
-async function createChain(): Promise<Chain> {
-    const context = new AudioContext({ latencyHint: "balanced" });
+    if (leveler) {
+        chain.leveler = null;
+        leveler.disconnect();
+        leveler.port.postMessage("stop");
+    }
+    if (!isEnabled) {
+        input.connect(volume);
+        return;
+    }
+    // A processor that threw can only output silence. Keep the context and
+    // its permanent media sources, but give each attempt a fresh processor.
     try {
-        await context.audioWorklet.addModule(levelerWorkletUrl);
-        const leveler = new AudioWorkletNode(context, "everydashcam-leveler", {
+        const node = new AudioWorkletNode(context, "everydashcam-leveler", {
             numberOfInputs: 1,
             numberOfOutputs: 1,
             outputChannelCount: [2],
             channelCount: 2,
             channelCountMode: "explicit",
         });
+        chain.leveler = node;
+        const onFailure = (event: Event): void => {
+            if (chain?.leveler !== node) return;
+            log.error("leveler stopped", { event: event.type });
+            disableAfterFailure();
+        };
+        node.addEventListener("processorerror", onFailure);
+        // Chromium can dispatch an error event for a process() exception.
+        node.addEventListener("error", onFailure);
+        input.connect(node).connect(volume);
+    } catch (error) {
+        log.error("could not connect leveler", { err: String(error) });
+        disableAfterFailure();
+    }
+}
+
+async function createChain(): Promise<Chain> {
+    const context = new AudioContext({ latencyHint: "balanced" });
+    try {
+        await context.audioWorklet.addModule(levelerWorkletUrl);
         // The first volume target ramps in. Starting at unity would play a
         // loud transient when the user enables the leveler mid-clip.
         const volume = new GainNode(context, { gain: 0 });
         volume.connect(context.destination);
-        return { context, input: new GainNode(context), leveler, volume };
+        return { context, input: new GainNode(context), leveler: null, volume };
     } catch (error) {
         void context.close().catch(() => {});
         throw error;
@@ -142,10 +171,6 @@ function startAutoVolume(): void {
         .then((created) => {
             chain = created;
             connectLeveler();
-            created.leveler.addEventListener("processorerror", () => {
-                log.error("leveler stopped");
-                disableAfterFailure();
-            });
             created.context.addEventListener("statechange", () => {
                 if (created.context.state === "running") applyAudioRouting();
                 else resumeContext(created.context);
@@ -164,7 +189,7 @@ function startAutoVolume(): void {
         });
 }
 
-/** Back to native playback for this visit; the stored choice stays. */
+/** Bypass processing on adopted elements and leave other elements native. */
 function disableAfterFailure(): void {
     if (!isEnabled) return;
     isEnabled = false;

@@ -60,6 +60,40 @@ export const latestPeak = async (page: Page): Promise<number> => (await readings
 export const highestPeak = async (page: Page): Promise<number> =>
     (await readings(page)).reduce((peak, sample) => Math.max(peak, sample.peak), 0);
 
+/** Throw once on the audio thread. The browser supplies the real failure
+ * event and permanently silences that processor. A retry runs normally. */
+export async function failFirstProcessor(page: Page): Promise<void> {
+    await page.addInitScript(() => {
+        const addModule = AudioWorklet.prototype.addModule;
+        AudioWorklet.prototype.addModule = async function (url, options) {
+            const script = new Blob(
+                [
+                    `
+                const register = globalThis.registerProcessor.bind(globalThis);
+                let hasFailed = false;
+                globalThis.registerProcessor = (name, Processor) => register(name, class extends Processor {
+                    process(inputs, ...rest) {
+                        if (!hasFailed && inputs[0][0]?.some(value => value !== 0)) {
+                            hasFailed = true;
+                            throw new Error("injected audio failure");
+                        }
+                        return super.process(inputs, ...rest);
+                    }
+                });`,
+                ],
+                { type: "text/javascript" },
+            );
+            const hook = URL.createObjectURL(script);
+            try {
+                await addModule.call(this, hook);
+            } finally {
+                URL.revokeObjectURL(hook);
+            }
+            await addModule.call(this, url, options);
+        };
+    });
+}
+
 /** Turns the switch on through the popover, as a mouse user does. */
 export async function toggleAutoVolume(page: Page): Promise<void> {
     await page.locator("#player-mute").hover();

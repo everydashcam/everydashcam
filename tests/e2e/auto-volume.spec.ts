@@ -2,6 +2,7 @@ import {
     QUIET_THEN_LOUD,
     audioContexts,
     checkAutoVolume,
+    failFirstProcessor,
     highestPeak,
     installAudioProbe,
     latestPeak,
@@ -106,8 +107,26 @@ test("the phone overflow menu carries the switch", async ({ page }) => {
     await expect.poll(() => audioContexts(page)).toBe(1);
 });
 
-test.describe("without the audio worklet", () => {
+test.describe("audio worklet failures", () => {
     test.use({ tolerateConsole: [/auto-volume/] });
+
+    test("a processor failure bypasses the leveler and a retry restores it @webkit-ui", async ({ page }) => {
+        await failFirstProcessor(page);
+        await presetLocalStorage(page);
+        await gotoApp(page);
+        await loadTrip(page, QUIET_THEN_LOUD);
+        await pausePlayback(page);
+        await toggleAutoVolume(page);
+        await expect(page.locator("#auto-volume-status")).toBeVisible();
+        await play(page);
+        await expect(page.locator("#toast-container")).toContainText("Couldn't turn on automatic volume");
+        await expect(page.locator("#auto-volume-status")).toBeHidden();
+        await expect.poll(() => latestPeak(page), "the original sound continues").toBeGreaterThan(0.01);
+        await toggleAutoVolume(page);
+        await expect(page.locator("#auto-volume-status")).toBeVisible();
+        await expect.poll(() => latestPeak(page), "a new processor boosts quiet audio").toBeGreaterThan(0.04);
+        expect(await audioContexts(page)).toBe(1);
+    });
 
     test("a failed start keeps native sound and says so", async ({ page }) => {
         // Playwright does not intercept worklet module requests.
