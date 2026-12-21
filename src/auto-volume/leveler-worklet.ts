@@ -14,7 +14,7 @@ const CHANNELS = 2;
 
 class LevelerProcessor extends AudioWorkletProcessor {
     private readonly leveler = new Leveler(sampleRate, CHANNELS);
-    private silence = new Float32Array(0);
+    private silence: Float32Array[] = [];
     private isStopped = false;
 
     constructor() {
@@ -33,8 +33,10 @@ class LevelerProcessor extends AudioWorkletProcessor {
         // An input without an active source arrives with no channels.
         let input = inputs[0]!;
         if (input.length < CHANNELS) {
-            if (this.silence.length !== frames) this.silence = new Float32Array(frames);
-            input = new Array<Float32Array>(CHANNELS).fill(this.silence);
+            if (this.silence[0]?.length !== frames) {
+                this.silence = new Array<Float32Array>(CHANNELS).fill(new Float32Array(frames));
+            }
+            input = this.silence;
         }
         this.leveler.process(input, output);
         return true;

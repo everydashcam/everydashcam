@@ -47,9 +47,9 @@ export function isAutoVolumeEnabled(): boolean {
     return isEnabled && isAutoVolumeSupported();
 }
 
-/** Whether the sound goes through the leveler now, not just once it starts. */
+/** The leveler stays configured across pauses, even with its context asleep. */
 export function isAutoVolumeActive(): boolean {
-    return isEnabled && chain?.context.state === "running";
+    return isEnabled && !!chain?.leveler;
 }
 
 export const subscribeAutoVolume = subscribers.subscribe;
@@ -63,7 +63,6 @@ export function setAutoVolumeEnabled(enabled: boolean): void {
     isEnabled = enabled;
     writeLocalStorage(STORAGE_KEY, enabled ? "1" : "0");
     connectLeveler();
-    if (enabled) startAutoVolume();
     applyAudioRouting();
     subscribers.emit();
 }
@@ -75,7 +74,9 @@ export function setAutoVolumeEnabled(enabled: boolean): void {
  * takes over at a file boundary.
  */
 export function routeElementAudio(v: HTMLVideoElement, level: number, slots: readonly HTMLVideoElement[]): void {
-    if (level > 0 && isEnabled && isAutoVolumeSupported()) {
+    const shouldLevel = level > 0 && isAutoVolumeEnabled();
+    if (shouldLevel || (level > 0 && chain)) followSource(v);
+    if (shouldLevel) {
         if (chain?.context.state === "running") {
             try {
                 for (const slot of slots) adoptElement(chain, slot);
@@ -83,8 +84,9 @@ export function routeElementAudio(v: HTMLVideoElement, level: number, slots: rea
                 log.error("could not attach audio source", { err: String(error) });
                 disableAfterFailure();
             }
-        } else startAutoVolume();
+        } else if (!chain) startAutoVolume();
     }
+    if (v === source) syncContext();
     const gain = elementGains.get(v);
     if (!gain || !chain) {
         v.volume = level;
@@ -161,10 +163,6 @@ async function createChain(): Promise<Chain> {
 /** Builds the chain once, then gets its context running. Elements are adopted
  *  only while it runs: one attached to a suspended context would go silent. */
 function startAutoVolume(): void {
-    if (chain) {
-        resumeContext(chain.context);
-        return;
-    }
     if (isStarting) return;
     isStarting = true;
     createChain()
@@ -173,11 +171,10 @@ function startAutoVolume(): void {
             connectLeveler();
             created.context.addEventListener("statechange", () => {
                 if (created.context.state === "running") applyAudioRouting();
-                else resumeContext(created.context);
-                subscribers.emit();
+                syncContext();
             });
-            if (created.context.state === "running") applyAudioRouting();
-            else resumeContext(created.context);
+            applyAudioRouting();
+            syncContext();
             subscribers.emit();
         })
         .catch((error: unknown) => {
@@ -199,14 +196,52 @@ function disableAfterFailure(): void {
     notify({ severity: "warn", messageKey: "player.autoVolume.error" });
 }
 
+// The sound can come from a slave or the freshly promoted preload slot.
+// Follow that physical element, including after switching to bypass.
+let source: HTMLVideoElement | null = null;
+let suspendTimer: ReturnType<typeof setTimeout> | null = null;
+const IDLE_DELAY_MS = 350;
+
+function followSource(v: HTMLVideoElement): void {
+    if (v === source) return;
+    for (const event of ["play", "pause", "ended", "emptied"]) {
+        source?.removeEventListener(event, syncContext);
+        v.addEventListener(event, syncContext);
+    }
+    source = v;
+}
+
+function needsAudio(): boolean {
+    return !!source && !source.paused && !source.ended && !source.muted && (isEnabled || elementGains.has(source));
+}
+
+/** Let the limiter drain and short clip handoffs finish before suspending.
+ * An adopted element needs the context even with the leveler off. */
+function syncContext(): void {
+    if (!chain) return;
+    const { context } = chain;
+    if (needsAudio()) {
+        if (suspendTimer) clearTimeout(suspendTimer);
+        suspendTimer = null;
+        resumeContext(context);
+    } else if (!suspendTimer && context.state === "running") {
+        suspendTimer = setTimeout(() => {
+            suspendTimer = null;
+            if (!needsAudio() && context.state === "running") {
+                void context
+                    .suspend()
+                    .catch((error: unknown) => log.warn("could not suspend audio", { err: String(error) }));
+            }
+        }, IDLE_DELAY_MS);
+    }
+}
+
 let isAwaitingGesture = false;
 
 /** Browsers start (and after an interruption restart) audio only on a user
  *  gesture, so retry on the next one when the context stays suspended. */
 function resumeContext(context: AudioContext): void {
     if (context.state === "running" || context.state === "closed") return;
-    // Adopted elements need the context even with the leveler off.
-    if (!isEnabled && elementGains.size === 0) return;
     void context.resume().catch(() => {});
     if (isAwaitingGesture) return;
     isAwaitingGesture = true;
@@ -214,7 +249,7 @@ function resumeContext(context: AudioContext): void {
         isAwaitingGesture = false;
         document.removeEventListener("pointerup", retry, true);
         document.removeEventListener("keydown", retry, true);
-        resumeContext(context);
+        syncContext();
     };
     document.addEventListener("pointerup", retry, true);
     document.addEventListener("keydown", retry, true);

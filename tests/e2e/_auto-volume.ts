@@ -14,19 +14,27 @@ interface Reading {
 
 interface AudioProbe {
     contexts: number;
+    context?: AudioContext;
     readings: Reading[];
+}
+
+declare global {
+    interface Window {
+        __audioProbe: AudioProbe;
+    }
 }
 
 /** Taps whatever the app sends to the speakers. Call before the app loads. */
 export async function installAudioProbe(page: Page): Promise<void> {
     await page.addInitScript(() => {
         const probe: AudioProbe = { contexts: 0, readings: [] };
-        (window as unknown as { __audioProbe: AudioProbe }).__audioProbe = probe;
+        window.__audioProbe = probe;
         const NativeContext = window.AudioContext;
         window.AudioContext = class extends NativeContext {
             constructor(options?: AudioContextOptions) {
                 super(options);
                 probe.contexts++;
+                probe.context = this;
             }
         };
         const connect = AudioNode.prototype.connect as (this: AudioNode, ...args: unknown[]) => unknown;
@@ -49,11 +57,12 @@ export async function installAudioProbe(page: Page): Promise<void> {
     });
 }
 
-export const audioContexts = (page: Page): Promise<number> =>
-    page.evaluate(() => (window as unknown as { __audioProbe: AudioProbe }).__audioProbe.contexts);
+export const audioContexts = (page: Page): Promise<number> => page.evaluate(() => window.__audioProbe.contexts);
 
-const readings = (page: Page): Promise<Reading[]> =>
-    page.evaluate(() => (window as unknown as { __audioProbe: AudioProbe }).__audioProbe.readings);
+export const audioState = (page: Page): Promise<AudioContextState | undefined> =>
+    page.evaluate(() => window.__audioProbe.context?.state);
+
+const readings = (page: Page): Promise<Reading[]> => page.evaluate(() => window.__audioProbe.readings);
 
 export const latestPeak = async (page: Page): Promise<number> => (await readings(page)).at(-1)?.peak ?? 0;
 

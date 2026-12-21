@@ -1,6 +1,7 @@
 import {
     QUIET_THEN_LOUD,
     audioContexts,
+    audioState,
     checkAutoVolume,
     failFirstProcessor,
     highestPeak,
@@ -60,6 +61,30 @@ test("a stored choice applies on the next visit, and turning it off restores the
     expect(await latestPeak(page), "sound keeps playing").toBeGreaterThan(0.01);
 });
 
+test("pauses save audio work and playback resumes with or without leveling @webkit-ui", async ({ page }) => {
+    await presetLocalStorage(page);
+    await gotoApp(page);
+    await loadTrip(page, QUIET_THEN_LOUD);
+    await pausePlayback(page);
+    await toggleAutoVolume(page);
+    await expect.poll(() => audioState(page)).toBe("suspended");
+    await play(page);
+    await expect.poll(() => latestPeak(page), "resumed with leveling").toBeGreaterThan(0.03);
+    await pausePlayback(page);
+    await expect.poll(() => audioState(page)).toBe("suspended");
+    await toggleAutoVolume(page);
+    await play(page);
+    await expect.poll(() => audioState(page)).toBe("running");
+    await expect.poll(() => latestPeak(page), "resumed in bypass").toBeGreaterThan(0.01);
+    expect(await latestPeak(page)).toBeLessThan(0.03);
+    // Simulate an interruption while an adopted element is playing in bypass.
+    await page.evaluate(() => window.__audioProbe.context!.suspend());
+    await expect.poll(() => audioState(page)).toBe("running");
+    await pausePlayback(page);
+    await expect.poll(() => audioState(page)).toBe("suspended");
+    expect(await audioContexts(page)).toBe(1);
+});
+
 test("the user's volume and mute still apply", async ({ page }) => {
     await presetLocalStorage(page, { preferences: { ...ENABLED, "everydashcam:volume": "0.25" } });
     await gotoApp(page);
@@ -72,6 +97,9 @@ test("the user's volume and mute still apply", async ({ page }) => {
     expect(peak).toBeLessThan(0.04);
     await page.locator("#player-mute").click();
     await expect.poll(() => latestPeak(page), "mute is silent").toBe(0);
+    await expect.poll(() => audioState(page)).toBe("suspended");
+    await page.locator("#player-mute").click();
+    await expect.poll(() => latestPeak(page), "unmute wakes the audio context").toBeGreaterThan(0.005);
 });
 
 test("hovering the status text opens the volume popover", async ({ page }) => {
