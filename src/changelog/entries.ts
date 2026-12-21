@@ -28,6 +28,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     {
+        id: "2026-12-22.1",
+        category: "feature",
+        text: {
+            en: "“Auto” evens out the volume during playback — thanks, @Crasher-ua!",
+            ru: "Режим «Авто» выравнивает громкость при просмотре. @Crasher-ua, спасибо за вклад!",
+            de: "„Auto“ gleicht die Lautstärke bei der Wiedergabe an – danke an @Crasher-ua!",
+            es: "El modo «Auto» nivela el volumen durante la reproducción. ¡Gracias, @Crasher-ua!",
+            fr: "Le mode « Auto » équilibre le volume pendant la lecture — merci à @Crasher-ua !",
+            pl: "Tryb „Auto” wyrównuje głośność podczas odtwarzania — dzięki, @Crasher-ua!",
+            pt: "O modo “Auto” equilibra o volume durante a reprodução — obrigado, @Crasher-ua!",
+            zh: "“自动”模式会在播放时均衡音量，感谢 @Crasher-ua！",
+            ja: "「自動」モードで再生中の音量を均一に調整できます。@Crasher-ua さん、ありがとうございます！",
+            ko: "‘자동’ 모드가 재생 중 음량을 고르게 맞춰요. @Crasher-ua 님, 감사합니다!",
+        },
+    },
+    {
         id: "2026-12-03.1",
         category: "improvement",
         text: {
