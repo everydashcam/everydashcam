@@ -28,6 +28,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     {
+        id: "2026-12-22.2",
+        category: "improvement",
+        text: {
+            en: "Sentry is no longer used for error reporting.",
+            ru: "Sentry больше не используется для сбора ошибок.",
+            de: "Sentry wird nicht mehr für Fehlerberichte verwendet.",
+            es: "Sentry ya no se usa para informes de errores.",
+            fr: "Sentry n’est plus utilisé pour les rapports d’erreurs.",
+            pl: "Sentry nie jest już używane do raportowania błędów.",
+            pt: "O Sentry não é mais usado para relatórios de erro.",
+            zh: "不再使用 Sentry 收集错误报告。",
+            ja: "エラー報告に Sentry を使用しなくなりました。",
+            ko: "오류 보고에 더 이상 Sentry를 사용하지 않아요.",
+        },
+    },
+    {
         id: "2026-12-22.1",
         category: "feature",
         text: {
