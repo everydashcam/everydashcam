@@ -128,6 +128,7 @@ interface PcmFixtureOptions {
     sampleRate: number;
     packetFrames?: number;
     omitDuration?: boolean;
+    extraAudioSec?: number;
 }
 
 /** Copies the fixture's video with a generated 16-bit PCM tone. */
@@ -147,7 +148,7 @@ async function withPcmAudio(file: File, options: PcmFixtureOptions): Promise<Fil
         output.addVideoTrack(video, { frameRate: 30 });
         output.addAudioTrack(audio);
         await output.start();
-        const frameCount = Math.round((await track.computeDuration()) * sampleRate);
+        const frameCount = Math.round(((await track.computeDuration()) + (options.extraAudioSec ?? 0)) * sampleRate);
         const tone = new Int16Array(frameCount).map((_, frame) =>
             Math.round(8000 * Math.sin((2 * Math.PI * 440 * frame) / sampleRate)),
         );
@@ -608,6 +609,19 @@ describe("stream-copy export", () => {
             output.dispose();
         }
         await expect(save([cut], { start: 1.6 })).rejects.toThrow("no video packets in selected range in file");
+    });
+
+    it("does not report an intact file whose audio extends past its video", async () => {
+        const file = await withPcmAudio(fixture(H264_FIXTURE), {
+            format: "mov",
+            sampleRate: 8000,
+            packetFrames: 4000,
+            extraAudioSec: 1,
+        });
+        const trip = await tripOf([file]);
+        expect(trip.timeline.contentDurationSec, "container duration covers the audio tail").toBeGreaterThan(2.5);
+        const saved = await save([file]);
+        expect(saved.result.decodeTruncated).toBe(false);
     });
 
     it("rejects incompatible video before committing any output", async () => {

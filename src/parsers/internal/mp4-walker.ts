@@ -690,10 +690,14 @@ export function readSampleEntryAt(dv: DataView, trak: Box, sampleIndex: number):
 
     for (const chunk of layout.chunks) {
         if (sampleIndex < chunk.firstSample + chunk.sampleCount) {
-            let intraChunkOffset = 0;
             const localIndex = sampleIndex - chunk.firstSample;
-            for (let s = 0; s < localIndex; s++) {
-                intraChunkOffset += layout.sizes.at(chunk.firstSample + s);
+            let intraChunkOffset = 0;
+            if (layout.sizes.fixed !== null) {
+                intraChunkOffset = localIndex * layout.sizes.fixed;
+            } else {
+                for (let s = 0; s < localIndex; s++) {
+                    intraChunkOffset += layout.sizes.at(chunk.firstSample + s);
+                }
             }
             return {
                 offset: chunk.offset + intraChunkOffset,

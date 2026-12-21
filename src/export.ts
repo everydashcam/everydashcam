@@ -713,7 +713,7 @@ export async function exportClip({
                     lastReadSequenceNumber < videoEndSequence ||
                     (pkt === null &&
                         videoLastEndSec < sourceEnd - 1e-3 &&
-                        (await hasIndexedVideoPastFileEnd(seg.file, v.number, lastReadSequenceNumber)));
+                        (await hasIndexedVideoPastFileEnd(seg.file, v.number, lastReadSequenceNumber, signal)));
                 if (endedShortOfIndex) {
                     decodeTruncated = true;
                     log.warn("source file ends before its indexed video", {
@@ -1079,9 +1079,19 @@ async function hasIndexedVideoPastFileEnd(
     file: File,
     videoTrackNumber: number,
     lastReadSequenceNumber: number,
+    signal?: AbortSignal,
 ): Promise<boolean> {
     if (!Number.isInteger(lastReadSequenceNumber) || lastReadSequenceNumber < 0) return false;
-    const found = await findMoovInFile(file);
+    throwIfCancelled(signal);
+    let found: Awaited<ReturnType<typeof findMoovInFile>>;
+    try {
+        found = await findMoovInFile(file);
+    } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") throw err;
+        log.warn("truncation index check failed", { file: file.name, err: String(err) });
+        return false;
+    }
+    throwIfCancelled(signal);
     if (!found) return false;
     const dv = new DataView(found.bytes.buffer, found.bytes.byteOffset, found.bytes.byteLength);
     const moov = findBox(dv, 0, found.bytes.byteLength, "moov");
