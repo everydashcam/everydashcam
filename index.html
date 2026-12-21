@@ -1155,9 +1155,8 @@
                      in the text. Lives inside .landing (the scroll container), so
                      it scrolls with the content instead of being docked to the
                      viewport edge: docked, the wrapped link rows permanently ate
-                     a noticeable share of a phone's height. Hidden in app-mode
-                     together with .landing - privacy is reachable there via the
-                     settings-modal.
+                     a noticeable share of a phone's height. After ingest the
+                     landing is removed. About & diagnostics keeps a second link.
                      Minimalist styling: transparent background with no border-top,
                      so it doesn't look like the page cuts off. -->
                 <!-- web-only:start -->
@@ -2902,6 +2901,10 @@
                             <span class="settings-info-label" data-i18n="settings.about.storage.label">Storage used</span>
                             <span id="settings-storage-value" class="settings-info-value">—</span>
                         </div>
+                        <!-- web-only:start -->
+                        <a href="/en/privacy/" class="settings-policy-link" data-i18n="footer.privacy"
+                           target="_blank" rel="noopener">Privacy policy</a>
+                        <!-- web-only:end -->
                     </div>
                     <div class="settings-row">
                         <button id="settings-download-log-btn" class="dc-btn dc-btn--secondary" type="button"
