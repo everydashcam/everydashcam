@@ -52,10 +52,11 @@ async function tripOf(files: File[]) {
     for (const file of files) {
         const input = open(file);
         try {
-            const durationFromPackets = (await input.computeDuration()) - (await getInputTimeOrigin(input));
-            // The viewer can still index an MP4 from its header when the final packet is missing.
+            // Mirror the real viewer: index MP4/MOV duration from moov first, so a
+            // truncated file with an intact header keeps its indexed clip duration.
             const durationSec =
-                durationFromPackets || (await indexMp4FileWithMoov(file, false)).indexed?.durationSec || 0;
+                (await indexMp4FileWithMoov(file, false)).indexed?.durationSec ||
+                (await input.computeDuration()) - (await getInputTimeOrigin(input));
             candidates.push({
                 file,
                 relativePath: file.name,

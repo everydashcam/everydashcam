@@ -61,6 +61,13 @@ import {
 } from "./transcode/audio-export-support.js";
 import { createLogger } from "./log.js";
 import { createRetryingBlobSource } from "./retrying-blob-source.js";
+import {
+    findBox,
+    findMoovInFile,
+    iterBoxes,
+    readHandlerType,
+    readSampleEntryAt,
+} from "./parsers/internal/mp4-walker.js";
 import { getInputTimeOrigin } from "./media-time.js";
 import { isSourceReadError } from "./source-read-error.js";
 import { type AudioTrackFormat, segmentContentSpans, sliceTripChannelForRange } from "./export-range.js";
@@ -694,11 +701,20 @@ export async function exportClip({
                     pkt = await videoSink.getNextPacket(pkt, { verifyKeyPackets: true });
                 }
                 if (videoCount === 0) throw new Error("no decodable video packets in file");
-                if (!videoEndPacket && videoLastEndSec <= sourceStart) {
+                if (videoLastEndSec <= sourceStart) {
                     throw new Error("no video packets in selected range in file");
                 }
                 // A copy interrupted after the index was written can end before the selection.
-                if (lastReadSequenceNumber < videoEndSequence) {
+                // Mediabunny clamps ISOBMFF packet lookups to the last in-file sample, so
+                // videoEndPacket can match the truncated tail; when the walk hits EOF before
+                // sourceEnd, check whether the moov sample table still indexes a next video
+                // sample beyond the file size.
+                const endedShortOfIndex =
+                    lastReadSequenceNumber < videoEndSequence ||
+                    (pkt === null &&
+                        videoLastEndSec < sourceEnd - 1e-3 &&
+                        (await hasIndexedVideoPastFileEnd(seg.file, v.number, lastReadSequenceNumber)));
+                if (endedShortOfIndex) {
                     decodeTruncated = true;
                     log.warn("source file ends before its indexed video", {
                         file: seg.file.name,
@@ -1051,4 +1067,32 @@ async function lastVideoPacketInRange(
         packet = await sink.getNextPacket(packet, { metadataOnly: true });
     }
     return last;
+}
+
+/**
+ * Checks whether an ISOBMFF video track's moov sample table indexes another
+ * sample right after `lastReadSequenceNumber` whose bytes extend past EOF.
+ * Distinguishes a truncated MP4 from an intact file whose video naturally ends
+ * earlier than the container (e.g. an audio-only tail).
+ */
+async function hasIndexedVideoPastFileEnd(
+    file: File,
+    videoTrackNumber: number,
+    lastReadSequenceNumber: number,
+): Promise<boolean> {
+    if (!Number.isInteger(lastReadSequenceNumber) || lastReadSequenceNumber < 0) return false;
+    const found = await findMoovInFile(file);
+    if (!found) return false;
+    const dv = new DataView(found.bytes.buffer, found.bytes.byteOffset, found.bytes.byteLength);
+    const moov = findBox(dv, 0, found.bytes.byteLength, "moov");
+    if (!moov) return false;
+    let videoTracksSeen = 0;
+    for (const child of iterBoxes(dv, moov.payloadStart, moov.end)) {
+        if (child.type !== "trak" || readHandlerType(dv, child) !== "vide") continue;
+        videoTracksSeen++;
+        if (videoTracksSeen !== videoTrackNumber) continue;
+        const nextSample = readSampleEntryAt(dv, child, lastReadSequenceNumber + 1);
+        return nextSample !== null && nextSample.offset + nextSample.size > file.size;
+    }
+    return false;
 }
