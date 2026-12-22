@@ -18,7 +18,6 @@ import {
     getLogBuffer,
     installWorkerLogBridge,
     setLogRules,
-    setLogSink,
 } from "./log.js";
 
 // Minimal in-memory Storage. Same pattern as in i18n/index.test.ts -
@@ -322,10 +321,8 @@ describe("downloadLogBuffer()", () => {
 });
 
 describe("worker log bridge", () => {
-    it("keeps worker records in order without duplicating sink entries", () => {
+    it("keeps worker records in order and ignores unrelated messages", () => {
         const worker = new EventTarget();
-        const sink = vi.fn();
-        setLogSink(sink);
         installWorkerLogBridge(worker as Worker);
         const records = [
             { ts: 100, nsec: 1, level: "warn", ns: "gps", msg: "current", ctx: { count: 2 } },
@@ -340,7 +337,6 @@ describe("worker log bridge", () => {
         );
         const expected = records.map((record) => ({ ...record, scope: "worker" }));
         expect(getLogBuffer()).toEqual(expected);
-        expect(sink.mock.calls).toEqual(expected.map((entry) => [entry]));
     });
 });
 

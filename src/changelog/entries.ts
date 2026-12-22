@@ -28,6 +28,38 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     {
+        id: "2026-12-22.2",
+        category: "improvement",
+        text: {
+            en: "Sentry is no longer used for error reporting.",
+            ru: "Sentry больше не используется для сбора ошибок.",
+            de: "Sentry wird nicht mehr für Fehlerberichte verwendet.",
+            es: "Sentry ya no se usa para informes de errores.",
+            fr: "Sentry n’est plus utilisé pour les rapports d’erreurs.",
+            pl: "Sentry nie jest już używane do raportowania błędów.",
+            pt: "O Sentry não é mais usado para relatórios de erro.",
+            zh: "不再使用 Sentry 收集错误报告。",
+            ja: "エラー報告に Sentry を使用しなくなりました。",
+            ko: "오류 보고에 더 이상 Sentry를 사용하지 않아요.",
+        },
+    },
+    {
+        id: "2026-12-22.1",
+        category: "feature",
+        text: {
+            en: "“Auto” evens out the volume during playback — thanks, @Crasher-ua!",
+            ru: "Режим «Авто» выравнивает громкость при просмотре. @Crasher-ua, спасибо за вклад!",
+            de: "„Auto“ gleicht die Lautstärke bei der Wiedergabe an – danke an @Crasher-ua!",
+            es: "El modo «Auto» nivela el volumen durante la reproducción. ¡Gracias, @Crasher-ua!",
+            fr: "Le mode « Auto » équilibre le volume pendant la lecture — merci à @Crasher-ua !",
+            pl: "Tryb „Auto” wyrównuje głośność podczas odtwarzania — dzięki, @Crasher-ua!",
+            pt: "O modo “Auto” equilibra o volume durante a reprodução — obrigado, @Crasher-ua!",
+            zh: "“自动”模式会在播放时均衡音量，感谢 @Crasher-ua！",
+            ja: "「自動」モードで再生中の音量を均一に調整できます。@Crasher-ua さん、ありがとうございます！",
+            ko: "‘자동’ 모드가 재생 중 음량을 고르게 맞춰요. @Crasher-ua 님, 감사합니다!",
+        },
+    },
+    {
         id: "2026-12-03.1",
         category: "improvement",
         text: {

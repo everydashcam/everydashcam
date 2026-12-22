@@ -36,7 +36,6 @@ import { findBox, findMoovInFile, type Box } from "../parsers/internal/mp4-walke
 import { ascii, box, concat, fourCC, fullBox, identityMatrix, u16, u32 } from "./iso-write.js";
 import { type GpmfClipTimeline, type GpmfSample, packGpmfSamples } from "../parsers/internal/gpmf-pack.js";
 import { createLogger } from "../log.js";
-import { captureSentryException } from "../sentry.js";
 import type { Trip } from "../trips.js";
 
 const log = createLogger("export:gpmd");
@@ -111,25 +110,15 @@ export async function injectClipGpmf(args: {
     // Video's edit list hides its decoder preroll, so the requested footage
     // start is also the metadata track's zero. Preserve that edit list when
     // appending gpmd; GPSU carries the absolute UTC for external readers.
-    let sampleCount = 0;
     try {
         signal?.throwIfAborted();
         const samples = packGpmfSamples(trip.records, trip.timeline, clip, { includeAccel: true });
-        sampleCount = samples.length;
         if (writable && capturedMoov) await injectGpmdTrackIntoOpen(writable, samples, signal, capturedMoov);
         else await injectGpmdTrack(handle, samples, signal, capturedMoov);
         return true;
     } catch (err) {
         if (err instanceof Error && (err.name === "AbortError" || err.name === "OutputDamagedError")) throw err;
         log.error("gpmd injection failed", err);
-        // Swallowed (the clip is saved WITHOUT telemetry, user gets only a warn
-        // toast) - so this never reaches the export funnel. But GPMF is a hard
-        // product requirement (the whole RAM path exists to preserve it), so a
-        // silent failure here is a real defect worth seeing.
-        captureSentryException(err, {
-            tags: { feature: "export", stage: "gpmd-inject" },
-            extra: { sampleCount },
-        });
         return false;
     }
 }

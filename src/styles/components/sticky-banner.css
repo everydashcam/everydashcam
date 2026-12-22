@@ -4,8 +4,7 @@
 
    Banner buttons use the shared .dc-btn (src/styles/components/buttons.css).
 
-   Settings-modal uses the base .export-modal classes (overlay/card/section);
-   only the extra rules for the Privacy tab live here.
+   Settings shares the support note styles with the prompt.
    ========================================================================= */
 
 .sticky-banner {
@@ -166,8 +165,7 @@
     margin-bottom: var(--dc-space-2);
 }
 
-/* Settings privacy tab. We use .export-modal as the container; only
-   the toggle and desc-block styles live here. */
+/* Shared settings rows and toggles. */
 .settings-section-title {
     font-size: var(--dc-text-md);
     font-weight: 600;
@@ -247,17 +245,6 @@
    select-row between the toggle and its desc). */
 .settings-toggle ~ .settings-toggle-desc {
     margin-left: 46px;
-}
-.settings-policy-link {
-    color: var(--fg-mute);
-    text-decoration: underline;
-    text-underline-offset: 2px;
-    font-size: var(--dc-text-sm);
-    margin-left: 46px;
-    align-self: flex-start;
-}
-.settings-policy-link:hover {
-    color: var(--accent-ink);
 }
 
 /* Forced colors drop backgrounds, which are all a switch is drawn with: give

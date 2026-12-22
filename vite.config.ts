@@ -2,7 +2,6 @@
 import { execSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { sentryVitePlugin } from "@sentry/vite-plugin";
 import { minify as minifyHtml } from "html-minifier-terser";
 import { defineConfig } from "vite";
 import { documentPagesPlugin } from "./vite-plugins/document-pages.js";
@@ -117,16 +116,6 @@ const NO_INDEX =
     process.env.VITE_NO_INDEX === "true" ||
     profileRequiresGlobalNoIndex(SEO_DEPLOYMENT);
 
-// Sentry instrumentation is enabled only when all three build-time secrets are
-// present. The plugin injects release/debug IDs in the exact build that produces
-// the deployed assets, but the network upload runs as a bounded, non-fatal
-// workflow step after Vite exits. Keeping uploads out of Vite's writeBundle
-// hook prevents a Sentry API outage from hanging the entire deploy. Public source
-// maps remain available for DevTools even without Sentry credentials.
-const SENTRY_INSTRUMENTATION = Boolean(
-    process.env.SENTRY_AUTH_TOKEN && process.env.SENTRY_ORG && process.env.SENTRY_PROJECT,
-);
-
 export default defineConfig(({ command }) => {
     // Snapshot bytes once for both the manifest and dev/build delivery.
     const trackerAssets = computeTrackerAssets(command);
@@ -141,18 +130,8 @@ export default defineConfig(({ command }) => {
         // Available across app code as `__APP_VERSION__: string`. Inlined
         // literally by the minifier (Oxc) - typed in `src/version.ts`.
         __APP_VERSION__: JSON.stringify(APP_VERSION),
-        // Generic build origin tag for diagnostics. SEO ownership details and
-        // mirror hostname/locales remain build-only in SEO_MIRROR_CONFIG.
-        __DEPLOYMENT_PROFILE__: JSON.stringify(SEO_DEPLOYMENT.profile),
         // Shared binary metadata for the download gate and inference workers.
         __DC_TRACKER_ASSETS__: JSON.stringify(trackerAssets.app),
-        // Tree-shake Sentry's tracing + debug scaffolding out of the errors-only
-        // build. Safe ONLY because src/sentry.ts never imports the tracing/replay
-        // integrations nor calls startSpan() - flipping __SENTRY_TRACING__ to
-        // false while using tracing APIs would break them. See Sentry's
-        // tree-shaking docs.
-        __SENTRY_DEBUG__: JSON.stringify(false),
-        __SENTRY_TRACING__: JSON.stringify(false),
     },
     plugins: [
         devServiceWorkerPlugin(),
@@ -261,37 +240,10 @@ export default defineConfig(({ command }) => {
         // of noIndex - the file lists production URLs, so even on staging
         // it points agents at the canonical site. See vite-plugins/llms-txt.ts.
         llmsTxtPlugin(),
-        // Source-map preparation for the hosted builds. The plugin injects a
-        // debug ID into every chunk, but deliberately performs no Sentry API
-        // calls: deploy/release workflows upload with a step timeout and retain
-        // maps in the published dist. release.name = APP_VERSION
-        // (tag or short git SHA) matches the runtime release in sentry-init.ts.
-        // The plugin only mangles chunk assets, not the inline bootstrap, so
-        // the CSP hash above stays valid.
-        ...(SENTRY_INSTRUMENTATION
-            ? [
-                  sentryVitePlugin({
-                      org: process.env.SENTRY_ORG,
-                      project: process.env.SENTRY_PROJECT,
-                      authToken: process.env.SENTRY_AUTH_TOKEN,
-                      release: {
-                          name: APP_VERSION,
-                          create: false,
-                          finalize: false,
-                          setCommits: false,
-                          deploy: false,
-                      },
-                      telemetry: false,
-                      sourcemaps: {
-                          disable: "disable-upload",
-                      },
-                  }),
-              ]
-            : []),
     ],
     build: {
         target: "es2022",
-        // Public sources let DevTools debug the deployed build without Sentry.
+        // Public source maps let DevTools debug the deployed build directly.
         // Separate maps stay out of the runtime boot graph and PWA precache.
         sourcemap: true,
         outDir: "dist",

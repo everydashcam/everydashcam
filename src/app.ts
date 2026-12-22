@@ -41,7 +41,6 @@ import "./styles/index.css";
 
 import { applyStaticI18n, getCurrentLang } from "./i18n/index.js";
 import { createLogger, downloadLogBuffer, getLogBuffer, setLogRules } from "./log.js";
-import { initSentry } from "./sentry.js";
 import { APP_VERSION } from "./version.js";
 import { initPortableUpdates } from "./portable/updates.js";
 
@@ -175,21 +174,12 @@ document.documentElement.lang = getCurrentLang();
 // timeline consumer after the positional active index has been remapped.
 registerRegroupAppliedListener(reconcileActiveTripAfterRegroup);
 
-// --- crash reporting bootstrap ---
-//
-// Sentry (errors-only) kicked off as early as possible so its global handlers
-// install before the user does anything. No-op unless VITE_SENTRY_DSN is built
-// in AND the user has not opted out in settings (default ON). The SDK is
-// dynamically imported, so an empty DSN ships nothing and the SEO landing entry
-// stays lean. Privacy/scrubbing details live in src/sentry.ts + sentry-scrub.ts.
-if (!__PORTABLE__) initSentry();
-
 // --- browser capability gate ---
 //
-// Detect missing Web APIs, report the gaps to analytics, and - if a FATAL gap
+// Detect missing Web APIs and - if a FATAL gap
 // exists (no Web Workers / <video> / file load) - render a blocking gate
-// explaining the problem and what to do. Runs after i18n + analytics bootstrap
-// (so the gate is localized and the metric is sent) and before heavy init.
+// explaining the problem and what to do. Runs after i18n bootstrap
+// (so the gate is localized) and before heavy init.
 //
 // On a fatal gap we still let the UI modules bind (harmless - the gate covers
 // the whole viewport and the realistic fatal cap, "no Web Workers", breaks only
@@ -225,8 +215,7 @@ if (typeof window !== "undefined" && window.matchMedia) {
 // DevTools convenience handle. Not used in application code.
 // dumpLog/downloadLog are the primary local diagnostic channel for bug
 // reports: no backend - the ~500-entry ring buffer is the local way to get
-// logs out of a user's session (optional Sentry augments it). See
-// src/log.ts + src/sentry.ts.
+// logs out of a user's session. See src/log.ts.
 declare global {
     interface Window {
         __everydashcam: {

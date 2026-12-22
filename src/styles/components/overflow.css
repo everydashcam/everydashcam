@@ -194,6 +194,12 @@
     flex-direction: column;
     gap: var(--dc-space-1);
 }
+.overflow-menu-volume-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--dc-space-2);
+}
 .overflow-menu-volume-slider {
     width: 100%;
     accent-color: var(--accent);

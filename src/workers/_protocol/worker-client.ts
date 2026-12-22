@@ -2,7 +2,6 @@
 // teardown settle callers immediately, independently of the remote operation.
 import { expose, wrap, type Endpoint, type Remote } from "comlink";
 import { createLogger, installWorkerLogBridge } from "../../log.js";
-import { captureSentryException } from "../../sentry.js";
 import { workerUnavailableError } from "./worker-error.js";
 import {
     dispatchWorkerRequest,
@@ -36,7 +35,6 @@ export interface WorkerClientOptions {
     onRequest?: (type: string, data: unknown) => unknown | Promise<unknown>;
     onDiscardedResult?: (result: unknown) => void;
     onCrash?: (error: Error) => void;
-    reportIdleCrash?: boolean;
 }
 export interface WorkerClient {
     request<TResult = unknown>(type: string, data?: unknown, opts?: RequestOptions): Promise<TResult>;
@@ -160,10 +158,6 @@ export function createWorkerClient(endpoint: WorkerEndpoint, opts: WorkerClientO
             if (fields.error.stack) err.stack = fields.error.stack;
         }
         const crashKind = isLoadFailure ? "load-failure" : "error-event";
-        // Key is `worker`, not `name`: the Sentry scrubber masks values under
-        // *name*-keys (filename heuristic, sentry-scrub.ts FILENAME_KEY_RE),
-        // and the worker id is diagnostic, not PII. Undefined fields are
-        // omitted from the breadcrumb instead of stringifying to "undefined".
         log.warn("worker crashed", {
             worker: opts.name,
             kind: crashKind,
@@ -178,19 +172,6 @@ export function createWorkerClient(endpoint: WorkerEndpoint, opts: WorkerClientO
                       ? fields.error.message
                       : String(fields.error),
         });
-        // Worker errors are Sentry's blind spot: they fire on the Worker object,
-        // not window, so the main-thread SDK's global handlers never see them.
-        // Capture ONLY when no request is in flight: a crash mid-request rejects
-        // that request, which surfaces (and is captured) at the awaiting call
-        // site (e.g. ingest top-level catch) - capturing here too would double-
-        // report the same crash. An empty `pending` is otherwise a blind spot,
-        // unless onCrash explicitly delegates reporting to a recovery boundary.
-        if (pending.size === 0 && opts.reportIdleCrash !== false) {
-            captureSentryException(err, {
-                fingerprint: ["worker_crash", opts.name, isLoadFailure ? crashKind : "{{ default }}"],
-                tags: { worker: opts.name, crash_kind: crashKind },
-            });
-        }
         crash(err);
     };
 
@@ -200,14 +181,6 @@ export function createWorkerClient(endpoint: WorkerEndpoint, opts: WorkerClientO
         // pending requests do not hang forever.
         log.warn("worker messageerror", { worker: opts.name, data: ev.data });
         const err = new Error(`${opts.name} messageerror`);
-        // Same dedup rationale as handleError: only the no-in-flight-request
-        // case is the blind spot worth capturing here.
-        if (pending.size === 0 && opts.reportIdleCrash !== false) {
-            captureSentryException(err, {
-                fingerprint: ["worker_crash", opts.name, "messageerror"],
-                tags: { worker: opts.name, crash_kind: "messageerror" },
-            });
-        }
         crash(err);
     };
 

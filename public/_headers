@@ -77,7 +77,7 @@
   # COOP keeps cross-origin windows out of this browsing context group.
   # COEP require-corp blocks cross-origin resources that are neither CORS nor
   # marked with CORP: map tiles, glyphs and styles load through CORS fetch,
-  # Sentry uses fetch, and the Cloudflare beacon sends CORP cross-origin.
+  # and the Cloudflare beacon sends CORP cross-origin.
   # The service worker adds COEP to every response it serves (src/sw-policy.ts),
   # so entries cached before COEP was sent stay usable; COOP comes only from here.
   Cross-Origin-Opener-Policy: same-origin
@@ -113,8 +113,6 @@
   #   canvas snapshots, provider hosts for tile images.
   # - connect-src - fetch for map tiles/styles + CF Web Analytics beacon events
   #   on cloudflareinsights.com/cdn-cgi/rum.
-  #   csp-hash.ts adds the exact Sentry ingest origin from VITE_SENTRY_DSN
-  #   when crash reporting is configured; builds without a DSN omit it.
   # - worker-src 'self' blob: - our own bundled workers (MapLibre's included)
   #   are same-origin; blob: covers onnxruntime-web, which can wrap its worker
   #   script in a blob URL.

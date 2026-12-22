@@ -1,7 +1,7 @@
 // Pure projection from one embedded-dispatch result to persistent raw GPS
 // artifacts. Kept separate from IndexedDB/session glue so the revision
 // generator can hash exactly the serialization semantics without pulling UI,
-// storage, Sentry, or worker lifecycle code into every parser prefix.
+// storage, or worker lifecycle code into every parser prefix.
 
 import { embeddedGpsDispatchRevision, noEmbeddedGpsDispatchRevision } from "../parsers/primitives/cache-revisions.js";
 import type { ClassifiedFile, DispatchedEmbeddedGpsResult } from "../parsers/registry.js";

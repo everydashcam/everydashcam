@@ -196,8 +196,8 @@ describe("detectCapabilities", () => {
     });
 
     it("WebGL context exists but shader compile fails → degraded (map), still ok", () => {
-        // The real-world case behind the Sentry "Could not compile fragment shader"
-        // crash: a Windows/ANGLE or software GL returns a context (so the old
+        // Real-world "Could not compile fragment shader" crash:
+        // a Windows/ANGLE or software GL returns a context (so the old
         // create-only probe passed) but cannot compile shaders, so MapLibre threw
         // uncaught on its first render. The probe now compiles a trivial program and
         // degrades gracefully instead.

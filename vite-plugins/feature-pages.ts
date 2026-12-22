@@ -388,7 +388,7 @@ const FEATURE_PAGES: FeaturePage[] = [
             en: {
                 title: "Blur License Plates in Dashcam Video — Free | everydashcam",
                 metaDescription:
-                    "Blur or pixelate license plates and faces in dashcam video — free in your browser, no upload. Auto-tracks moving cars and burns into the export.",
+                    "Blur or pixelate moving license plates and faces in dashcam video — free in your browser, no install or upload. Auto-tracks cars and saves locally.",
                 ogTitle: "Blur plates & faces in dashcam video — free",
                 ogDescription:
                     "Pixelate a plate or a face, let the cover follow it automatically, save the clip — free, in your browser, nothing uploaded.",
@@ -459,14 +459,14 @@ const FEATURE_PAGES: FeaturePage[] = [
                 ctaPrimary: "Open your recordings",
             },
             ru: {
-                title: "Замазать номер авто на видео — в браузере | everydashcam",
+                title: "Замазать номер авто на видео — бесплатно | everydashcam",
                 metaDescription:
-                    "Замажь или запиксели номера машин и лица на видео с регистратора — бесплатно в браузере, без загрузки. Плашка сама следит за авто и впечатывается в файл.",
-                ogTitle: "Замазать номер машины на видео — онлайн, бесплатно",
+                    "Замажь, размой или запиксели номера машин и лица на видео с регистратора — бесплатно в браузере, без загрузки. Плашка сама следит за движущимся авто.",
+                ogTitle: "Замазать и размыть номер машины на видео — бесплатно",
                 ogDescription:
                     "Запиксели номер или лицо, плашка сама проследит за ним, сохрани ролик — бесплатно, в браузере, ничего не загружается.",
                 h1: "Замажь номера машин и лица на видео с регистратора",
-                lead: "Выложить запись с регистратора обычно значит показать чей-то номер — или лицо прохожего — всему интернету. everydashcam закрывает их до отправки: нарисуй рамку поверх номера или лица, дай ей проследить за объектом в движении и сохрани ролик — плашка впечатана в картинку. Всё в браузере, так что видео не покидает твоё устройство.",
+                lead: "Выложить запись с регистратора обычно значит показать чей-то номер — или лицо прохожего — всему интернету. everydashcam помогает замазать, размыть или запикселить их до отправки: нарисуй рамку поверх номера или лица, дай ей проследить за объектом в движении и сохрани ролик — плашка впечатана в картинку. Всё в браузере, так что видео не покидает твоё устройство.",
                 breadcrumbName: "Замазать номера и лица",
                 introHeading: "Покажи происшествие, а не случайных людей",
                 introBody:
@@ -509,7 +509,7 @@ const FEATURE_PAGES: FeaturePage[] = [
                 faqHeading: "Частые вопросы",
                 faq: [
                     {
-                        q: "Как замазать номер машины на записи регистратора?",
+                        q: "Как замазать или заблюрить номер машины на записи регистратора?",
                         a: "Открой поездку, зайди в экспорт и нарисуй зону поверх номера. Плашка может сама следовать за машиной по кадру. Отметь диапазон, сохрани — замазка впечатана в сохранённое видео.",
                     },
                     {

@@ -42,7 +42,14 @@ async function closeForWorkerActivation(current: Page, observer: Page, origin: s
         await expect.poll(waitingVersions).toHaveLength(1);
         const [waitingVersionId] = waitingVersions()[0]!;
         await current.close();
-        await expect.poll(() => versions.get(waitingVersionId)).toBe("activated");
+        // Activation includes on-disk cache cleanup after the last client closes.
+        // Give it a separate budget from ordinary UI assertions under load.
+        await expect
+            .poll(() => versions.get(waitingVersionId), {
+                message: `waiting for service worker version ${waitingVersionId} to activate`,
+                timeout: 30_000,
+            })
+            .toBe("activated");
     } finally {
         await session.detach();
     }

@@ -89,34 +89,11 @@ jobs:
           PORTABLE_MANIFEST: ${{ github.workspace }}/dist-portable/manifest.json
           PORTABLE_ALLOW_DEV: "1"
           # Staging must never be indexed (vite.config.ts gates noindex +
-          # robots.txt on this). Staging reports to its own Sentry project
-          # (separate DSN + slug), so beta noise never lands among production
-          # issues. No INDEXNOW_KEY: the key file is a production concern.
+          # robots.txt on this). No INDEXNOW_KEY: the key file is a production
+          # concern.
           VITE_NO_INDEX: "1"
-          VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN_STAGING }}
           VITE_YANDEX_TILES_API_KEY: ${{ secrets.VITE_YANDEX_TILES_API_KEY_STAGING }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
-          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT_STAGING }}
         run: npm run build
-
-      # Keep sentry-cli outside Vite: Sentry API outages have previously left
-      # the plugin's writeBundle hook waiting until the whole deploy timed out.
-      # Source maps improve diagnostics but must never block a site deploy.
-      - name: Upload source maps to Sentry
-        continue-on-error: true
-        timeout-minutes: 2
-        env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
-          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT_STAGING }}
-        run: |
-          if [ -z "${SENTRY_AUTH_TOKEN}" ] || [ -z "${SENTRY_ORG}" ] || [ -z "${SENTRY_PROJECT}" ]; then
-            echo "::notice::Sentry source-map upload is not configured, skipping"
-            exit 0
-          fi
-          release="$(git describe --tags --exact-match HEAD 2>/dev/null || git rev-parse --short HEAD)"
-          npx --no-install sentry-cli sourcemaps upload --release="${release}" dist
 
       - name: Retain the previous deployment's immutable assets
         run: node --experimental-strip-types scripts/retain-deployment-assets.mts dist https://beta.everydashcam.app

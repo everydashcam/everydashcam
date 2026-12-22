@@ -30,8 +30,7 @@ export function indexnowKeyPlugin(): Plugin {
         name: "everydashcam-indexnow-key",
         apply: "build",
         generateBundle() {
-            // Real env only (GitHub Actions secret / shell export) - same
-            // pattern as SENTRY_* in vite.config.ts. Vite does NOT load
+            // Real env only (GitHub Actions secret / shell export). Vite does NOT load
             // non-VITE_ vars from .env files into process.env, and that is
             // fine here: the key deliberately lives in no file at all.
             const key = (process.env.INDEXNOW_KEY ?? "").trim();

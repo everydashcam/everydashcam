@@ -357,6 +357,7 @@ export const dom = {
         muteWrap: $sel<HTMLDivElement>(".player-mute-wrap"),
         volumePopover: $id<HTMLDivElement>("player-volume-popover"),
         volumeSlider: $id<HTMLInputElement>("player-volume"),
+        autoVolumeStatus: $id<HTMLSpanElement>("auto-volume-status"),
         speed: $id<HTMLButtonElement>("player-speed"),
         speedMenu: $id<HTMLUListElement>("player-speed-menu"),
         capture: $id<HTMLButtonElement>("player-capture"),

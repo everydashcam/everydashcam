@@ -15,7 +15,6 @@ import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&ur
 
 import { getCurrentLang } from "../i18n/index.js";
 import { createLogger } from "../log.js";
-import { captureSentryMessage } from "../sentry.js";
 import { createSubscribers } from "../subscribers.js";
 import { isOffline, subscribeConnectivity } from "./connectivity.js";
 import type { MapAttributionControl } from "./map-attribution-control.js";
@@ -604,11 +603,6 @@ function observeViewerMap(viewerMap: ViewerMap): void {
         viewerMap.onContextLost?.();
         lostViewerMapStyles.set(map, null);
         log.warn(`${prefix}webgl context lost`);
-        captureSentryMessage("map webgl context lost", {
-            level: "warning",
-            fingerprint: ["map_webgl_context_lost"],
-            tags: { map: surface },
-        });
     });
     map.on("webglcontextrestored", () => {
         const pendingStyle = lostViewerMapStyles.get(map);

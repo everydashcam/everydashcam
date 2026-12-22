@@ -18,7 +18,6 @@ import {
     type CapabilityId,
     type CapabilityReport,
     type WebglRecoveryVerdict,
-    capabilitySignature,
     classifyWebglRecovery,
     detectCapabilities,
     headlineDegradations,
@@ -26,7 +25,6 @@ import {
 import { escapeHtml } from "../escape.js";
 import { t } from "../i18n/index.js";
 import { createLogger } from "../log.js";
-import { captureSentryMessage, setSentryContext, setSentryTags } from "../sentry.js";
 import { notify } from "./notifications.js";
 import {
     openWebglEnableModal,
@@ -36,16 +34,6 @@ import {
 } from "./webgl-enable-modal.js";
 
 const log = createLogger("capability-gate");
-
-/** Low-cardinality, PII-free browser tags for Sentry (shared by both signals). */
-function capabilityTags(report: CapabilityReport): Record<string, string> {
-    return {
-        engine: report.browser.engine,
-        os: report.browser.os,
-        browser: report.browser.name || "unknown",
-        mobile: String(report.browser.isMobile),
-    };
-}
 
 const GATE_ID = "capability-gate";
 // localStorage flag so the proactive degraded notice does not nag every session.
@@ -62,29 +50,8 @@ const DEGRADED_DISMISS_KEY = "everydashcam:caps-degraded-ack";
 export function initCapabilityGate(): boolean {
     const report = detectCapabilities();
 
-    // Crash-reporting enrichment: attach the capability signature as global
-    // tags/context so it rides on ANY future event (a real crash, the blocking
-    // message below). Zero PII - browser facts only. Set once per session;
-    // no-op unless crash reporting is built in.
-    setSentryTags(capabilityTags(report));
-    setSentryContext("capabilities", {
-        signature: capabilitySignature(report),
-        blocking: report.blocking.join(",") || "none",
-        degraded: report.degraded.join(",") || "none",
-        ok: report.ok,
-    });
-
     if (report.blocking.length > 0) {
         showBlockingGate(report);
-        // Release-health: which exact fatal API combo fails in the wild. A
-        // message, not an exception (nothing threw). Fingerprint by the sorted
-        // blocking set so all users hitting the same gap collapse into one issue.
-        captureSentryMessage("browser capability blocked", {
-            level: "error",
-            fingerprint: ["capability_blocked", report.blocking.slice().sort().join(",")],
-            tags: capabilityTags(report),
-            extra: { blocking: report.blocking, signature: capabilitySignature(report) },
-        });
         return true;
     }
     return false;
@@ -195,8 +162,7 @@ export function surfaceDegradedCapabilities(): void {
 
     if (fired.length === 0) return;
     ackDismiss(setKey);
-    // Expected browser limitations stay in capability context and breadcrumbs;
-    // only a blocking gate or an actual failed operation creates an issue.
+    // Record the degraded capabilities in the local diagnostic log.
     log.info("degraded notice shown", { shown: fired });
 }
 
@@ -275,8 +241,7 @@ export async function surfaceMapUnavailable(): Promise<void> {
         // "Never rejects" contract: the only caller is a fire-and-forget
         // `void surfaceMapUnavailable()` (app.ts onPlayFrame). A throw in the
         // notify / modal tail would otherwise surface as an unhandled
-        // rejection - Sentry noise in prod, and a teardown failure in the fail-loud
-        // e2e suite. Log and swallow.
+        // rejection and fail the fail-loud e2e suite. Log and swallow.
         log.warn("map-gap surfacing failed", { err: err instanceof Error ? err.message : String(err) });
     }
 }

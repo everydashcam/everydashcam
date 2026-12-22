@@ -24,7 +24,6 @@ import { ignoredRootSegments, isIgnoredPath } from "../ingest-filter.js";
 import { snapshotIngestStructure, type IngestStructureEntry } from "../ingest-structure.js";
 import { partitionByIndexCache } from "./ingest-cache.js";
 import { createLogger } from "../log.js";
-import { captureSentryException } from "../sentry.js";
 import { markStage } from "../perf.js";
 import { cloneRecordsAcrossChannels, firstSyncedRecord, lastSyncedRecord, mergeIntoGpsLog } from "../parser.js";
 import {
@@ -64,7 +63,6 @@ import { checkCanPlay, vendorFileKey } from "./ingest-candidate.js";
 import { cancelProgressiveIngest, resumeProgressiveIngest, startProgressiveIngest } from "./progressive-ingest.js";
 import { cancelDeferredGpsLoad } from "./deferred-gps.js";
 import { countByExtension, countByField } from "./ingest-core.js";
-import { reportParseErrors } from "./ingest-diagnostics.js";
 import { adoptDuplicatedDropSources, scopeIngestFiles } from "./ingest-source-key.js";
 import { reanchorRecordingCandidates } from "./ingest-regroup.js";
 import { resolveLooseGpxFiles } from "./loose-gpx-ingest.js";
@@ -166,10 +164,6 @@ export async function ingestFiles(
             // Raw cause is logged above; the user gets clear, actionable guidance
             // instead of a leaked browser exception string.
             notify({ severity: "error", messageKey: "ingest.error.loadFailed" });
-            const reason = err instanceof Error ? err.name || "Error" : "unknown";
-            // Preserve stack-based grouping so unrelated parser and worker
-            // defects do not collapse into a single generic Error issue.
-            captureSentryException(err, { tags: { feature: "ingest", reason } });
         }
     } finally {
         if (state.gpsLog) {
@@ -354,7 +348,9 @@ async function ingestFilesInternal(
     const { classified, errors: classificationErrors } = await mark("classify", () =>
         dispatchClassifyFiles(vfiles, { existingVideoNames, loadedVideos: alreadyLoaded }, signal),
     );
-    reportParseErrors("classify", classificationErrors);
+    if (classificationErrors.length > 0) {
+        log.warn("classification errors", { count: classificationErrors.length, errors: classificationErrors });
+    }
 
     const classifiedVideos = classified.filter((item) => item.role === "video");
 
@@ -447,7 +443,6 @@ async function ingestFilesInternal(
     if (logsResult.errors.length > 0) {
         log.warn("gps log parse errors", { count: logsResult.errors.length, errors: logsResult.errors });
     }
-    reportParseErrors("log", logsResult.errors);
 
     throwIfCancelled(signal, "ingest aborted");
     setIngestStage(t("ingestOverlay.stage.parsingSidecars"));
@@ -488,7 +483,6 @@ async function ingestFilesInternal(
     if (sidecarResult.errors.length > 0) {
         log.warn("sidecar parse errors", { count: sidecarResult.errors.length, errors: sidecarResult.errors });
     }
-    reportParseErrors("sidecar", sidecarResult.errors);
 
     // Only role=unknown XML GPX reaches this deferred resolver. Model-specific
     // `.gpx` formats (notably DDPai NMEA) paired with their video, logs, and
@@ -524,7 +518,6 @@ async function ingestFilesInternal(
               if (resolution.errors.length > 0) {
                   sidecarResult.errors.push(...resolution.errors);
                   log.warn("loose GPX parse errors", { count: resolution.errors.length, errors: resolution.errors });
-                  reportParseErrors("sidecar", resolution.errors);
               }
               if (resolution.needsTrip) notify({ severity: "info", messageKey: "status.gpxChooseTrip" });
               if (resolution.records.length > 0) {
@@ -552,7 +545,6 @@ async function ingestFilesInternal(
             errors: accelSidecarResult.errors,
         });
     }
-    reportParseErrors("accel", accelSidecarResult.errors);
 
     // Skip already-added video versions (repeated drop). vendorFileKey includes
     // source, relative path, size, and mtime, so overwrites and equal trees from

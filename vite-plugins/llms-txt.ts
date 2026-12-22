@@ -77,7 +77,7 @@ export function llmsTxtPlugin(): Plugin {
             lines.push(`- [Main app (English)](${defaultLocaleHome}): drop the SD-card folder into the browser to watch recordings as continuous trips with a GPS map and speed chart`);
             lines.push(`- [Supported cameras](${canonicalLocaleUrl(defaultLocale, "cameras/")}): list of supported dashcam brands with per-vendor format details`);
             lines.push(`- [Alternatives](${canonicalLocaleUrl(defaultLocale, "alternatives/")}): how everydashcam compares to Dashcam Viewer, CamGeoPlayer and Telemetry Overlay`);
-            lines.push(`- [Privacy policy](${canonicalLocaleUrl(defaultLocale, "privacy/")}): data handling, analytics opt-out, GDPR / CCPA stance`);
+            lines.push(`- [Privacy policy](${canonicalLocaleUrl(defaultLocale, "privacy/")}): data handling, cookieless analytics, GDPR / CCPA stance`);
             lines.push(`- [Terms of use](${canonicalLocaleUrl(defaultLocale, "terms/")}): hosted-service terms - free, as-is / no warranty, recordings stay the user's`);
             lines.push(
                 `- [Sitemap](${currentOrigin}/sitemap.xml): canonical URLs owned by this origin`,

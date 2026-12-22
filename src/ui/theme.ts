@@ -220,8 +220,10 @@ export function themeColors(): ThemeColors {
  */
 export function refreshThemeColors(): void {
     _themeColors = null;
-    const tc = themeColors();
+    // Startup can apply the theme before the stylesheet loads in WebKit.
+    // Let the first renderer read the palette so we don't cache empty tokens.
     if (state.chart) {
+        const tc = themeColors();
         const opts = state.chart.options as unknown as {
             scales: Record<
                 string,

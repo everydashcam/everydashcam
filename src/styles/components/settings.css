@@ -63,10 +63,22 @@
     font-family: var(--dc-font-mono);
     color: var(--fg);
 }
+.settings-policy-link {
+    display: inline-flex;
+    align-self: flex-start;
+    align-items: center;
+    color: var(--fg-dim);
+    font-size: var(--dc-text-sm);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+.settings-policy-link:hover {
+    color: var(--accent-ink);
+}
 
 /* --- Settings danger zone ---
    Red-accented section in settings modal hosting the "Reset everything"
-   action. Visually separated from Privacy with a top divider so it does
+   action. Visually separated from diagnostics with a top divider so it does
    not feel like just another preference row. */
 .settings-danger {
     border-top: 1px solid var(--border);
@@ -336,6 +348,7 @@
 
 @media (pointer: coarse) {
     #settings-jump,
+    .settings-policy-link,
     .settings-content .settings-select,
     .settings-content .settings-number-input {
         min-height: 44px;

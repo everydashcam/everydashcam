@@ -31,6 +31,15 @@ import {
 } from "./_fixtures.js";
 import { showOnlyCameras, visibleCameraOrder } from "./_cameras.js";
 
+// Firefox can report H.264 support without a working encoder. Guard the page
+// fixture so unsupported cases skip before the shared setup loads a trip.
+const reencodeTest = test.extend({
+    page: async ({ page, browserName }, use) => {
+        test.skip(browserName === "firefox", "Firefox WebCodecs H.264 encode is broken (Bugzilla 1918769)");
+        await use(page);
+    },
+});
+
 test.describe("export run", () => {
     test.beforeEach(async ({ page }) => {
         await presetLocalStorage(page);
@@ -131,11 +140,7 @@ test.describe("export run", () => {
         expect(playback.playedUntil, "native playback advances after seeking").toBeGreaterThan(1.35);
     });
 
-    test("manual bitrate re-encodes Original and clearing it copies the source packets", async ({
-        page,
-        browserName,
-    }) => {
-        test.skip(browserName === "firefox", "Firefox WebCodecs H.264 encode is broken (Bugzilla 1918769)");
+    reencodeTest("manual bitrate re-encodes Original and clearing it copies the source packets", async ({ page }) => {
         test.skip(
             !(await canEncodeHighProfileH264(page)),
             "WebCodecs High-profile H.264 encode not available on this platform",
@@ -204,48 +209,45 @@ test.describe("export run", () => {
         }
     });
 
-    test("re-encode split-screen writes a valid MP4 (compositing pipeline)", { tag: "@golden-export" }, async ({
-        page,
-        browserName,
-    }) => {
-        // Default multichannel keeps all 3 channels -> split-screen -> canStreamCopy
-        // is false -> the decode/composite/re-encode WebCodecs pipeline runs. This
-        // is the only coverage of the actual compositing path. Skip (not fail)
-        // where High-profile H.264 encode is unavailable - the stream-copy case
-        // above still exercises the mux path everywhere.
-        // Firefox: H.264 encode is broken (Bugzilla 1918769) and the probe can't
-        // see it (isConfigSupported lies), so skip Gecko explicitly.
-        test.skip(browserName === "firefox", "Firefox WebCodecs H.264 encode is broken (Bugzilla 1918769)");
-        test.skip(
-            !(await canEncodeHighProfileH264(page)),
-            "WebCodecs High-profile H.264 encode not available on this platform",
-        );
+    reencodeTest(
+        "re-encode split-screen writes a valid MP4 (compositing pipeline)",
+        { tag: "@golden-export" },
+        async ({ page }) => {
+            // Default multichannel keeps all 3 channels -> split-screen -> canStreamCopy
+            // is false -> the decode/composite/re-encode WebCodecs pipeline runs. This
+            // is the only coverage of the actual compositing path. Skip (not fail)
+            // where High-profile H.264 encode is unavailable - the stream-copy case
+            // above still exercises the mux path everywhere.
+            test.skip(
+                !(await canEncodeHighProfileH264(page)),
+                "WebCodecs High-profile H.264 encode not available on this platform",
+            );
 
-        test.setTimeout(120_000);
-        expect(await visibleCameraOrder(page)).toHaveLength(3);
+            test.setTimeout(120_000);
+            expect(await visibleCameraOrder(page)).toHaveLength(3);
 
-        await page.locator("#export-panel-save-btn").click();
-        await expect(page.locator("#export-panel-done-summary")).toBeVisible({ timeout: 100_000 });
+            await page.locator("#export-panel-save-btn").click();
+            await expect(page.locator("#export-panel-done-summary")).toBeVisible({ timeout: 100_000 });
 
-        const r = await readExportResult(page);
-        expect(r, "re-encode must have written bytes").not.toBeNull();
-        expect(r!.len, "re-encoded MP4 must be non-trivial").toBeGreaterThan(1024);
-        expect(r!.ftyp).toBe(true);
-        expect(r!.moov).toBe(true);
-        expect(r!.mdat).toBe(true);
-        // GPMF on the re-encode path: the worker relays its captured moov and the
-        // track is written into the still-open output by the before-commit hook
-        // (transcode-shim.ts), a different wiring from the stream-copy tests.
-        expect(r!.gpmd, "GPMF track must inject on the re-encode path too").toBe(true);
-        // Audio survives the re-encode: the 70mai source is AAC, so the pipeline
-        // stream-copies its packets through the compositing export with NO audio
-        // encoder (the codec-stripped-Chromium fix). A regression here = silent clip.
-        expect(r!.soun, "audio (AAC passthrough) must survive the re-encode export").toBe(true);
-        await expectEncoderDiagnostics(page, "split transcode done");
-    });
+            const r = await readExportResult(page);
+            expect(r, "re-encode must have written bytes").not.toBeNull();
+            expect(r!.len, "re-encoded MP4 must be non-trivial").toBeGreaterThan(1024);
+            expect(r!.ftyp).toBe(true);
+            expect(r!.moov).toBe(true);
+            expect(r!.mdat).toBe(true);
+            // GPMF on the re-encode path: the worker relays its captured moov and the
+            // track is written into the still-open output by the before-commit hook
+            // (transcode-shim.ts), a different wiring from the stream-copy tests.
+            expect(r!.gpmd, "GPMF track must inject on the re-encode path too").toBe(true);
+            // Audio survives the re-encode: the 70mai source is AAC, so the pipeline
+            // stream-copies its packets through the compositing export with NO audio
+            // encoder (the codec-stripped-Chromium fix). A regression here = silent clip.
+            expect(r!.soun, "audio (AAC passthrough) must survive the re-encode export").toBe(true);
+            await expectEncoderDiagnostics(page, "split transcode done");
+        },
+    );
 
-    test("re-encode transfers rendered map frames through reverse worker RPC", async ({ page, browserName }) => {
-        test.skip(browserName === "firefox", "Firefox WebCodecs H.264 encode is broken (Bugzilla 1918769)");
+    reencodeTest("re-encode transfers rendered map frames through reverse worker RPC", async ({ page }) => {
         test.skip(!(await canEncodeHighProfileH264(page)), "H.264 encode unavailable");
         test.setTimeout(120_000);
         await showOnlyCameras(page, ["front"]);
@@ -270,13 +272,12 @@ test.describe("export run", () => {
         expect(await page.locator("#export-map-snapshot-host").count()).toBeLessThanOrEqual(1);
     });
 
-    test("re-encode single channel takes the composite-free path", async ({ page, browserName }) => {
+    reencodeTest("re-encode single channel takes the composite-free path", async ({ page }) => {
         // One channel, source dimensions, no overlays, no watermark: nothing is
         // painted over the video, so the pipeline hands decoded frames straight to
         // the encoder instead of routing them through the composition canvas. The
         // only coverage of that branch - a source whose frames the encoder rejects
         // (or silently mis-renders) would otherwise ship a broken file.
-        test.skip(browserName === "firefox", "Firefox WebCodecs H.264 encode is broken (Bugzilla 1918769)");
         test.skip(
             !(await canEncodeHighProfileH264(page)),
             "WebCodecs High-profile H.264 encode not available on this platform",
@@ -495,8 +496,7 @@ test.describe("export run (the destination goes away)", () => {
         await expect(page.locator("#export-panel-save-btn")).toBeFocused();
     });
 
-    test("re-encode: the failure keeps its class across the worker bridge", async ({ page, browserName }) => {
-        test.skip(browserName === "firefox", "Firefox WebCodecs H.264 encode is broken (Bugzilla 1918769)");
+    reencodeTest("re-encode: the failure keeps its class across the worker bridge", async ({ page }) => {
         test.setTimeout(120_000);
         // Fail the first write. A byte threshold would not do: the muxer buffers
         // into 4 MiB chunks, so a short clip reaches the destination as a single
@@ -560,19 +560,13 @@ test.describe("export run (in-memory, no native FSA)", () => {
         expect(r!.soun, "audio must be copied into the in-memory stream-copy export").toBe(true);
     });
 
-    test("re-encode buffers in memory and injects GPMF into the open in-memory output", async ({
-        page,
-        browserName,
-    }) => {
+    reencodeTest("re-encode buffers in memory and injects GPMF into the open in-memory output", async ({ page }) => {
         // The only end-to-end coverage of this wiring: worker mux ->
         // createWorkerWritableProxy (deferred commit) -> before-commit hook with
         // the moov the worker captured -> injectGpmdTrackIntoOpen on the
         // InMemoryMuxWritable -> commit -> takeDownloadBlob. The re-open fallback
         // (no captured moov: getFile snapshot + findMoovInFile) has unit coverage
         // only. Keep all 3 channels -> split-screen -> re-encode.
-        // Firefox: H.264 encode is broken (Bugzilla 1918769); skip Gecko explicitly
-        // (the probe below can't detect it - isConfigSupported lies).
-        test.skip(browserName === "firefox", "Firefox WebCodecs H.264 encode is broken (Bugzilla 1918769)");
         test.skip(
             !(await canEncodeHighProfileH264(page)),
             "WebCodecs High-profile H.264 encode not available on this platform",

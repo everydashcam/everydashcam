@@ -16,10 +16,8 @@ Configuration belongs in GitHub Actions. The workflow `env:` blocks and
 
 - `CLOUDFLARE_API_TOKEN` needs Cloudflare Pages: Edit; it and
   `CLOUDFLARE_ACCOUNT_ID` are Actions secrets. Deploy jobs skip without them.
-- Production and staging use separate Sentry DSNs/projects. An absent DSN
-  compiles reporting out. Source-map upload is bounded and non-fatal; hosted
-  DevTools maps are published independently and excluded from PWA precache.
-  Portable omits maps.
+- Hosted builds publish public source maps for DevTools and exclude them from
+  PWA precache. Portable omits maps.
 - IndexNow key storage, rotation and post-deploy submission follow
   [SEO](seo.md#indexnow).
 - Regional builds must use the same source revision and regional map. Validate

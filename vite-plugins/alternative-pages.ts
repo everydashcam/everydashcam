@@ -169,7 +169,7 @@ const ALTERNATIVES: Competitor[] = [
                 ctaPrimary: "Open your recordings",
             },
             ru: {
-                title: "Альтернатива Dashcam Viewer — в браузере | everydashcam",
+                title: "Бесплатная альтернатива Dashcam Viewer | everydashcam",
                 metaDescription:
                     "Бесплатная альтернатива Dashcam Viewer в браузере: карта GPS, график скорости, синхронные камеры и локальная обработка без установки.",
                 ogTitle: "Бесплатная альтернатива Dashcam Viewer — в браузере",
@@ -365,9 +365,9 @@ const ALTERNATIVES: Competitor[] = [
         officialUrl: "https://goprotelemetryextractor.com/telemetry-overlay-gps-video-sensors",
         locales: {
             en: {
-                title: "Telemetry Overlay alternative for dashcam video | everydashcam",
+                title: "Free Telemetry Overlay Alternative — Dashcam | everydashcam",
                 metaDescription:
-                    "Review dashcam GPS and export a simple speed/map overlay in your browser. A free alternative for quick jobs, with no install or upload.",
+                    "Free Telemetry Overlay alternative for dashcam video: read GPS, view route and speed, and export a simple overlay in your browser. No install or upload.",
                 ogTitle: "Free Telemetry Overlay alternative for dashcam footage",
                 ogDescription:
                     "Telemetry Overlay is a paid desktop overlay tool. For dashcam footage, everydashcam reads the GPS and burns a speed/map overlay free, in your browser.",
@@ -375,7 +375,7 @@ const ALTERNATIVES: Competitor[] = [
                 lead: "Telemetry Overlay is a powerful, paid desktop tool for burning gauges onto action-cam video. If your footage is from a dashcam and you just want to see the route, speed and G-force — and maybe burn a simple speed-and-map overlay — everydashcam does that free, in your browser, reading the GPS straight off the card. No license, no install. For deep gauge production, Telemetry Overlay is still the more capable tool.",
                 cardHint: "Paid desktop overlay tool; everydashcam reads dashcam GPS free in the browser",
                 whatItIs:
-                    "Telemetry Overlay by Goprotelemetryextractor is a paid desktop app for Windows, macOS and Linux. It combines video with telemetry from action cameras and external files such as GPX, FIT and NMEA, offers hundreds of customizable gauges, and exports a rendered result. The official trial lasts three days and adds a watermark. It is a production tool for building overlays; everydashcam is an interactive viewer and simple clip exporter.",
+                    "Telemetry Overlay (by GoPro Telemetry Extractor) is a paid desktop app for Windows, macOS and Linux. It combines video with telemetry from action cameras and external files such as GPX, FIT and NMEA, offers hundreds of customizable gauges, and exports a rendered result. The official trial lasts three days and adds a watermark. It is a production tool for building overlays; everydashcam is an interactive viewer and simple clip exporter.",
                 comparisonIntro:
                     "Telemetry Overlay goes deeper on gauges. Here's where a free browser tool has the edge for dashcam footage specifically.",
                 compareRows: [
@@ -406,9 +406,9 @@ const ALTERNATIVES: Competitor[] = [
                 ctaPrimary: "Open your recordings",
             },
             ru: {
-                title: "Альтернатива Telemetry Overlay для регистратора | everydashcam",
+                title: "Бесплатная альтернатива Telemetry Overlay | everydashcam",
                 metaDescription:
-                    "Просматривай GPS регистратора и добавляй простой оверлей скорости и карты в браузере. Бесплатно, без установки и загрузки.",
+                    "Бесплатная альтернатива Telemetry Overlay для регистратора: просмотр GPS и простой оверлей скорости и карты в браузере. Без установки и загрузки.",
                 ogTitle: "Бесплатная альтернатива Telemetry Overlay для регистратора",
                 ogDescription:
                     "Telemetry Overlay — платная десктоп-программа для оверлеев. Для записей регистратора everydashcam читает GPS и наносит оверлей скорости/карты бесплатно, в браузере.",
@@ -417,7 +417,7 @@ const ALTERNATIVES: Competitor[] = [
                 cardHint:
                     "Платная десктоп-программа оверлеев; everydashcam читает GPS регистратора бесплатно в браузере",
                 whatItIs:
-                    "Telemetry Overlay от Goprotelemetryextractor — платное приложение для Windows, macOS и Linux. Оно совмещает видео с телеметрией экшн-камер и внешними файлами GPX, FIT и NMEA, предлагает сотни настраиваемых индикаторов и экспортирует готовое видео. Официальная пробная версия работает три дня и добавляет водяной знак. Это инструмент для создания видео с наложенными данными; everydashcam — интерактивный плеер с простым экспортом фрагментов.",
+                    "Telemetry Overlay (от GoPro Telemetry Extractor) — платное приложение для Windows, macOS и Linux. Оно совмещает видео с телеметрией экшн-камер и внешними файлами GPX, FIT и NMEA, предлагает сотни настраиваемых индикаторов и экспортирует готовое видео. Официальная пробная версия работает три дня и добавляет водяной знак. Это инструмент для создания видео с наложенными данными; everydashcam — интерактивный плеер с простым экспортом фрагментов.",
                 comparisonIntro:
                     "Telemetry Overlay предлагает больше индикаторов и настроек. Вот где у бесплатного браузерного инструмента преимущество именно для записей регистратора.",
                 compareRows: [

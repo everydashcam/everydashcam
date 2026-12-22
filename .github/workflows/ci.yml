@@ -232,16 +232,9 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - name: Verify source-map upload tooling
-        run: node_modules/.bin/sentry-cli sourcemaps upload --help
-      # Exercise instrumentation and debug-ID injection without uploading maps.
-      - name: Build with hosted instrumentation
+      - name: Build staging noindex profile
         env:
           VITE_NO_INDEX: "1"
-          VITE_SENTRY_DSN: "https://public@example.invalid/1"
-          SENTRY_AUTH_TOKEN: "synthetic-ci-token"
-          SENTRY_ORG: "synthetic-ci"
-          SENTRY_PROJECT: "synthetic-ci"
         run: npm run build
       - name: Build and test synthetic mirror profile
         env:

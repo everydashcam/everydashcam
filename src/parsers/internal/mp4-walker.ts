@@ -677,6 +677,38 @@ export function readFirstSampleEntry(dv: DataView, trak: Box): SampleEntry | nul
     return null;
 }
 
+/**
+ * Resolves a single 0-based sample entry without materialising the complete
+ * sample table. Walks chunks until the one covering `sampleIndex`, then sums
+ * only preceding sample sizes inside that chunk. Returns null when out of
+ * range or corrupt.
+ */
+export function readSampleEntryAt(dv: DataView, trak: Box, sampleIndex: number): SampleEntry | null {
+    if (!Number.isInteger(sampleIndex) || sampleIndex < 0) return null;
+    const layout = readSampleLayout(dv, trak);
+    if (!layout) return null;
+
+    for (const chunk of layout.chunks) {
+        if (sampleIndex < chunk.firstSample + chunk.sampleCount) {
+            const localIndex = sampleIndex - chunk.firstSample;
+            let intraChunkOffset = 0;
+            if (layout.sizes.fixed !== null) {
+                intraChunkOffset = localIndex * layout.sizes.fixed;
+            } else {
+                for (let s = 0; s < localIndex; s++) {
+                    intraChunkOffset += layout.sizes.at(chunk.firstSample + s);
+                }
+            }
+            return {
+                offset: chunk.offset + intraChunkOffset,
+                size: layout.sizes.at(sampleIndex),
+                index: sampleIndex + 1,
+            };
+        }
+    }
+    return null;
+}
+
 interface SampleChunk {
     offset: number;
     firstSample: number;

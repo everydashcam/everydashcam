@@ -21,6 +21,7 @@ import {
     readHandlerType,
     readChunkByteRanges,
     readFirstSampleEntry,
+    readSampleEntryAt,
     readSampleTable,
     readSampleDurationsInTicks,
     readSampleStartsInTicks,
@@ -576,6 +577,51 @@ describe("readFirstSampleEntry", () => {
         const { dv, trak } = trakWithSampleTable(stco, stsc, stsz);
         expect(() => readFirstSampleEntry(dv, trak)).not.toThrow();
         expect(readFirstSampleEntry(dv, trak)).toBeNull();
+    });
+});
+
+describe("readSampleEntryAt", () => {
+    it.each(["stco", "co64"])("matches readSampleTable for every index across %s chunk runs", (format) => {
+        const offsets = [1000, 2000, 3000, 4000, 5000, 6000];
+        const chunkOffsets = box(
+            format,
+            u32be(0, offsets.length, ...offsets.flatMap((offset) => (format === "co64" ? [1, offset] : [offset]))),
+        );
+        const stsc = box("stsc", u32be(0, 4, 1, 0, 1, 2, 2, 1, 4, 0, 1, 5, 3, 1));
+        const stsz = box("stsz", u32be(0, 0, 6, 7, 0, 9, 11, 13, 17));
+        const { dv, trak } = trakWithSampleTable(chunkOffsets, stsc, stsz);
+
+        const expected = readSampleTable(dv, trak)!;
+        for (let i = 0; i < expected.length; i++) {
+            expect(readSampleEntryAt(dv, trak, i), `${format} sample ${i}`).toEqual(expected[i]);
+        }
+        expect(readSampleEntryAt(dv, trak, expected.length)).toBeNull();
+        expect(readSampleEntryAt(dv, trak, -1)).toBeNull();
+        expect(readSampleEntryAt(dv, trak, 1.5)).toBeNull();
+        expect(readSampleEntryAt(dv, trak, Number.NaN)).toBeNull();
+    });
+
+    it("computes offsets directly for fixed-size samples across chunks", () => {
+        const stco = box("stco", u32be(0, 2, 1000, 5000));
+        const stsc = box("stsc", u32be(0, 1, 1, 3, 1));
+        const stsz = box("stsz", u32be(0, 16, 5));
+        const { dv, trak } = trakWithSampleTable(stco, stsc, stsz);
+
+        expect(readSampleEntryAt(dv, trak, 0)).toEqual({ offset: 1000, size: 16, index: 1 });
+        expect(readSampleEntryAt(dv, trak, 2)).toEqual({ offset: 1032, size: 16, index: 3 });
+        expect(readSampleEntryAt(dv, trak, 3)).toEqual({ offset: 5000, size: 16, index: 4 });
+        expect(readSampleEntryAt(dv, trak, 4)).toEqual({ offset: 5016, size: 16, index: 5 });
+        expect(readSampleEntryAt(dv, trak, 5)).toBeNull();
+    });
+
+    it("returns null instead of throwing on corrupt or truncated sample tables", () => {
+        const stco = box("stco", u32be(0, 2, 1000));
+        const co64 = box("co64", u32be(0, 1, 0, 2000));
+        const stsc = box("stsc", u32be(0, 1, 1, 1, 1));
+        const stsz = box("stsz", u32be(0, 1, 1));
+        const { dv, trak } = trakWithSampleTable(stco, co64, stsc, stsz);
+        expect(() => readSampleEntryAt(dv, trak, 0)).not.toThrow();
+        expect(readSampleEntryAt(dv, trak, 0)).toBeNull();
     });
 });
 

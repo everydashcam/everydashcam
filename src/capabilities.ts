@@ -242,8 +242,8 @@ export function probeWebGL(): boolean {
         const gl = document.createElement("canvas").getContext("webgl2");
         if (gl == null) return false;
         // Creating a context is NOT enough. Some Windows/ANGLE setups and software
-        // fallbacks hand back a context that then fails to COMPILE shaders - Sentry
-        // caught "Could not compile fragment shader" thrown from MapLibre's very
+        // fallbacks hand back a context that then fails to COMPILE shaders -
+        // "Could not compile fragment shader" thrown from MapLibre's very
         // first render (the trivial background layer), AFTER this probe passed and
         // the map was built, so it surfaced as an uncaught rAF crash instead of the
         // graceful "no map" degradation. A driver that cannot compile+link a minimal

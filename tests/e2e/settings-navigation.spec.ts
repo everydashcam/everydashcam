@@ -1,4 +1,4 @@
-import { expect, gotoApp, presetLocalStorage, test } from "./_fixtures.js";
+import { expect, gotoApp, loadTrip, presetLocalStorage, SAMPLE_NOGPS, test } from "./_fixtures.js";
 
 for (const [name, width, height] of [
     ["desktop", 1280, 900],
@@ -55,6 +55,25 @@ for (const [name, width, height] of [
         });
     });
 }
+
+test("opens the localized privacy policy from settings without leaving the trip", async ({ page }) => {
+    await presetLocalStorage(page);
+    await gotoApp(page, "ru");
+    await loadTrip(page, SAMPLE_NOGPS);
+    await expect(page.locator("#landing")).toHaveCount(0);
+    await page.locator("#settings-btn").click();
+    const modal = page.locator("#settings-modal");
+    await modal.getByRole("link", { name: "О приложении и диагностика" }).click();
+    const policy = modal.getByRole("link", { name: "Политика конфиденциальности" });
+    await expect(policy).toBeInViewport();
+    const popup = page.waitForEvent("popup");
+    await policy.click();
+    const documentPage = await popup;
+    await expect(documentPage).toHaveURL(new URL("/ru/privacy/", page.url()).href);
+    await expect(documentPage.getByRole("heading", { level: 1 })).toHaveText("Политика конфиденциальности");
+    await documentPage.close();
+    await expect(modal).toBeVisible();
+});
 
 test("reaches the last settings section on a short landscape screen", async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 390 });

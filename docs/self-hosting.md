@@ -37,10 +37,11 @@ The recorder does not run the application, and formatting the card erases the
 HTML along with its other files.
 
 The portable edition includes playback, GPS, charts, notes, manual blur and
-clip export. Automatic face/plate detection, object following, PWA installation,
-analytics and remote crash reporting are omitted. Editing and export still
-depend on the browser's media capabilities; the app explains unavailable
-features. The direct-file workflow has been verified in desktop Chromium.
+clip export. Automatic face/plate detection, object following, automatic
+volume, PWA installation and analytics are omitted.
+Editing and export still depend on the browser's media capabilities; the app
+explains unavailable features. The direct-file workflow has been verified in
+desktop Chromium.
 Native save dialogs and direct file opening in Firefox, Safari and mobile
 browsers have not been verified.
 
@@ -95,8 +96,7 @@ so files left over from an older release cannot remain in the installation.
 
 The release archives are built from the same tagged commit as the official
 release. They are a separate, environment-free build without the hosted site's
-analytics or optional crash reporting. At runtime, they only contact the map
-tile service.
+analytics. At runtime, they only contact the map tile service.
 
 ### Verify a downloaded release
 
@@ -194,8 +194,8 @@ browser build. Portable builds do not read `.env` files. Without this variable,
 the other map providers remain available. Yandex is a viewer option; video
 export uses the other providers.
 
-All environment variables are optional and documented in `.env.example`. With
-none set, crash reporting is left out of the build. The build only needs network
+All environment variables are optional and documented in `.env.example`.
+The build only needs network
 access to install npm packages; fonts and map styles are already in the
 repository. A source archive without Git history also builds successfully, but
 omits version and page-modification metadata.

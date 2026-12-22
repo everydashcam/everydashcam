@@ -12,11 +12,10 @@
 # WITHOUT promoting or publishing a release - a dry-run for the artifact
 # pipeline.
 #
-# The build intentionally gets no VITE_*/SENTRY_* env: the published zip ships
-# with analytics and crash reporting compiled out (the tree-shake contract in
-# .env.example) - same env-less build ci.yml gates on every push, except for
-# META_CSP=1: the artifact targets header-less hosts such as `npx serve`,
-# so the CSP ships as a <meta> tag (vite-plugins/csp-hash.ts);
+# The build intentionally gets no hosted VITE_* env: the published zip ships
+# without hosted keys or analytics (same env-less build ci.yml gates on every
+# push), except for META_CSP=1: the artifact targets header-less hosts such as
+# `npx serve`, so the CSP ships as a <meta> tag (vite-plugins/csp-hash.ts);
 # artifact tests run under the same flag and assert that flavor.
 # The e2e suite already gated this code on its way into main.
 
@@ -145,9 +144,9 @@ jobs:
           fi
 
   # Production deploy: a SECOND build, separate from the artifact one below -
-  # the site build carries the production env (Sentry crash reporting + source
-  # maps, the IndexNow key file), the artifact build stays env-less by
-  # contract. wrangler uploads dist/ as a deployment
+  # the site build carries the production env (Yandex key, regional SEO config,
+  # IndexNow key file), the artifact build stays env-less by contract.
+  # wrangler uploads dist/ as a deployment
   # of `release` - the Pages project's production branch, which is what makes
   # this THE production deploy (git plays no part - docs/deploy.md,
   # "Deployment pipeline"). Forks without CF secrets
@@ -205,31 +204,9 @@ jobs:
           # unset keeps the historical single-origin build unchanged.
           SEO_MIRROR_CONFIG: ${{ secrets.SEO_MIRROR_CONFIG }}
           SEO_CUTOVER: ${{ vars.SEO_CUTOVER }}
-          VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN }}
           VITE_YANDEX_TILES_API_KEY: ${{ secrets.VITE_YANDEX_TILES_API_KEY }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
-          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
           INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
         run: npm run build
-
-      # Source-map upload is optional diagnostics. Bound it separately so a
-      # Sentry API outage cannot consume the production deploy's job timeout.
-      - name: Upload source maps to Sentry
-        if: steps.gate.outputs.deploy == 'true'
-        continue-on-error: true
-        timeout-minutes: 2
-        env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
-          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
-        run: |
-          if [ -z "${SENTRY_AUTH_TOKEN}" ] || [ -z "${SENTRY_ORG}" ] || [ -z "${SENTRY_PROJECT}" ]; then
-            echo "::notice::Sentry source-map upload is not configured, skipping"
-            exit 0
-          fi
-          release="$(git describe --tags --exact-match HEAD 2>/dev/null || git rev-parse --short HEAD)"
-          npx --no-install sentry-cli sourcemaps upload --release="${release}" dist
 
       - name: Retain the previous deployment's immutable assets
         if: steps.gate.outputs.deploy == 'true'

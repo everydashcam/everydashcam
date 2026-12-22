@@ -29,7 +29,6 @@ import { syncCameraFlips } from "./player-camera-flip.js";
 
 import { t } from "../i18n/index.js";
 import { createLogger } from "../log.js";
-import { captureSentryMessage } from "../sentry.js";
 import { emitLifecycle } from "../perf.js";
 import type { Channel } from "../parsers/types.js";
 import { PerFileMseBackend } from "../per-file-mse.js";
@@ -124,6 +123,7 @@ import {
     isSpeedMenuOpen,
     syncSpeedButton,
 } from "./player-speed.js";
+import { initAutoVolume, resetAutoVolumeForTrip, routeElementAudio } from "./auto-volume.js";
 import { initPlayerVolume, syncMuteButton, toggleMuted } from "./player-volume.js";
 import { holdTripPreviews, setPreviewPlaybackActive } from "./trip-preview.js";
 import { clearOpeningTrip, renderTrips, syncActiveTripHighlight, updateActiveFrameHighlight } from "./sidebar.js";
@@ -755,6 +755,7 @@ export function playFrame(
     if (tripChanged) resetVideoZoom();
 
     if (tripChanged) {
+        resetAutoVolumeForTrip();
         // Reset the composition for the new trip. Crops always reset (a crop in
         // fractions of the previous trip's frames would land wrong here), and
         // the audio follows the main camera again. Multi-camera trips restore
@@ -1158,21 +1159,20 @@ function retryPlaybackCandidate(cand: VideoCandidate, ch: Channel): void {
 }
 
 /** Retry a transient failure once, then offer an explicit retry without
- * changing source capabilities. Returns true only for a newly surfaced failure
- * worth reporting; recovery, damaged tails and stale events stay as breadcrumbs. */
+ * changing source capabilities. */
 function handleRuntimeDecodeFailure(
     cand: VideoCandidate,
     ch: Channel,
     recoverable: boolean,
     reason: string,
     position = playbackRetryPosition(channelPlayers[ch]),
-): boolean {
+): void {
     const v = channelPlayers[ch];
-    if (!cand.canPlay || runtimePlaybackFailures.has(cand) || recoveringCandidates.has(cand)) return false;
-    if (videoAttachedFile.get(v) !== cand.file) return false;
+    if (!cand.canPlay || runtimePlaybackFailures.has(cand) || recoveringCandidates.has(cand)) return;
+    if (videoAttachedFile.get(v) !== cand.file) return;
     if (!recoverable) {
         markCandidateUnplayable(cand, ch);
-        return true;
+        return;
     }
     const isMaster = v === activePlayer();
     if (isClipTailFailure(position.offsetSec, cand.durationSec)) {
@@ -1211,14 +1211,14 @@ function handleRuntimeDecodeFailure(
                 updatePlayerProgressUi();
             }
         }
-        return false;
+        return;
     }
     const used = decodeRetryCount.get(cand) ?? 0;
     if (used < MAX_DECODE_RETRIES) {
         decodeRetryCount.set(cand, used + 1);
         log.warn("transient decode failure, re-attaching camera", { file: cand.file.name, channel: ch, reason });
         void restartCandidate(cand, ch, position);
-        return false;
+        return;
     }
     log.warn("transient decode failure exhausted retries", { file: cand.file.name, channel: ch, reason });
     runtimePlaybackFailures.set(cand, position);
@@ -1227,7 +1227,6 @@ function handleRuntimeDecodeFailure(
     const af = activeFrame();
     if (af) applyTileLayoutRoles(af.frame, effectiveMasterChannel());
     if (isMaster) showRuntimePlaybackFailure(cand, ch);
-    return true;
 }
 
 /**
@@ -1240,13 +1239,7 @@ function onBackendError(cand: VideoCandidate, ch: Channel, reason: string): void
     if (!cand.canPlay) return; // already marked - no re-render needed
     const recoverable = !reason.startsWith("mime-not-supported");
     log.warn("per-file mse backend failed", { file: cand.file.name, channel: ch, reason, recoverable });
-    if (handleRuntimeDecodeFailure(cand, ch, recoverable, reason)) {
-        captureSentryMessage("video backend failed", {
-            level: "warning",
-            fingerprint: ["mse_backend_fail", reason],
-            tags: { feature: "playback", backend: "mse", reason, codec: cand.codec ?? "unknown" },
-        });
-    }
+    handleRuntimeDecodeFailure(cand, ch, recoverable, reason);
 }
 
 /**
@@ -1910,7 +1903,7 @@ function syncAudioRouting(): void {
 function routeChannelAudio(v: HTMLVideoElement, ch: Channel, source: Channel = playbackAudioChannel()): void {
     const isAudioSource = ch === source;
     v.muted = !isAudioSource || state.preferredMuted;
-    v.volume = isAudioSource ? state.preferredVolume : 0;
+    routeElementAudio(v, isAudioSource ? state.preferredVolume : 0, [channelPlayers[ch], preloadPlayer(ch)]);
 }
 
 // Proxy master commands to slaves. Listener is on the active <video>; we duplicate the action
@@ -2494,6 +2487,7 @@ export function initPlayer(): void {
         }
     });
 
+    initAutoVolume({ applyAudioRouting: syncAudioRouting });
     initPlayerVolume({ applyAudioRouting: syncAudioRouting });
 
     initPlayerZoom();
@@ -2655,22 +2649,13 @@ export function initPlayer(): void {
             // under preview contention) -> retry; SRC_NOT_SUPPORTED(4) is a genuine
             // codec rejection -> permanent overlay.
             if (err.code === MediaError.MEDIA_ERR_DECODE || err.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED) {
-                const backend = state.channelBackends[ch] ? "mse" : "native";
-                const failed = handleRuntimeDecodeFailure(
+                handleRuntimeDecodeFailure(
                     cand,
                     ch,
                     err.code === MediaError.MEDIA_ERR_DECODE,
                     `native-mediaerror-${err.code}`,
                     position,
                 );
-                if (failed) {
-                    captureSentryMessage("video decode failed", {
-                        level: "warning",
-                        fingerprint: ["video_decode_error", String(err.code), cand.codec ?? "unknown"],
-                        tags: { feature: "playback", backend, code: String(err.code), codec: cand.codec ?? "unknown" },
-                        extra: { mediaErrorMessage: err.message },
-                    });
-                }
             }
         }),
     );
@@ -2731,14 +2716,7 @@ export function initPlayer(): void {
                 codec: cand.codec,
                 codecString: cand.videoCodecString,
             });
-            if (handleRuntimeDecodeFailure(cand, ch, false, "native-video-track-skipped")) {
-                captureSentryMessage("video track not decodable", {
-                    level: "warning",
-                    fingerprint: ["video_track_skipped", cand.codec],
-                    tags: { feature: "playback", backend: "native", codec: cand.codec },
-                    extra: { codecString: cand.videoCodecString },
-                });
-            }
+            handleRuntimeDecodeFailure(cand, ch, false, "native-video-track-skipped");
         }),
     );
 

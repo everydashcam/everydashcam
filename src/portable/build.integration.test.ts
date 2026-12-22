@@ -58,12 +58,10 @@ it("produces identical public bytes with unrelated hosted configuration present"
             {
                 NODE_ENV: "development",
                 VITE_USER_NODE_ENV: "development",
-                VITE_SENTRY_DSN: "https://synthetic@example.invalid/1",
                 VITE_YANDEX_TILES_API_KEY: "synthetic-private-key",
                 VITE_DEFAULT_MAP_PROVIDER: "yandex",
                 SEO_DEPLOYMENT_PROFILE: "mirror",
                 SEO_MIRROR_CONFIG: "synthetic-invalid-configuration",
-                SENTRY_AUTH_TOKEN: "synthetic-token",
             },
         ],
     ] as const) {
@@ -79,7 +77,6 @@ it("produces identical public bytes with unrelated hosted configuration present"
     ).toBe(true);
     expect(html.includes('href="/ru/add-my-camera/"'), "camera help resolves outside the file origin").toBe(false);
     for (const content of [outer, html]) {
-        expect(content).not.toContain("example.invalid");
         expect(content).not.toContain("synthetic-private-key");
     }
     expect(html).not.toContain('id="lang-toggle"');
@@ -102,7 +99,6 @@ it("embeds the explicit portable inputs and preserves literal custom URL charact
             PORTABLE_YANDEX_TILES_API_KEY: `  ${key}  `,
             VITE_YANDEX_TILES_API_KEY: "synthetic-hosted-key",
             VITE_DEFAULT_MAP_PROVIDER: "yandex",
-            VITE_SENTRY_DSN: "https://synthetic@example.invalid/1",
         },
         fullVersionUrl,
     );
@@ -118,7 +114,6 @@ it("embeds the explicit portable inputs and preserves literal custom URL charact
         );
         expect(content).not.toContain("__PORTABLE_FULL_VERSION_URL__");
         expect(content).not.toContain("synthetic-hosted-key");
-        expect(content).not.toContain("example.invalid");
         expect(content).toMatch(/img-src[^;]+https:\/\/tiles\.api-maps\.yandex\.ru/);
         expect(content).toMatch(/connect-src[^;]+https:\/\/tiles\.api-maps\.yandex\.ru/);
     }

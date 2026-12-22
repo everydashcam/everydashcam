@@ -400,8 +400,6 @@ export class PerFileMseBackend {
             });
             this.client = createTypedWorkerClient<PerFileMseWorkerContract>(worker, {
                 name: "per-file-mse",
-                // Playback reports only after its retry/tail recovery fails.
-                reportIdleCrash: false,
                 onCrash: () => this.fail("worker-crashed"),
                 onNotification: (msg) => this.onWorkerNotification(msg),
             });

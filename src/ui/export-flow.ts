@@ -42,7 +42,6 @@ import { recordsHaveGps } from "../parser.js";
 import { t, getCurrentLang, getDateLocale, type Lang } from "../i18n/index.js";
 import type { I18nKey } from "../i18n/keys.js";
 import { createLogger } from "../log.js";
-import { captureSentryException } from "../sentry.js";
 import { aspectRatio, ensureEven, type CapturedMoovBytes } from "../transcode/types.js";
 import type {
     AspectId,
@@ -71,7 +70,6 @@ import { anyRegionOnChannels, cloneBlurRegions, type BlurRegion } from "../blur-
 
 import { isAllocationFailure } from "./allocation-failure.js";
 import { isDestinationLostError, isSinkFailure, tagSinkFailures } from "./destination-error.js";
-import { isMediabunnyReadAssert } from "./mediabunny-read-assert.js";
 import { isQuotaExceededError } from "./quota-error.js";
 import { isSourceReadError } from "../source-read-error.js";
 import { channelPlayers, dom } from "./dom.js";
@@ -1192,15 +1190,6 @@ async function runExportFlowInner(hooks: ExportFlowHooks): Promise<void> {
     // let, not const: the detection pre-pass below can settle a pessimistic
     // "assume blur" gate into a fresh empty result, re-enabling stream-copy.
     let streamCopy = initiallyStreamCopy;
-    const exportStartedAt = performance.now();
-    let lastProgress: TranscodeProgress | null = null;
-    const onTranscodeProgress = (progress: TranscodeProgress): void => {
-        lastProgress = { ...progress };
-        hooks.onProgress(progress);
-    };
-    // Capture counts before awaits can change the active trip. No filenames,
-    // coordinates or recording dates belong in the export diagnostic.
-    const segmentCounts = channelOrder.map((ch) => sliceTripChannelForRange(trip, ch, startTripSec, endTripSec).length);
 
     hooks.onInProgress(true);
     void acquireExportWakeLock();
@@ -1532,7 +1521,7 @@ async function runExportFlowInner(hooks: ExportFlowHooks): Promise<void> {
                         },
                         writable,
                         signal: activeExportController.signal,
-                        onProgress: onTranscodeProgress,
+                        onProgress: hooks.onProgress,
                         resolveHardwareAcceleration,
                         // The final disk-commit flush is opaque (no progress events) -
                         // sweep an indeterminate bar for its duration, like stream-copy.
@@ -1565,7 +1554,7 @@ async function runExportFlowInner(hooks: ExportFlowHooks): Promise<void> {
                         },
                         writable,
                         signal: activeExportController.signal,
-                        onProgress: onTranscodeProgress,
+                        onProgress: hooks.onProgress,
                         resolveHardwareAcceleration,
                         // Same indeterminate-bar bracket as the split path above.
                     },
@@ -1641,54 +1630,6 @@ async function runExportFlowInner(hooks: ExportFlowHooks): Promise<void> {
                           ? "export.error.sourceReadFailed"
                           : "export.error.generic";
         hooks.onError(errorKey);
-        // mediabunny's internal read-orchestrator assert during stream-copy (see
-        // isMediabunnyReadAssert): an upstream-side failure class we want to COUNT
-        // on its own, not bury in the generic bucket. The user still gets the honest
-        // generic failure - we cannot recover the copy and must not mask it as a
-        // "damaged end" partial, since the assert fires on an early read, not a tail.
-        const readAssert = streamCopy && isMediabunnyReadAssert(err);
-        const reason = err instanceof Error ? err.name || "Error" : "unknown";
-        // Where users silently abandon. Capture the RAW exception (not the
-        // friendly key). Recognized buckets (diskFull / tooLargeForMemory) are
-        // expected and high-volume, so collapse each to ONE issue via a custom
-        // fingerprint. The generic bucket keeps Sentry's default stack-based
-        // grouping, so distinct unknown failures (a wedged writable close, a
-        // muxer error, a codec crash) stay separate instead of merging into one
-        // "generic Error" blob.
-        captureSentryException(err, {
-            // Breadcrumbs roll over on long exports; retain the run settings
-            // and last progress on the failure event itself.
-            extra: {
-                export: {
-                    outputWidth: dims.width,
-                    outputHeight: dims.height,
-                    bitrate: streamCopy ? null : reencodeBitrate || desiredBitrate,
-                    frameRate,
-                    durationSec: endTripSec - startTripSec,
-                    speedFactor,
-                    channelCount: channelOrder.length,
-                    segmentCounts,
-                    cameraMode: arrangement.mode,
-                    cameraOverlay: arrangement.allowOverlay,
-                    mapOverlay: !!overlays?.map,
-                    withAudio: streamCopy ? withAudio : reencodeAudio,
-                    deliveryMode,
-                    elapsedMs: Math.round(performance.now() - exportStartedAt),
-                    progress: lastProgress,
-                },
-            },
-            fingerprint: readAssert
-                ? ["export", "stream-copy", "mediabunny-read-assert"]
-                : errorKey === "export.error.generic"
-                  ? undefined
-                  : ["export_failed", errorKey],
-            tags: {
-                error_key: errorKey,
-                reason,
-                stream_copy: String(streamCopy),
-                ...(readAssert ? { read_defect: "mediabunny-read-assert" } : {}),
-            },
-        });
     } finally {
         activeExportController = null;
         hooks.onInProgress(false);

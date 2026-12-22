@@ -146,8 +146,6 @@ export function createWorkerPool(opts: WorkerPoolOptions): WorkerPool {
                 onCrash: (err) => {
                     // Mark the slot empty so next ensureSlot respawns. Pending
                     // requests have already been rejected by the client itself.
-                    // Key is `pool`, not `name`: *name*-keys get masked to "***" by
-                    // the Sentry breadcrumb scrubber (sentry-scrub.ts FILENAME_KEY_RE).
                     log.warn("pool slot crashed, will respawn on next use", {
                         pool: opts.name,
                         idx,

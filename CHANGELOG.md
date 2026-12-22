@@ -7,6 +7,11 @@ User-facing changes, newest first. Dates are when the change landed on
 [beta](https://beta.everydashcam.app); production picks it up with the next
 release tag. Localized texts ship inside the app (the "What's new" panel).
 
+## 2026-12-22
+
+- **Improved:** Sentry is no longer used for error reporting.
+- **New:** “Auto” evens out the volume during playback — thanks, @Crasher-ua!
+
 ## 2026-12-03
 
 - **Improved:** Various performance and reliability improvements.
