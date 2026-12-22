@@ -6,9 +6,28 @@
 // (breaking the dark-theme trail overlay on every trip load). withAlpha expands
 // the shorthand first so the result is always a valid #rrggbbaa.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { withAlpha } from "./theme.js";
+import { refreshThemeColors, themeColors, withAlpha } from "./theme.js";
+
+it("reads the route palette after the stylesheet arrives when startup applies the theme first", () => {
+    const tokens = new Map<string, string>();
+    vi.stubGlobal("document", { documentElement: {} });
+    vi.stubGlobal("getComputedStyle", () => ({ getPropertyValue: (key: string) => tokens.get(key) ?? "" }));
+    try {
+        refreshThemeColors();
+        tokens.set("--dc-track-1", "#1aa7ec");
+        const palette = themeColors();
+        expect(palette.track[0]).toBe("#1aa7ec");
+        expect(themeColors()).toBe(palette);
+
+        tokens.set("--dc-track-1", "#123456");
+        refreshThemeColors();
+        expect(themeColors().track[0]).toBe("#123456");
+    } finally {
+        vi.unstubAllGlobals();
+    }
+});
 
 describe("withAlpha", () => {
     it("expands a 3-digit shorthand before appending alpha (the #000b8 bug)", () => {
