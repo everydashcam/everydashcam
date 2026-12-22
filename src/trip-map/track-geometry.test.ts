@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { driveThrough, packLocalFixes, START_SEC, trackFromFixes, type LocalFix } from "./__fixtures__/tracks.js";
-import { buildTripMapTrack, segmentDistanceSquared, vertexCount } from "./track-geometry.js";
+import { buildTripMapTrack, segmentDistanceSquared, trackGaps, vertexCount } from "./track-geometry.js";
 import { groundMetersPerWorldUnit, worldToLon, worldX, worldY } from "./world.js";
 import { eastForLon, latForNorth, lonForEast } from "./__fixtures__/tracks.js";
 import { trackPositionAt, tripPassesThroughCircle } from "./queries.js";
@@ -17,6 +17,26 @@ function distanceToTrackM(track: ReturnType<typeof trackFromFixes>, fix: LocalFi
     }
     return Math.sqrt(best) * groundMetersPerWorldUnit(y);
 }
+
+describe("trackGaps", () => {
+    it("returns the ends of every gap and nothing for a continuous drive", () => {
+        const first = driveThrough([
+            [0, 0],
+            [1000, 0],
+        ]);
+        expect(trackGaps(trackFromFixes(first))).toEqual([]);
+
+        const resumeSec = first.at(-1)!.unixSeconds + 600;
+        const second = driveThrough([
+            [9000, 0],
+            [9500, 0],
+        ]).map((fix) => ({ ...fix, unixSeconds: fix.unixSeconds - START_SEC + resumeSec }));
+        const gaps = trackGaps(trackFromFixes([...first, ...second]));
+        expect(gaps).toHaveLength(1);
+        expect(eastForLon(worldToLon(gaps[0]![0].x))).toBeCloseTo(1000, 1);
+        expect(eastForLon(worldToLon(gaps[0]![1].x))).toBeCloseTo(9000, 1);
+    });
+});
 
 describe("buildTripMapTrack", () => {
     it("keeps every fix within the simplification tolerance and keeps vertex times", () => {

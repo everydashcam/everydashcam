@@ -90,7 +90,14 @@ import {
     type ProjectedTrack,
 } from "./map-nearest-record.js";
 import { isStreetNameLayer } from "./map-style-preset.js";
-import { addSpeedTrack, removeSpeedTrack, speedTrackOuterWidth } from "./map-track.js";
+import {
+    addSpeedTrack,
+    addSpoofContinuations,
+    removeSpeedTrack,
+    removeSpoofContinuations,
+    speedTrackOuterWidth,
+} from "./map-track.js";
+import { tripGpsSpoofInfo } from "../gps-spoof-trip.js";
 import { buildLucideIcon } from "./icons.js";
 import { mapPositionAt } from "./map-position.js";
 import {
@@ -181,6 +188,8 @@ let trackCumDist: number[] = [];
 let trackTotalDist = 0;
 
 const TRIP_SOURCE_ID = "trip-line";
+// Faded route past a trip edge the GPS spoofing repair left without fixes.
+const SPOOF_CONTINUATION_SOURCE_ID = "trip-line-spoof-continuation";
 const TRAIL_LAYER_SUFFIX = "-trail";
 
 /**
@@ -864,6 +873,7 @@ export function refreshMap(trip: Trip | null, preserveCamera = false): void {
     const trailLayerId = `${TRIP_SOURCE_ID}${TRAIL_LAYER_SUFFIX}`;
     if (map.getLayer(trailLayerId)) map.removeLayer(trailLayerId);
     removeSpeedTrack(map, TRIP_SOURCE_ID);
+    removeSpoofContinuations(map, SPOOF_CONTINUATION_SOURCE_ID);
     if (state.marker) {
         state.marker.remove();
         state.marker = null;
@@ -941,6 +951,13 @@ export function refreshMap(trip: Trip | null, preserveCamera = false): void {
     const trackWidth = 4;
     const beforeId = viewerRadarTheme() ? map.getStyle().layers.find(isStreetNameLayer)?.id : undefined;
     addSpeedTrack(map, { coords, gradient }, { sourceId: TRIP_SOURCE_ID, width: trackWidth, opacity: 0.9, beforeId });
+    if (trip) {
+        addSpoofContinuations(map, tripGpsSpoofInfo(trip)?.continuations ?? [], {
+            sourceId: SPOOF_CONTINUATION_SOURCE_ID,
+            width: trackWidth,
+            beforeId,
+        });
+    }
     // Trail overlay: same geometry, line-gradient is a 4-stop transparent ->
     // dim mask. setTrailProgress() rewrites it on every rAF tick so the un-
     // driven part of the track fades toward the map background. The driven

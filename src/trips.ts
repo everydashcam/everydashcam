@@ -30,6 +30,7 @@ import {
     classifyFilenameTime,
 } from "./parsers/filename/index.js";
 import { analyzeStaleGpsCandidates, type StaleGpsFix, usableCandidateRecords } from "./stale-gps.js";
+import { type GpsSpoofMark, markGpsSpoofCandidates, placeGpsSpoofCandidates, usableCreatedUtc } from "./gps-spoof.js";
 import { estimateTriggerNamedStartOffsets } from "./trigger-named-start.js";
 import { normalizeTripTrackSegments, type TripGpsSource } from "./trip-track-segments.js";
 
@@ -160,6 +161,10 @@ export interface VideoCandidate extends VideoWithRecordingCopies {
     // Raw records stay intact; usableCandidateRecords withholds only the
     // carried-over embedded rows matching this fix.
     staleLeadingFix?: StaleGpsFix;
+    // Set while the user's GPS spoofing repair is on and one of this file's
+    // clocks is spoofed (gps-spoof.ts): the spoofed fixes stop counting and
+    // startUtc may be an estimate placed next to a normal recording.
+    gpsSpoof?: GpsSpoofMark;
     // A filename clock recovered without corroborating UTC from nearby footage.
     hasUncalibratedClock?: boolean;
     // startUtc reads the camera's own clock alone (file name, container stamp
@@ -431,7 +436,7 @@ export interface Trip {
  * "driver usually looks forward" expectation, with fallback in descending order.
  * If none of these channels are present in the frame, pick any available.
  */
-const CHANNEL_PRIORITY: readonly Channel[] = ["front", "rear", "interior", "side"];
+export const CHANNEL_PRIORITY: readonly Channel[] = ["front", "rear", "interior", "side"];
 
 /**
  * Active VideoCandidate in a frame for the requested channel. Falls back through
@@ -3428,7 +3433,9 @@ export function rederiveStartUtcForCandidates(
         return parsed;
     };
     // Before any clock estimate: a clip whose GPS date slipped would otherwise
-    // calibrate a zone a day away from its siblings.
+    // calibrate a zone a day away from its siblings. Spoofed fixes must not
+    // reach that or any estimate below (see usableCandidateRecords).
+    markGpsSpoofCandidates(candidates, memoizedNameTime);
     applyGpsDateSlipCorrections(candidates, memoizedNameTime);
     // Every estimate below reads the filename time as the clip's first frame.
     // A trigger-named clip with trustworthy card mtimes gets its measured start
@@ -3490,7 +3497,7 @@ export function rederiveStartUtcForCandidates(
             // real wall span survives its plausibility checks.
             isTimelapse: c.isTimelapse || canInferTimelapse,
             durationSec: c.durationSec,
-            createdUtc: c.createdUtc,
+            createdUtc: usableCreatedUtc(c, filenameLocal),
             records: usableCandidateRecords(c),
             filenameNaiveSec: filenameLocal !== null ? filenameLocal.getTime() / 1000 : null,
         });
@@ -3521,7 +3528,7 @@ export function rederiveStartUtcForCandidates(
         const derived = deriveStartUtc({
             file: vendorFile,
             fingerprint: c.fingerprint,
-            createdUtc: c.createdUtc,
+            createdUtc: usableCreatedUtc(c, memoizedFilenameTime(vendorFile)),
             durationSec: c.durationSec,
             records: usableCandidateRecords(c),
             fingerprintTz: tzByFingerprint.get(scope) ?? null,
@@ -3649,6 +3656,8 @@ export function rederiveStartUtcForCandidates(
         // seconds). No-op when none.
         reanchorUnsyncedTimes(usableCandidateRecords(c), startUtc, c.wallDurationSec ?? c.durationSec);
     }
+    // Every own start is known: spoofed recordings may now follow their anchors.
+    placeGpsSpoofCandidates(candidates);
 
     // Tripwire for the class of bug where a camera stamps one of its two clocks
     // in local time: no mvhd reading (start, finalize, fleet-TZ) lands the

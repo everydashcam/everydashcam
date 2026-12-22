@@ -1,0 +1,124 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { NOW_MS, REAL_T0, clip, realPosition, realSeconds, spoofSeconds, SPOOF_T0 } from "../__fixtures__/gps-spoof.js";
+import { _resetForTests, markGpsSpoofCandidates, setGpsSpoofRepair, spoofCutoffUnix } from "../gps-spoof.js";
+import { groupTrips, type Trip, type VideoCandidate } from "../trips.js";
+import { spoofLinks } from "./spoof-links.js";
+import { worldToLat, worldToLon } from "./world.js";
+
+const MIN = 60;
+
+afterEach(() => _resetForTests());
+
+const real = (minute: number) =>
+    clip({ name: `A${minute}.MP4`, startUtc: REAL_T0 + minute * MIN, seconds: realSeconds(REAL_T0 + minute * MIN) });
+
+/** A spoofed clip whose file name kept the real start. */
+const spoofed = (minute: number, mode: "normal" | "parking" = "normal") => {
+    const candidate = clip({
+        name: `S${minute}.MP4`,
+        startUtc: REAL_T0 + minute * MIN,
+        seconds: spoofSeconds(SPOOF_T0 + minute * MIN),
+    });
+    candidate.recordingMode = mode;
+    return candidate;
+};
+
+function repaired(candidates: VideoCandidate[]): Trip[] {
+    setGpsSpoofRepair({ cutoffUnix: spoofCutoffUnix(NOW_MS), placements: new Map() });
+    for (const candidate of candidates) candidate.recordingMode ??= "normal";
+    markGpsSpoofCandidates(candidates, () => null);
+    return groupTrips(candidates);
+}
+
+/** Share of the way from the fix at `fromUnix` to the one at `toUnix`. */
+function shareOf(point: { x: number; y: number }, fromUnix: number, toUnix: number): number {
+    const from = realPosition(fromUnix).lon;
+    return (worldToLon(point.x) - from) / (realPosition(toUnix).lon - from);
+}
+
+describe("spoofLinks", () => {
+    it("shares the way between two drives by driving time and puts the parking stop between them", () => {
+        // Three silent driving minutes, two parked, one silent driving minute.
+        const trips = repaired([
+            real(0),
+            spoofed(1),
+            spoofed(2),
+            spoofed(3),
+            spoofed(4, "parking"),
+            spoofed(5, "parking"),
+            spoofed(6),
+            real(7),
+        ]);
+        expect(trips.map((trip) => trip.isParking)).toEqual([false, true, false]);
+        const [drive, parking, next] = trips;
+        const links = spoofLinks(trips);
+        const fromUnix = REAL_T0 + 59;
+        const toUnix = REAL_T0 + 7 * MIN;
+
+        const stop = links.get(parking!)!.stop!;
+        // The last fix is a second before its clip ends: 181 s against 60 s.
+        expect(shareOf(stop, fromUnix, toUnix)).toBeCloseTo(181 / 241, 6);
+        expect(worldToLat(stop.y)).toBeCloseTo(realPosition(fromUnix).lat, 6);
+        const [leaves, arrives] = links.get(drive!)!.after!;
+        expect(shareOf(leaves, fromUnix, toUnix)).toBeCloseTo(0, 6);
+        expect(arrives, "the first drive ends at the stop").toEqual(stop);
+        const [starts, meets] = links.get(next!)!.before!;
+        expect(starts, "the second drive starts at the stop").toEqual(stop);
+        expect(shareOf(meets, fromUnix, toUnix)).toBeCloseTo(1, 6);
+    });
+
+    describe("with the recording mode in the camera key", () => {
+        const withKey = (candidate: VideoCandidate, fingerprint: string) => Object.assign(candidate, { fingerprint });
+        const drive = "viofo|DCIM/Movie|#_F.MP4";
+        const parked = "viofo|DCIM/Movie/Parking|#_PF.MP4";
+        const day = () => [
+            withKey(real(0), drive),
+            withKey(spoofed(1), drive),
+            withKey(spoofed(2, "parking"), parked),
+            withKey(spoofed(3), drive),
+            withKey(real(4), drive),
+        ];
+
+        it("places the parking stop of the only camera", () => {
+            const trips = repaired(day());
+            const parking = trips.find((trip) => trip.isParking)!;
+            expect(spoofLinks(trips).get(parking)?.stop).toBeTruthy();
+        });
+
+        it("does not guess between two cameras", () => {
+            const trips = repaired([...day(), withKey(real(2), "viofo|OTHER/Movie|#_F.MP4")]);
+            const parking = trips.find((trip) => trip.isParking)!;
+            expect(spoofLinks(trips).has(parking)).toBe(false);
+        });
+    });
+
+    it("leaves trips apart after a long unrecorded pause", () => {
+        const trips = repaired([real(0), spoofed(1), spoofed(20), real(21)]);
+        expect(trips).toHaveLength(2);
+        expect(spoofLinks(trips).size).toBe(0);
+    });
+
+    it("leaves trips apart when the link needs an impossible speed", () => {
+        const far = real(4);
+        for (const record of far.records) record.lon += 10;
+        const trips = repaired([real(0), spoofed(1), spoofed(2, "parking"), spoofed(3), far]);
+        expect(trips).toHaveLength(3);
+        expect(spoofLinks(trips).size).toBe(0);
+    });
+
+    it("leaves an ordinary gap around a parking stop open", () => {
+        const silent = (minute: number, mode: "normal" | "parking") => {
+            const candidate = clip({ name: `N${minute}.MP4`, startUtc: REAL_T0 + minute * MIN, seconds: [] });
+            candidate.recordingMode = mode;
+            return candidate;
+        };
+        // Spoofing elsewhere on the card keeps the repair on.
+        const elsewhere = spoofed(600);
+        const trips = repaired([real(0), silent(1, "normal"), silent(2, "parking"), real(3), elsewhere]);
+        expect(spoofLinks(trips).size).toBe(0);
+    });
+
+    it("finds nothing while the repair is off", () => {
+        expect(spoofLinks(groupTrips([real(0), real(1)])).size).toBe(0);
+    });
+});

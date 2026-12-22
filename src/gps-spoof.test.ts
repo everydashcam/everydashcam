@@ -1,0 +1,124 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { NOW_MS, REAL_T0, SPOOF_T0, clip, realSeconds, spoofSeconds } from "./__fixtures__/gps-spoof.js";
+import {
+    _resetForTests,
+    hasSpoofedClock,
+    markGpsSpoofCandidates,
+    placeGpsSpoofCandidates,
+    setGpsSpoofRepair,
+    spoofCutoffUnix,
+} from "./gps-spoof.js";
+import { usableCandidateRecords } from "./stale-gps.js";
+import { rederiveStartUtcForCandidates } from "./trips.js";
+import { vendorFileKey } from "./vendor-file-key.js";
+
+const CUTOFF = spoofCutoffUnix(NOW_MS);
+
+afterEach(() => _resetForTests());
+
+describe("hasSpoofedClock", () => {
+    it("allows a month of device clock slack", () => {
+        expect(CUTOFF).toBe(Date.UTC(2026, 11, 30) / 1000);
+    });
+
+    it("finds a spoofed fix, file name or container stamp", () => {
+        const real = clip({ name: "A.MP4", startUtc: REAL_T0, seconds: realSeconds(REAL_T0) });
+        const spoofed = clip({ name: "S.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0, 1) });
+        expect(hasSpoofedClock(real, new Date(REAL_T0 * 1000), CUTOFF)).toBe(false);
+        expect(hasSpoofedClock(spoofed, null, CUTOFF)).toBe(true);
+        expect(hasSpoofedClock(real, new Date(SPOOF_T0 * 1000), CUTOFF)).toBe(true);
+        real.createdUtc = new Date(SPOOF_T0 * 1000);
+        expect(hasSpoofedClock(real, null, CUTOFF)).toBe(true);
+    });
+
+    it("gives a local-time file name a day of slack past the cutoff", () => {
+        const real = clip({ name: "A.MP4", startUtc: REAL_T0, seconds: [] });
+        expect(hasSpoofedClock(real, new Date((CUTOFF + 3600) * 1000), CUTOFF)).toBe(false);
+    });
+});
+
+describe("repair marks", () => {
+    it("marks nothing while the repair is off", () => {
+        const spoofed = clip({ name: "S.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        markGpsSpoofCandidates([spoofed], () => null);
+        expect(spoofed.gpsSpoof).toBeUndefined();
+        expect(usableCandidateRecords(spoofed)).toHaveLength(60);
+    });
+
+    it("drops only the spoofed fixes of a marked recording", () => {
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        const mixed = clip({
+            name: "M.MP4",
+            startUtc: REAL_T0,
+            seconds: [...realSeconds(REAL_T0, 20), ...spoofSeconds(SPOOF_T0, 40)],
+        });
+        markGpsSpoofCandidates([mixed], () => null);
+        expect(usableCandidateRecords(mixed).map((record) => record.unixSeconds)).toEqual(
+            realSeconds(REAL_T0, 20).map((second) => ("real" in second ? second.real : 0)),
+        );
+        expect(mixed.records, "parser records stay intact").toHaveLength(60);
+    });
+
+    it("starts a recording at its real file name when only the container stamp is spoofed", () => {
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        const mixed = clip({ name: "M.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        mixed.createdUtc = new Date((SPOOF_T0 + 60) * 1000);
+        rederiveStartUtcForCandidates([mixed], () => new Date(REAL_T0 * 1000));
+        expect(mixed.startUtc).toBe(REAL_T0);
+        expect(mixed.gpsSpoof?.reportedStartUtc, "the planner leaves it alone").toBe(REAL_T0);
+    });
+
+    it("keeps the fake clock for the planner when the file name is spoofed too", () => {
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        const spoofed = clip({ name: "S.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        spoofed.createdUtc = new Date((SPOOF_T0 + 60) * 1000);
+        rederiveStartUtcForCandidates([spoofed], () => new Date(SPOOF_T0 * 1000));
+        expect(spoofed.startUtc).toBeGreaterThan(CUTOFF);
+    });
+
+    it("keeps a real start read after the plan over an older placement", () => {
+        const anchor = clip({ name: "A.MP4", startUtc: REAL_T0, seconds: realSeconds(REAL_T0) });
+        const late = clip({ name: "S.MP4", startUtc: SPOOF_T0, seconds: [] });
+        const names = new Map([
+            [anchor.file, REAL_T0],
+            [late.file, SPOOF_T0],
+        ]);
+        const pass = () =>
+            rederiveStartUtcForCandidates([anchor, late], (file) => new Date(names.get(file.file)! * 1000));
+        const placement = { anchorKey: vendorFileKey(anchor), anchorEdge: "end" as const, offsetSec: 0 };
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map([[vendorFileKey(late), placement]]) });
+        pass();
+        expect(late.startUtc, "estimated while its GPS is unread").toBe(REAL_T0 + 60);
+
+        late.records = clip({ name: "S.MP4", startUtc: 0, seconds: realSeconds(REAL_T0 + 3600) }).records;
+        pass();
+        expect(late.startUtc).toBe(REAL_T0 + 3600);
+        expect(late.gpsSpoof?.isEstimated).toBe(false);
+    });
+
+    it("starts a recording with only fake clocks before the fix that recovered it", () => {
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        const recovered = clip({
+            name: "R.MP4",
+            startUtc: SPOOF_T0,
+            seconds: [...spoofSeconds(SPOOF_T0, 30), ...realSeconds(REAL_T0 + 30, 30)],
+        });
+        for (const label of ["first pass", "repeated pass"]) {
+            rederiveStartUtcForCandidates([recovered], () => new Date(SPOOF_T0 * 1000));
+            expect(recovered.startUtc, label).toBe(REAL_T0);
+        }
+    });
+
+    it("ignores a placement whose anchor is spoofed too", () => {
+        const a = clip({ name: "A.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        const b = clip({ name: "B.MP4", startUtc: SPOOF_T0 + 60, seconds: spoofSeconds(SPOOF_T0 + 60) });
+        setGpsSpoofRepair({
+            cutoffUnix: CUTOFF,
+            placements: new Map([[vendorFileKey(b), { anchorKey: vendorFileKey(a), anchorEdge: "end", offsetSec: 0 }]]),
+        });
+        markGpsSpoofCandidates([a, b], () => null);
+        placeGpsSpoofCandidates([a, b]);
+        expect(b.startUtc).toBe(SPOOF_T0 + 60);
+        expect(b.gpsSpoof?.isEstimated).toBe(false);
+    });
+});
