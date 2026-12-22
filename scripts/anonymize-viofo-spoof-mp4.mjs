@@ -7,7 +7,7 @@ import { box, findFirstChild, fourCC, readBoxBytes, readBoxHeader, u32be } from 
 //   node scripts/anonymize-viofo-spoof-mp4.mjs <input folder> <output folder> <source.mp4>=<target.mp4>...
 //
 // Each target name is the recording's invented local time, and its real clocks
-// move by the same amount. The first target starts the made-up drive. Original
+// move by the same amount. A source may sit in a subfolder. The first target starts the made-up drive. Original
 // names carry the real date, so they belong on the command line, not in here.
 // Leaving out recordings without any signal and moving the rest together gives
 // a condensed real case, not an uncut recording.
@@ -23,7 +23,7 @@ import { box, findFirstChild, fourCC, readBoxBytes, readBoxHeader, u32be } from 
 // makes it stop instead of being copied.
 
 import { closeSync, mkdirSync, openSync, readSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 const BLOCK_SIZE = 256;
 const MAC_EPOCH_SEC = 2_082_844_800;
@@ -44,7 +44,7 @@ const STATUS = 40; // active, ns, ew
 const FIX_END = 60;
 
 function nameTime(name) {
-    const [, y, mo, d, h, mi, s] = /^(\d{4})_(\d\d)(\d\d)_(\d\d)(\d\d)(\d\d)_/.exec(name).map(Number);
+    const [, y, mo, d, h, mi, s] = /^(\d{4})_(\d\d)(\d\d)_(\d\d)(\d\d)(\d\d)_/.exec(basename(name)).map(Number);
     return Date.UTC(y, mo - 1, d, h, mi, s) / 1000;
 }
 

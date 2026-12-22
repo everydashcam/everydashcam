@@ -8,6 +8,8 @@ import { _resetForTests, setGpsSpoofRepair, spoofCutoffUnix } from "../../../gps
 import { planGpsSpoofRepair } from "../../../gps-spoof-plan.js";
 import { tripGpsSpoofInfo } from "../../../gps-spoof-trip.js";
 import { mergeIntoGpsLog } from "../../../parser.js";
+import { spoofLinks } from "../../../trip-map/spoof-links.js";
+import { worldToLon } from "../../../trip-map/world.js";
 import { groupTrips, rederiveStartUtcForCandidates, tripAllCandidates, type VideoCandidate } from "../../../trips.js";
 import { applyIndexedMetadata, buildProvisionalCandidate } from "../../../ui/ingest-candidate.js";
 import { cameraFingerprint } from "../../camera-fingerprint.js";
@@ -23,6 +25,13 @@ const REAL_AGAIN = "2026_1020_100400_F.MP4";
 const OTHER_DAY = "2026_0915_100000_F.MP4";
 const DRIVE = [REAL, LOSES_GPS, SPOOFED, RECOVERS, REAL_AGAIN];
 
+const LAST_FIX = "2026_1021_110000_F.MP4";
+const DRIVE_END = "2026_1021_110100_F.MP4";
+const PARKED = "2026_1021_110139_PF.MP4";
+const NEXT_DRIVE = "2026_1021_110240_F.MP4";
+const FIRST_FIX = "2026_1021_110340_F.MP4";
+const PARKING_STOP = [LAST_FIX, DRIVE_END, PARKED, NEXT_DRIVE, FIRST_FIX];
+
 const CUTOFF = spoofCutoffUnix(Date.UTC(2026, 10, 30));
 const FIXTURE_SPEED_MS = 40 * 0.514444;
 
@@ -32,7 +41,7 @@ afterEach(() => _resetForTests());
 
 async function load(name: string): Promise<VideoCandidate> {
     const file = new File([readFileSync(new URL(`./${name}`, import.meta.url))], name);
-    const vendorFile = { file, relativePath: `DCIM/Movie/${name}`, sourceKey: "card" };
+    const vendorFile = { file, relativePath: `DCIM/Movie/${name === PARKED ? "Parking/" : ""}${name}`, sourceKey: "card" };
     const candidate = buildProvisionalCandidate({
         file: vendorFile,
         fingerprint: cameraFingerprint(vendorFile),
@@ -114,5 +123,51 @@ describe("real VIOFO drive through GPS spoofing", () => {
             },
         });
         expect(plan).toEqual({ placements: new Map(), unplaced: 0 });
+    });
+});
+
+describe("real VIOFO parking stop inside GPS spoofing", () => {
+    async function repairedTrips() {
+        const candidates = await Promise.all(PARKING_STOP.map(load));
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        clockPass(candidates);
+        return { candidates, trips: groupTrips(candidates) };
+    }
+
+    it("keeps the parking recording apart from both drives", async () => {
+        const { candidates, trips } = await repairedTrips();
+        expect(tripNames(candidates)).toEqual([[LAST_FIX, DRIVE_END], [PARKED], [NEXT_DRIVE, FIRST_FIX]]);
+        expect(trips.map((trip) => trip.isParking)).toEqual([false, true, false]);
+        expect(trips.map((trip) => tripGpsSpoofInfo(trip)!.spans.map((span) => span.kind))).toEqual([
+            ["end"],
+            [],
+            ["start"],
+        ]);
+    });
+
+    it("links the drives across the stop by driving time", async () => {
+        const { trips } = await repairedTrips();
+        const [drive, parking, next] = trips;
+        const links = spoofLinks(trips);
+        const stop = links.get(parking!)!.stop!;
+        const [leaves, arrives] = links.get(drive!)!.after!;
+        const [starts, meets] = links.get(next!)!.before!;
+        expect(arrives, "the first drive ends at the stop").toEqual(stop);
+        expect(starts, "the second drive starts at the stop").toEqual(stop);
+
+        const lastFix = drive!.records.at(-1)!;
+        const firstFix = next!.records[0]!;
+        expect(lastFix.unixSeconds).toBe(unix("2026-10-21T11:00:32"));
+        expect(firstFix.unixSeconds).toBe(unix("2026-10-21T11:04:15"));
+        expect(worldToLon(leaves.x)).toBeCloseTo(lastFix.lon, 6);
+        expect(worldToLon(meets.x)).toBeCloseTo(firstFix.lon, 6);
+        // The parked minute does not count. The container time ends the first
+        // drive two seconds before its last file name and length would.
+        const beforeStop = drive!.endUtc - lastFix.unixSeconds;
+        const afterStop = firstFix.unixSeconds - next!.startUtc;
+        expect(beforeStop).toBeCloseTo(59, 1);
+        expect(afterStop).toBeCloseTo(95, 1);
+        const share = (worldToLon(stop.x) - lastFix.lon) / (firstFix.lon - lastFix.lon);
+        expect(share).toBeCloseTo(beforeStop / (beforeStop + afterStop), 4);
     });
 });

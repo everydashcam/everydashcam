@@ -1,8 +1,10 @@
-# VIOFO drive through GPS spoofing - real-anonymized fixture
+# VIOFO drives through GPS spoofing - real-anonymized fixtures
 
 Front-camera recordings from a real VIOFO card. The receiver loses its signal,
 reports a spoofed position with a clock in 2028, loses the signal again and
-recovers. Each file is about 16 KB.
+recovers. Each file is 16 KB or less.
+
+## One drive, and a clip from another day
 
 | File | GPS, second by second |
 | --- | --- |
@@ -13,9 +15,23 @@ recovers. Each file is about 16 KB.
 | `2026_1020_100400_F.MP4` | real with short dropouts |
 | `2026_0915_100000_F.MP4` | another day: lost, then spoofed; the container time is spoofed too, only the name is right |
 
-**This is a condensed case.** The original stretch lasts about half an hour, and
-nearly all of it has no signal at all. Those recordings are left out and the
-rest moved together.
+## A parking stop between two drives
+
+| File | GPS, second by second |
+| --- | --- |
+| `2026_1021_110000_F.MP4` | real for 33 s, then lost |
+| `2026_1021_110100_F.MP4` | spoofed; the 33 s clip that ends the first drive |
+| `2026_1021_110139_PF.MP4` | parking mode, spoofed |
+| `2026_1021_110240_F.MP4` | the second drive starts: spoofed with dropouts |
+| `2026_1021_110340_F.MP4` | lost for 36 s, then real |
+
+The test places the parking file under `Movie/Parking`, as the camera does.
+
+## What is real
+
+**These are condensed cases.** The original stretches last about half an hour and
+an hour and a half. Most recordings between the chosen ones are left out and the
+rest moved together. The pause before the parking recording is original.
 
 - **Real:** the order and length of the real, lost and spoofed stretches, the
   spoofed clock, the spacing of the real clock, how far each container time is
