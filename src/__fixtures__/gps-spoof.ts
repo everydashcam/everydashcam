@@ -4,6 +4,7 @@
 // repaired trip can be checked against the drive it really was.
 
 import type { GpsRecord } from "../parsers/types.js";
+import { rebuildLog } from "../parser.js";
 import { cameraFingerprint } from "../parsers/camera-fingerprint.js";
 import { buildProvisionalCandidate } from "../ui/ingest-candidate.js";
 import type { Channel } from "../parsers/types.js";
@@ -83,6 +84,7 @@ export function clip(spec: ClipSpec): VideoCandidate {
         // Lima, Peru, at an absurd speed: nothing here may reach the route.
         return record(second.spoof, -12.05, -77.04, 58);
     });
+    for (const row of records) row.mp4Filename = spec.name;
     const candidate = buildProvisionalCandidate({
         file,
         fingerprint: cameraFingerprint(file),
@@ -91,7 +93,8 @@ export function clip(spec: ClipSpec): VideoCandidate {
         cameraTzSec: null,
         durationSec: spec.durationSec ?? CLIP_SEC,
         appliedExtractors: records.length > 0 ? ["freegps"] : [],
-        records,
+        // Ordered as the app stores them: by GPS time, spoofed fixes last.
+        records: rebuildLog([], records, []).byFilename.get(spec.name) ?? [],
     });
     candidate.fingerprint = "viofo-test";
     candidate.channel = spec.channel ?? "front";

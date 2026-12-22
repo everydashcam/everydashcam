@@ -16,6 +16,7 @@ import {
     type FrameContinuity,
     frameSignatureFromRgba,
     frameSignatureSimilarity,
+    gpsSpoofPlanKey,
     planGpsSpoofRepair,
 } from "../gps-spoof-plan.js";
 import { t } from "../i18n/index.js";
@@ -48,7 +49,7 @@ let checkTimer: ReturnType<typeof setTimeout> | null = null;
 let isPrompted = false;
 let hasSpoofed = false;
 let planning: { controller: AbortController; key: string } | null = null;
-/** The spoofed recordings the current placements were planned for. */
+/** What the current placements were planned for (see gpsSpoofPlanKey). */
 let plannedFor = "";
 
 const detected = new WeakMap<VideoCandidate, { records: GpsRecord[]; cutoffUnix: number; isSpoofed: boolean }>();
@@ -99,17 +100,11 @@ function runCheck(): void {
             },
         });
     }
-    // New recordings may continue (or hold) a spoofed stretch: plan again.
-    const key = planKey(spoofed);
+    // New recordings, or GPS read since, may continue (or hold) a spoofed
+    // stretch: plan again.
+    const key = gpsSpoofPlanKey(spoofed);
     if (activeGpsSpoofRepair() && hasSpoofed && key !== plannedFor && key !== planning?.key) void plan();
     syncToggle();
-}
-
-function planKey(spoofed: readonly VideoCandidate[]): string {
-    return spoofed
-        .map((candidate) => vendorFileKey(candidate))
-        .sort()
-        .join("\n");
 }
 
 function setRepairEnabled(isEnabled: boolean): void {
@@ -128,7 +123,7 @@ async function plan(): Promise<void> {
     planning?.controller.abort();
     const controller = new AbortController();
     const candidates = state.trips.flatMap(tripAllCandidates);
-    const key = planKey(spoofedCandidates());
+    const key = gpsSpoofPlanKey(spoofedCandidates());
     const run = { controller, key };
     planning = run;
     syncToggle();

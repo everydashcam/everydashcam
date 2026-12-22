@@ -12,14 +12,16 @@
 //    clock (spoofers move it back and forth) and across the seams between
 //    real and fake time.
 // A file counter in the name, where the camera writes one, orders files as
-// well as the clock does. Clock and counter continuity are preferred; pictures
-// decide when they cannot, and a placement needs one clear winner. Anything
-// left unlinked keeps its own clock: a guess could move a recording into the
-// wrong trip.
+// well as the clock does. Neither proves a link alone: spoofers replay the same
+// fake minutes on different days, and counters start over. So a file only goes
+// where the camera has no other footage, and when several files could precede
+// or follow it, pictures decide and need one clear winner. Anything left
+// unlinked keeps its own clock: a guess could move a recording into the wrong
+// trip.
 
 import { throwIfCancelled } from "./abort-signals.js";
-import { isSpoofedRecord, type SpoofPlacement } from "./gps-spoof.js";
-import type { Channel, GpsRecord } from "./parsers/types.js";
+import { type SpoofPlacement, spoofedClockRange, spoofedStretches } from "./gps-spoof.js";
+import type { Channel } from "./parsers/types.js";
 import { CHANNEL_PRIORITY, candidateGroupingKey, type VideoCandidate } from "./trips.js";
 import { vendorFileKey } from "./vendor-file-key.js";
 
@@ -89,16 +91,6 @@ function wallDuration(candidate: VideoCandidate): number {
     return candidate.wallDurationSec ?? candidate.durationSec;
 }
 
-function syncedRecords(candidate: VideoCandidate): GpsRecord[] {
-    return candidate.records.filter(
-        (record) =>
-            !record.timeUnsynced &&
-            !record.externalTrack &&
-            !record.timeAssociation &&
-            Number.isFinite(record.unixSeconds),
-    );
-}
-
 /** Loop footage only: event copies and time-lapse clips do not tile the stream. */
 function isStreamRecording(candidate: VideoCandidate): boolean {
     return (
@@ -115,19 +107,20 @@ function toUnit(candidate: VideoCandidate, cutoffUnix: number): Unit {
     const start = reportedStart(candidate);
     const duration = wallDuration(candidate);
     const isSpoofed = candidate.gpsSpoof !== undefined && start > cutoffUnix;
-    const synced = syncedRecords(candidate);
-    const first = synced[0];
-    const last = synced[synced.length - 1];
-    const firstSpoofed = first && isSpoofedRecord(first, cutoffUnix) ? first.unixSeconds : null;
-    const lastSpoofed = last && isSpoofedRecord(last, cutoffUnix) ? last.unixSeconds : null;
+    const clock = spoofedClockRange(candidate, cutoffUnix);
+    // A normal recording carries the fake clock only at the edge its spoofed
+    // stretch touches.
+    const stretches = isSpoofed || !clock ? [] : spoofedStretches(candidate, cutoffUnix);
+    const startsFake = isSpoofed || stretches[0]?.[0] === start;
+    const endsFake = isSpoofed || stretches.at(-1)?.[1] === start + duration;
     return {
         candidate,
         key: vendorFileKey(candidate),
         start,
         duration,
         isSpoofed,
-        clockStart: firstSpoofed ?? (isSpoofed ? start : null),
-        clockEnd: lastSpoofed ?? (isSpoofed ? start + duration : null),
+        clockStart: startsFake ? (clock?.[0] ?? start) : null,
+        clockEnd: endsFake ? (clock?.[1] ?? start + duration) : null,
         sequence: candidate.sequence,
     };
 }
@@ -155,21 +148,16 @@ async function scoreAll(
     return scored;
 }
 
-/**
- * The one option the picture clearly prefers. Among options the clock already
- * admits, the best readable picture wins; otherwise it must also pass the
- * continuity floor and beat the runner-up.
- */
-function clearWinner(scored: readonly Scored[], isClockAdmitted: boolean): Unit | null {
+/** The one option the picture clearly prefers: it looks like the same stream
+ *  and beats the runner-up. */
+function clearWinner(scored: readonly Scored[]): Unit | null {
     const readable = scored
         .filter((entry): entry is { unit: Unit; score: number } => entry.score !== null)
         .sort((a, b) => b.score - a.score);
     const best = readable[0];
-    if (!best) return null;
+    if (!best || best.score < MIN_FRAME_CONTINUITY) return null;
     const runnerUp = readable[1]?.score ?? Number.NEGATIVE_INFINITY;
-    if (best.score - runnerUp < FRAME_CONTINUITY_MARGIN) return null;
-    if (!isClockAdmitted && best.score < MIN_FRAME_CONTINUITY) return null;
-    return best.unit;
+    return best.score - runnerUp < FRAME_CONTINUITY_MARGIN ? null : best.unit;
 }
 
 function nearClock(a: number | null, b: number | null): boolean {
@@ -234,6 +222,45 @@ export async function planGpsSpoofRepair(
             ),
         );
         const placed = new Map<Unit, { anchor: Unit; edge: "start" | "end"; offsetSec: number }>();
+        // Time the camera already has footage for; placed recordings join it.
+        const taken = normals.map((unit) => ({ from: unit.start, to: end(unit) }));
+        const hasRoom = (from: number, duration: number, toleranceSec = REAL_SEAM_TOLERANCE_SEC) =>
+            !taken.some((slot) => Math.min(slot.to, from + duration) - Math.max(slot.from, from) > toleranceSec);
+        const place = (unit: Unit, anchor: Unit, edge: "start" | "end", offsetSec: number) => {
+            placed.set(unit, { anchor, edge, offsetSec });
+            const from = (edge === "end" ? end(anchor) : anchor.start) + offsetSec;
+            taken.push({ from, to: from + unit.duration });
+        };
+        /** Whether `unit` continues `previous` rather than another recording it could follow. */
+        const isBestPrevious = async (previous: Unit, unit: Unit): Promise<boolean> => {
+            const isLinked = continuesStream(previous, unit);
+            const rivals = [
+                ...tails.filter((other) => hasRoom(end(other), unit.duration)),
+                ...[...pool].filter((other) => other !== unit),
+            ].filter((other) => other !== previous && (!isLinked || continuesStream(other, unit)));
+            if (rivals.length === 0) return true;
+            const scored = await scoreAll(
+                [previous, ...rivals],
+                (other) => continuity(other.candidate, unit.candidate),
+                signal,
+            );
+            return clearWinner(scored) === previous;
+        };
+        /** Whether `unit` leads into `next` rather than another recording it could precede. */
+        const isBestNext = async (unit: Unit, next: Unit): Promise<boolean> => {
+            const isLinked = continuesStream(unit, next);
+            const rivals = [
+                ...[...heads].filter((other) => hasRoom(other.start - unit.duration, unit.duration)),
+                ...[...pool].filter((other) => other !== unit),
+            ].filter((other) => other !== next && (!isLinked || continuesStream(unit, other)));
+            if (rivals.length === 0) return true;
+            const scored = await scoreAll(
+                [next, ...rivals],
+                (other) => continuity(unit.candidate, other.candidate),
+                signal,
+            );
+            return clearWinner(scored) === next;
+        };
 
         // Forward from every stretch end: spoofing in the middle or at the end.
         for (const tail of tails.sort((a, b) => end(a) - end(b))) {
@@ -242,6 +269,8 @@ export async function planGpsSpoofRepair(
             let current = tail;
             let realEnd = end(tail);
             let returnHead: Unit | null = null;
+            // Recordings that turned out to follow something else than `current`.
+            const rejected = new Set<Unit>();
             for (;;) {
                 throwIfCancelled(signal);
                 const isChained = chain.length > 0;
@@ -250,8 +279,11 @@ export async function planGpsSpoofRepair(
                     ? [...heads].filter((head) => head.start >= realEnd - seamTolerance && head !== tail)
                     : [];
                 const from = current;
+                const fitting = [...pool].filter(
+                    (unit) => !rejected.has(unit) && hasRoom(realEnd, unit.duration, seamTolerance),
+                );
                 const byClock = [
-                    ...[...pool].filter((unit) => continuesStream(from, unit)),
+                    ...fitting.filter((unit) => continuesStream(from, unit)),
                     ...returning.filter(
                         (head) => continuesStream(from, head) || Math.abs(head.start - realEnd) <= seamTolerance,
                     ),
@@ -261,13 +293,16 @@ export async function planGpsSpoofRepair(
                     const choices =
                         byClock.length > 1
                             ? byClock
-                            : [...pool, ...returning.filter((head) => head.start <= realEnd + MAX_PICTURE_RETURN_SEC)];
+                            : [
+                                  ...fitting,
+                                  ...returning.filter((head) => head.start <= realEnd + MAX_PICTURE_RETURN_SEC),
+                              ];
                     const scored = await scoreAll(
                         choices,
                         (unit) => continuity(from.candidate, unit.candidate),
                         signal,
                     );
-                    next = clearWinner(scored, byClock.length > 1);
+                    next = clearWinner(scored);
                 }
                 if (!next) break;
                 if (!next.isSpoofed) {
@@ -275,6 +310,11 @@ export async function planGpsSpoofRepair(
                     if (isChained) returnHead = next;
                     break;
                 }
+                if (!(await isBestPrevious(from, next))) {
+                    rejected.add(next);
+                    continue;
+                }
+                rejected.clear();
                 pool.delete(next);
                 chain.push(next);
                 current = next;
@@ -290,7 +330,7 @@ export async function planGpsSpoofRepair(
             }
             let offset = seam;
             for (const unit of chain) {
-                placed.set(unit, { anchor: tail, edge: "end", offsetSec: offset });
+                place(unit, tail, "end", offset);
                 offset += unit.duration + seam;
             }
         }
@@ -300,37 +340,45 @@ export async function planGpsSpoofRepair(
             if (pool.size === 0) break;
             const chain: Unit[] = [];
             let current = head;
+            let realStart = head.start;
+            const rejected = new Set<Unit>();
             for (;;) {
                 throwIfCancelled(signal);
                 const following = current;
-                const byClock = [...pool].filter((unit) => continuesStream(unit, following));
+                const seamTolerance = REAL_SEAM_TOLERANCE_SEC + chain.length * REAL_SEAM_TOLERANCE_PER_FILE_SEC;
+                const fitting = [...pool].filter(
+                    (unit) => !rejected.has(unit) && hasRoom(realStart - unit.duration, unit.duration, seamTolerance),
+                );
+                const byClock = fitting.filter((unit) => continuesStream(unit, following));
                 let previous: Unit | null = byClock.length === 1 ? byClock[0]! : null;
                 if (!previous) {
                     const scored = await scoreAll(
-                        byClock.length > 1 ? byClock : [...pool],
+                        byClock.length > 1 ? byClock : fitting,
                         (unit) => continuity(unit.candidate, following.candidate),
                         signal,
                     );
-                    previous = clearWinner(scored, byClock.length > 1);
+                    previous = clearWinner(scored);
                 }
                 if (!previous) break;
+                if (!(await isBestNext(previous, following))) {
+                    rejected.add(previous);
+                    continue;
+                }
+                rejected.clear();
                 pool.delete(previous);
                 chain.unshift(previous);
                 current = previous;
+                realStart -= previous.duration;
             }
             let offset = 0;
             for (let i = chain.length - 1; i >= 0; i--) {
                 offset -= chain[i]!.duration;
-                placed.set(chain[i]!, { anchor: head, edge: "start", offsetSec: offset });
+                place(chain[i]!, head, "start", offset);
             }
         }
 
-        for (const [unit, place] of placed) {
-            placements.set(unit.key, {
-                anchorKey: place.anchor.key,
-                anchorEdge: place.edge,
-                offsetSec: place.offsetSec,
-            });
+        for (const [unit, { anchor, edge, offsetSec }] of placed) {
+            placements.set(unit.key, { anchorKey: anchor.key, anchorEdge: edge, offsetSec });
         }
         unplaced += pool.size;
 
@@ -346,19 +394,33 @@ export async function planGpsSpoofRepair(
                     ? near.sort((a, b) => Math.abs(a.start - start) - Math.abs(b.start - start)).slice(0, 1)
                     : placedUnits.filter((unit) => start >= unit.start && start < unit.start + unit.duration);
             const owner = owners.length === 1 ? owners[0]! : null;
-            const place = owner ? placed.get(owner) : undefined;
-            if (!owner || !place) {
+            const ownerPlace = owner ? placed.get(owner) : undefined;
+            if (!owner || !ownerPlace) {
                 unplaced++;
                 continue;
             }
             placements.set(key, {
-                anchorKey: place.anchor.key,
-                anchorEdge: place.edge,
-                offsetSec: place.offsetSec + (start - owner.start),
+                anchorKey: ownerPlace.anchor.key,
+                anchorEdge: ownerPlace.edge,
+                offsetSec: ownerPlace.offsetSec + (start - owner.start),
             });
         }
     }
     return { placements, unplaced };
+}
+
+/**
+ * What a plan depends on: which recordings are spoofed, and the clocks and GPS
+ * each has so far. GPS read later can give one a real start or a new link, so
+ * the key changes and the plan is made again.
+ */
+export function gpsSpoofPlanKey(spoofed: readonly VideoCandidate[]): string {
+    return spoofed
+        .map((candidate) =>
+            JSON.stringify([vendorFileKey(candidate), Math.round(reportedStart(candidate)), candidate.records.length]),
+        )
+        .sort()
+        .join("\n");
 }
 
 /** Grayscale signature side lengths; small enough to blur away compression

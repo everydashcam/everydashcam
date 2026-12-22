@@ -20,6 +20,7 @@ import {
     type FrameContinuity,
     frameSignatureFromRgba,
     frameSignatureSimilarity,
+    gpsSpoofPlanKey,
     planGpsSpoofRepair,
 } from "./gps-spoof-plan.js";
 import { groupTrips, tripAllCandidates, type VideoCandidate } from "./trips.js";
@@ -170,6 +171,88 @@ describe("planGpsSpoofRepair", () => {
         const plan = await repair([a1, s1, s2], async (_previous, next) => (next === s1 ? 0.95 : 0.93));
 
         expect(plan.placements.size).toBe(0);
+    });
+
+    it("links a file whose receiver recovered half-way to the spoofed one before it", async () => {
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        const recovered = clip({
+            name: "R.MP4",
+            startUtc: at(60),
+            seconds: [...spoofSeconds(SPOOF_T0 + 60, 30), ...realSeconds(at(90), 30)],
+        });
+        // Starts where the fake clock of the recovered file stopped, by chance.
+        const other = clip({ name: "X.MP4", startUtc: SPOOF_T0 + 90, seconds: spoofSeconds(SPOOF_T0 + 90) });
+
+        const plan = await repair([s1, recovered, other]);
+
+        expect(s1.startUtc).toBe(at(0));
+        expect(other.startUtc).toBe(SPOOF_T0 + 90);
+        expect(plan.unplaced).toBe(1);
+    });
+
+    describe("when two days end with the same evidence", () => {
+        const DAY = 86_400;
+        const scene = () => {
+            const days = [0, DAY].map((offset, i) => {
+                const day = clip({
+                    name: `D${i + 1}.MP4`,
+                    startUtc: at(offset),
+                    seconds: [...realSeconds(at(offset), 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+                });
+                day.sequence = 12;
+                return day;
+            });
+            const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+            s1.sequence = 13;
+            return { days, s1 };
+        };
+
+        it.each([0, 1])("lets the picture pick the day (%i)", async (index) => {
+            const { days, s1 } = scene();
+            await repair([...days, s1], trueOrder([days[index]!, s1]));
+            expect(s1.startUtc).toBe(at(index * DAY + 60));
+        });
+
+        it("places nothing when the picture cannot tell", async () => {
+            const { days, s1 } = scene();
+            const plan = await repair([...days, s1]);
+            expect(plan).toEqual({ placements: new Map(), unplaced: 1 });
+        });
+    });
+
+    it("gives a file that follows a picture to the day that matches best", async () => {
+        const days = [0, 86_400].map((offset, i) =>
+            clip({ name: `D${i + 1}.MP4`, startUtc: at(offset), seconds: realSeconds(at(offset)) }),
+        );
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        await repair([...days, s1], async (previous) => (previous === days[0] ? 0.88 : 0.98));
+        expect(s1.startUtc).toBe(at(86_460));
+    });
+
+    it.each([
+        ["no", 60, false],
+        ["too little", 75, false],
+        ["enough", 120, true],
+    ])("needs room between normal recordings: %s", async (_room, nextStart, isPlaced) => {
+        const a1 = clip({
+            name: "A1.MP4",
+            startUtc: at(0),
+            seconds: [...realSeconds(at(0), 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+        });
+        const b1 = clip({ name: "B1.MP4", startUtc: at(nextStart), seconds: realSeconds(at(nextStart)) });
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        await repair([a1, s1, b1]);
+        expect(s1.startUtc).toBe(isPlaced ? at(60) : SPOOF_T0);
+    });
+
+    it("asks for a new plan once GPS read later changes a recording", () => {
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: [] });
+        clockPass([s1]);
+        const before = gpsSpoofPlanKey([s1]);
+        clockPass([s1]);
+        expect(gpsSpoofPlanKey([s1]), "stable across clock passes").toBe(before);
+        s1.records = clip({ name: "S1.MP4", startUtc: 0, seconds: realSeconds(at(0)) }).records;
+        expect(gpsSpoofPlanKey([s1])).not.toBe(before);
     });
 
     it("moves another camera's clip with the front clip it was recorded alongside", async () => {

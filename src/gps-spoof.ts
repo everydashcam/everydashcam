@@ -25,6 +25,9 @@ const DAY_SEC = 86_400;
  *  minutes, camera clocks by hours or a wrong year setting into the past, but
  *  nothing real records a month ahead of the viewer. */
 export const SPOOF_FUTURE_MARGIN_SEC = 30 * DAY_SEC;
+/** Real rows of one recording further apart than this leave a hole; anything
+ *  shorter is GPS cadence and rounding. */
+const MIN_REAL_HOLE_SEC = 2;
 
 /** Unix seconds after which a recording clock counts as spoofed. */
 export function spoofCutoffUnix(nowMs: number = Date.now()): number {
@@ -50,6 +53,9 @@ export interface GpsSpoofMark {
     reportedStartUtc: number;
     /** True when startUtc is an estimate from a SpoofPlacement. */
     isEstimated: boolean;
+    /** True when the file name is spoofed: the camera's clock was already fake
+     *  when the recording began. */
+    hasSpoofedName: boolean;
 }
 
 export interface GpsSpoofRepair {
@@ -94,11 +100,79 @@ export function hasSpoofedClock(
     cutoffUnix: number,
 ): boolean {
     if (candidate.records.some((record) => isSpoofedRecord(record, cutoffUnix))) return true;
-    const localCutoff = cutoffUnix + DAY_SEC;
-    const name = filenameTime?.getTime();
-    if (name !== undefined && Number.isFinite(name) && name / 1000 > localCutoff) return true;
-    const created = candidate.createdUtc?.getTime();
-    return created !== undefined && Number.isFinite(created) && created / 1000 > localCutoff;
+    return isSpoofedLocalTime(filenameTime, cutoffUnix) || isSpoofedLocalTime(candidate.createdUtc, cutoffUnix);
+}
+
+function isSpoofedLocalTime(time: Date | null, cutoffUnix: number): boolean {
+    const ms = time?.getTime();
+    return ms !== undefined && Number.isFinite(ms) && ms / 1000 > cutoffUnix + DAY_SEC;
+}
+
+function syncedOwnRecords(candidate: Pick<VideoCandidate, "records">): GpsRecord[] {
+    return candidate.records.filter(
+        (record) =>
+            !record.timeUnsynced &&
+            !record.externalTrack &&
+            !record.timeAssociation &&
+            Number.isFinite(record.unixSeconds),
+    );
+}
+
+/** The fake clock of a recording's first and last spoofed fix; null without any. */
+export function spoofedClockRange(
+    candidate: Pick<VideoCandidate, "records">,
+    cutoffUnix: number,
+): [first: number, last: number] | null {
+    const spoofed = syncedOwnRecords(candidate).filter((record) => isSpoofedRecord(record, cutoffUnix));
+    return spoofed.length > 0 ? [spoofed[0]!.unixSeconds, spoofed.at(-1)!.unixSeconds] : null;
+}
+
+/**
+ * Stretches of the recording that its spoofed fixes cover, on its own real
+ * clock. Records are sorted by their GPS time, so spoofed ones always come
+ * last, wherever in the file they were written: only the holes they leave
+ * between the real rows say where they belong. `offsetSec` moves the real rows
+ * onto the clock of a GPS-calibrated trip.
+ */
+export function spoofedStretches(
+    candidate: Pick<VideoCandidate, "records" | "startUtc" | "durationSec" | "wallDurationSec">,
+    cutoffUnix: number,
+    offsetSec = 0,
+): [start: number, end: number][] {
+    const synced = syncedOwnRecords(candidate);
+    const real = synced.filter((record) => !isSpoofedRecord(record, cutoffUnix));
+    if (real.length === synced.length) return [];
+    const end = candidate.startUtc + (candidate.wallDurationSec ?? candidate.durationSec);
+    const out: [number, number][] = [];
+    let previous = candidate.startUtc;
+    for (const time of [...real.map((record) => record.unixSeconds + offsetSec), end]) {
+        if (time - previous > MIN_REAL_HOLE_SEC) out.push([previous, time]);
+        previous = Math.max(previous, time);
+    }
+    return out;
+}
+
+/**
+ * Start of a recording whose clocks all lied until its receiver recovered. Its
+ * only anchor is then the first real fix, which came after the spoofed stretch
+ * the file opens with; null when that does not apply.
+ */
+function startBeforeRecovery(candidate: VideoCandidate, mark: GpsSpoofMark): number | null {
+    if (!mark.hasSpoofedName || candidate.startSource !== "gps") return null;
+    const synced = syncedOwnRecords(candidate);
+    const spoofed = synced.filter((record) => isSpoofedRecord(record, mark.cutoffUnix));
+    const real = synced.filter((record) => !isSpoofedRecord(record, mark.cutoffUnix));
+    if (spoofed.length === 0 || real.length === 0) return null;
+    const firstReal = real[0]!.unixSeconds;
+    const duration = candidate.wallDurationSec ?? candidate.durationSec;
+    // Real fixes run to the end of the file, whose last second has no fix after it.
+    let leadSec = duration - 1 - (real.at(-1)!.unixSeconds - firstReal);
+    // Spoofed again later: only the first run of the fake clock comes before.
+    const jump = spoofed.findIndex(
+        (record, i) => i > 0 && record.unixSeconds - spoofed[i - 1]!.unixSeconds > MIN_REAL_HOLE_SEC,
+    );
+    if (jump > 0) leadSec = Math.min(leadSec, spoofed[jump - 1]!.unixSeconds - spoofed[0]!.unixSeconds + 1);
+    return leadSec > 0 ? firstReal - leadSec : null;
 }
 
 /**
@@ -138,28 +212,42 @@ export function markGpsSpoofCandidates(
 ): void {
     const current = repair;
     for (const candidate of candidates) {
-        candidate.gpsSpoof =
-            current && hasSpoofedClock(candidate, parseFilenameTime(candidate), current.cutoffUnix)
-                ? { cutoffUnix: current.cutoffUnix, reportedStartUtc: candidate.startUtc, isEstimated: false }
-                : undefined;
+        candidate.gpsSpoof = undefined;
+        if (!current) continue;
+        const { cutoffUnix } = current;
+        const filenameTime = parseFilenameTime(candidate);
+        if (!hasSpoofedClock(candidate, filenameTime, cutoffUnix)) continue;
+        candidate.gpsSpoof = {
+            cutoffUnix,
+            reportedStartUtc: candidate.startUtc,
+            isEstimated: false,
+            hasSpoofedName: isSpoofedLocalTime(filenameTime, cutoffUnix),
+        };
     }
 }
 
 /**
  * Last step of a clock pass, after every start is derived: records each
  * marked recording's own start, then moves the planned ones next to their
- * anchors. An anchor that turned out spoofed itself is ignored.
+ * anchors. An anchor that turned out spoofed itself is ignored, and so is the
+ * placement of a recording that has a real start of its own by now: GPS read
+ * after the plan knows better than an estimate.
  */
 export function placeGpsSpoofCandidates(candidates: readonly VideoCandidate[]): void {
     const current = repair;
     if (!current) return;
     const byKey = new Map<string, VideoCandidate>();
-    for (const candidate of candidates) byKey.set(vendorFileKey(candidate), candidate);
     for (const candidate of candidates) {
+        byKey.set(vendorFileKey(candidate), candidate);
         const mark = candidate.gpsSpoof;
         if (!mark) continue;
+        candidate.startUtc = startBeforeRecovery(candidate, mark) ?? candidate.startUtc;
         mark.reportedStartUtc = candidate.startUtc;
         mark.isEstimated = false;
+    }
+    for (const candidate of candidates) {
+        const mark = candidate.gpsSpoof;
+        if (!mark || mark.reportedStartUtc <= current.cutoffUnix) continue;
         const placement = current.placements.get(vendorFileKey(candidate));
         if (!placement) continue;
         const anchor = byKey.get(placement.anchorKey);

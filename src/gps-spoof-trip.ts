@@ -4,7 +4,7 @@
 // GPS. Derived from the trip on demand; nothing here changes the trip.
 
 import { haversineMeters } from "./coordinates.js";
-import { isSpoofedRecord } from "./gps-spoof.js";
+import { spoofedStretches } from "./gps-spoof.js";
 import { isValidGpsFix, recordsHaveGps } from "./parser.js";
 import type { GpsRecord } from "./parsers/types.js";
 import { tripAllCandidates, type Trip, type VideoCandidate } from "./trips.js";
@@ -110,30 +110,15 @@ function computeInfo(trip: Trip): TripSpoofInfo | null {
     };
 }
 
-/** Footage intervals of one recording that its spoofed fixes cover. */
+/** Footage intervals of one recording that lack GPS because of spoofing. */
 function spoofedIntervals(candidate: VideoCandidate, offsetSec: number): [number, number][] {
     const mark = candidate.gpsSpoof!;
+    const stretches = spoofedStretches(candidate, mark.cutoffUnix, offsetSec);
+    if (stretches.length > 0) return stretches;
+    // No GPS of its own: a recording with fake clocks was still made under spoofing.
     const start = candidate.startUtc;
-    const end = start + (candidate.wallDurationSec ?? candidate.durationSec);
-    const synced = candidate.records.filter(
-        (record) => !record.timeUnsynced && !record.externalTrack && Number.isFinite(record.unixSeconds),
-    );
-    if (synced.length === 0) return candidate.startUtc > mark.cutoffUnix || mark.isEstimated ? [[start, end]] : [];
-    const out: [number, number][] = [];
-    let runStart: number | null = null;
-    let previousGood: number | null = null;
-    for (const record of synced) {
-        const isSpoofed = isSpoofedRecord(record, mark.cutoffUnix);
-        if (isSpoofed && runStart === null) runStart = previousGood ?? start;
-        if (!isSpoofed) {
-            const time = record.unixSeconds + offsetSec;
-            if (runStart !== null) out.push([runStart, time]);
-            runStart = null;
-            previousGood = time;
-        }
-    }
-    if (runStart !== null) out.push([runStart, end]);
-    return out;
+    const isSpoofed = start > mark.cutoffUnix || mark.isEstimated;
+    return isSpoofed ? [[start, start + (candidate.wallDurationSec ?? candidate.durationSec)]] : [];
 }
 
 function mergeIntervals(intervals: [number, number][]): [number, number][] {

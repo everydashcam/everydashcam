@@ -76,6 +76,39 @@ describe("repair marks", () => {
         expect(spoofed.startUtc).toBeGreaterThan(CUTOFF);
     });
 
+    it("keeps a real start read after the plan over an older placement", () => {
+        const anchor = clip({ name: "A.MP4", startUtc: REAL_T0, seconds: realSeconds(REAL_T0) });
+        const late = clip({ name: "S.MP4", startUtc: SPOOF_T0, seconds: [] });
+        const names = new Map([
+            [anchor.file, REAL_T0],
+            [late.file, SPOOF_T0],
+        ]);
+        const pass = () =>
+            rederiveStartUtcForCandidates([anchor, late], (file) => new Date(names.get(file.file)! * 1000));
+        const placement = { anchorKey: vendorFileKey(anchor), anchorEdge: "end" as const, offsetSec: 0 };
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map([[vendorFileKey(late), placement]]) });
+        pass();
+        expect(late.startUtc, "estimated while its GPS is unread").toBe(REAL_T0 + 60);
+
+        late.records = clip({ name: "S.MP4", startUtc: 0, seconds: realSeconds(REAL_T0 + 3600) }).records;
+        pass();
+        expect(late.startUtc).toBe(REAL_T0 + 3600);
+        expect(late.gpsSpoof?.isEstimated).toBe(false);
+    });
+
+    it("starts a recording with only fake clocks before the fix that recovered it", () => {
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        const recovered = clip({
+            name: "R.MP4",
+            startUtc: SPOOF_T0,
+            seconds: [...spoofSeconds(SPOOF_T0, 30), ...realSeconds(REAL_T0 + 30, 30)],
+        });
+        for (const label of ["first pass", "repeated pass"]) {
+            rederiveStartUtcForCandidates([recovered], () => new Date(SPOOF_T0 * 1000));
+            expect(recovered.startUtc, label).toBe(REAL_T0);
+        }
+    });
+
     it("ignores a placement whose anchor is spoofed too", () => {
         const a = clip({ name: "A.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
         const b = clip({ name: "B.MP4", startUtc: SPOOF_T0 + 60, seconds: spoofSeconds(SPOOF_T0 + 60) });

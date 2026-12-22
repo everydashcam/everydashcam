@@ -114,6 +114,26 @@ describe("tripGpsSpoofInfo", () => {
         expect(info.continuations[0]!.to[0]).toBeLessThan(realPosition(at(60)).lon);
     });
 
+    it.each([
+        [
+            "in the middle of",
+            [...realSeconds(at(0), 20), ...spoofSeconds(SPOOF_T0, 20), ...realSeconds(at(40), 20)],
+            "middle",
+            19,
+            40,
+        ],
+        ["at the start of", [...spoofSeconds(SPOOF_T0, 30), ...realSeconds(at(30), 30)], "start", 0, 30],
+        ["at the end of", [...realSeconds(at(0), 30), ...spoofSeconds(SPOOF_T0, 30)], "end", 29, 60],
+    ] as const)("finds spoofing %s one file", (_where, seconds, kind, from, to) => {
+        const only = clip({ name: "M.MP4", startUtc: at(0), seconds });
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        markGpsSpoofCandidates([only], reportedTime);
+        placeGpsSpoofCandidates([only]);
+
+        const info = tripGpsSpoofInfo(groupTrips([only])[0]!)!;
+        expect(info.spans.map((span) => [span.kind, span.startUnix, span.endUnix])).toEqual([[kind, at(from), at(to)]]);
+    });
+
     it("marks a trip without any real fix as fully spoofed", async () => {
         const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
         const s2 = clip({ name: "S2.MP4", startUtc: SPOOF_T0 + 60, seconds: spoofSeconds(SPOOF_T0 + 60) });
