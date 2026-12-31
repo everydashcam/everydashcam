@@ -143,6 +143,11 @@ function isSpoofedLocalTime(time: Date | null, cutoffUnix: number): boolean {
     return ms !== undefined && Number.isFinite(ms) && ms / 1000 > cutoffUnix + DAY_SEC;
 }
 
+/** Returns `time` unless `cutoffUnix` marks it as a spoofed local clock. */
+export function nonSpoofedLocalTime(time: Date | null, cutoffUnix: number): Date | null {
+    return isSpoofedLocalTime(time, cutoffUnix) ? null : time;
+}
+
 /** Mirrors firstSyncedRecord: own clock-synced records regardless of position fix state. */
 function syncedOwnRecords(candidate: Pick<VideoCandidate, "records">): GpsRecord[] {
     return candidate.records.filter(
@@ -154,8 +159,13 @@ function syncedOwnRecords(candidate: Pick<VideoCandidate, "records">): GpsRecord
     );
 }
 
-function spoofedRuns(spoofed: readonly GpsRecord[]): Array<{ first: number; last: number }> {
-    const runs: Array<{ first: number; last: number }> = [];
+interface SpoofRun {
+    first: number;
+    last: number;
+}
+
+function spoofedRuns(spoofed: readonly GpsRecord[]): SpoofRun[] {
+    const runs: SpoofRun[] = [];
     for (const record of spoofed) {
         const last = runs.at(-1);
         if (last && record.unixSeconds >= last.last && record.unixSeconds - last.last <= MIN_REAL_HOLE_SEC) {
@@ -165,6 +175,64 @@ function spoofedRuns(spoofed: readonly GpsRecord[]): Array<{ first: number; last
         }
     }
     return runs;
+}
+
+/** How well `run` matches the start-of-file filename clock (`naiveSec`). Lower is better. */
+function openingRunDistance(run: SpoofRun, naiveSec: number, cameraTzSec: number | null): number {
+    if (cameraTzSec !== null) return Math.abs(run.first - (naiveSec - cameraTzSec));
+    // Without a known camera zone, the opening run's UTC start differs from the
+    // local filename time by a real 15-minute timezone offset.
+    const delta = naiveSec - run.first;
+    const inTzRange = Math.abs(delta) <= 14 * 3600 + 300;
+    const tzResidual = Math.abs(delta - Math.round(delta / 900) * 900);
+    return (inTzRange ? 0 : DAY_SEC) + tzResidual * 1000 + Math.abs(delta) / 1000;
+}
+
+/** Tolerance between a clip's opening filename clock and its opening spoofed GPS fix. */
+const FILENAME_START_TOLERANCE_SEC = 15;
+
+/** Whether `run` plausibly starts at `naiveSec` under a valid camera timezone offset (or UTC). */
+function matchesFilenameStart(run: SpoofRun, naiveSec: number, cameraTzSec: number | null): boolean {
+    const delta = naiveSec - run.first;
+    if (Math.abs(delta) <= FILENAME_START_TOLERANCE_SEC) return true;
+    if (cameraTzSec !== null) return Math.abs(delta - cameraTzSec) <= FILENAME_START_TOLERANCE_SEC;
+    return (
+        Math.abs(delta) <= 14 * 3600 + FILENAME_START_TOLERANCE_SEC &&
+        Math.abs(delta - Math.round(delta / 900) * 900) <= FILENAME_START_TOLERANCE_SEC
+    );
+}
+
+/**
+ * Resolves which spoofed run opened and closed the file when `runs` may have
+ * jumped backwards (so timestamp order in `runs` does not match file order).
+ * Monotonic runs spanning at most the clip duration (brief dropouts) keep their
+ * natural order; a 2-run jump uses the start filename clock; ambiguous jumps
+ * return null so the planner falls back to picture continuity.
+ */
+function resolveEdgeRuns(
+    runs: readonly SpoofRun[],
+    durationSec: number,
+    naiveSec: number | null,
+    cameraTzSec: number | null,
+): { opening: SpoofRun | null; closing: SpoofRun | null } {
+    if (runs.length === 0) return { opening: null, closing: null };
+    if (runs.length === 1) return { opening: runs[0]!, closing: runs[0]! };
+    if (runs.at(-1)!.last - runs[0]!.first <= durationSec + 3) {
+        return { opening: runs[0]!, closing: runs.at(-1)! };
+    }
+    if (runs.length === 2 && naiveSec !== null) {
+        const [a, b] = [runs[0]!, runs[1]!];
+        const aMatches = matchesFilenameStart(a, naiveSec, cameraTzSec);
+        const bMatches = matchesFilenameStart(b, naiveSec, cameraTzSec);
+        if (aMatches && !bMatches) return { opening: a, closing: b };
+        if (bMatches && !aMatches) return { opening: b, closing: a };
+        if (aMatches && bMatches) {
+            const opening =
+                openingRunDistance(a, naiveSec, cameraTzSec) <= openingRunDistance(b, naiveSec, cameraTzSec) ? a : b;
+            return { opening, closing: opening === a ? b : a };
+        }
+    }
+    return { opening: null, closing: null };
 }
 
 /**
@@ -177,29 +245,34 @@ function spoofedRuns(spoofed: readonly GpsRecord[]): Array<{ first: number; last
 export function spoofedClockEdges(
     candidate: Pick<
         VideoCandidate,
-        "records" | "startUtc" | "durationSec" | "wallDurationSec" | "createdUtc" | "gpsSpoof"
+        "records" | "startUtc" | "durationSec" | "wallDurationSec" | "createdUtc" | "cameraTzSec" | "gpsSpoof"
     >,
     cutoffUnix: number,
 ): { start: number | null; end: number | null } {
     const synced = syncedOwnRecords(candidate);
     const spoofed = synced.filter((record) => isSpoofedRecord(record, cutoffUnix));
     if (spoofed.length === 0) return { start: null, end: null };
-    const first = spoofed[0]!.unixSeconds;
-    const last = spoofed.at(-1)!.unixSeconds;
     const start = candidate.gpsSpoof?.reportedStartUtc ?? candidate.startUtc;
+    const duration = candidate.wallDurationSec ?? candidate.durationSec;
+    const runs = spoofedRuns(spoofed);
+    const { opening, closing } = resolveEdgeRuns(
+        runs,
+        duration,
+        candidate.gpsSpoof?.spoofedNameNaiveSec ?? null,
+        candidate.cameraTzSec,
+    );
     const isSpoofed = candidate.gpsSpoof !== undefined && start > cutoffUnix;
     const real = synced.filter((record) => !isSpoofedRecord(record, cutoffUnix));
-    if (isSpoofed || real.length === 0) return { start: first, end: last };
+    if (isSpoofed || real.length === 0) {
+        return { start: opening?.first ?? null, end: closing?.last ?? null };
+    }
 
-    const end = start + (candidate.wallDurationSec ?? candidate.durationSec);
-    const runs = spoofedRuns(spoofed);
-    const firstRunDur = runs[0]!.last - runs[0]!.first;
-    const lastRunDur = runs.at(-1)!.last - runs.at(-1)!.first;
+    const end = start + duration;
     const leadHole = real[0]!.unixSeconds - start;
     const tailHole = end - real.at(-1)!.unixSeconds;
     // Allow 1 s of boundary rounding: 1 Hz fixes at [0..29] span 29 s inside a 30 s hole.
-    let canStart = leadHole > MIN_REAL_HOLE_SEC && leadHole + 1 >= firstRunDur;
-    let canEnd = tailHole > MIN_REAL_HOLE_SEC && tailHole + 1 >= lastRunDur;
+    let canStart = opening !== null && leadHole > MIN_REAL_HOLE_SEC && leadHole + 1 >= opening.last - opening.first;
+    let canEnd = closing !== null && tailHole > MIN_REAL_HOLE_SEC && tailHole + 1 >= closing.last - closing.first;
     if (runs.length === 1 && canStart && canEnd) {
         if (candidate.gpsSpoof?.spoofedNameNaiveSec !== null && candidate.gpsSpoof?.spoofedNameNaiveSec !== undefined) {
             canEnd = false;
@@ -211,7 +284,7 @@ export function spoofedClockEdges(
             canEnd = false;
         }
     }
-    return { start: canStart ? first : null, end: canEnd ? last : null };
+    return { start: canStart && opening ? opening.first : null, end: canEnd && closing ? closing.last : null };
 }
 
 /**
@@ -286,28 +359,26 @@ function recoverSpoofedStartUtc(candidate: VideoCandidate): number | null {
     if (real.length === 0) return null;
     const firstReal = real[0]!.unixSeconds;
     const duration = candidate.wallDurationSec ?? candidate.durationSec;
-    // Real fixes run to the end of the file, whose last second has no fix after it.
+    // Real fixes normally run to the end of the file (last second has no fix
+    // after it). Without tail fixes to distinguish a silent end dropout from an
+    // opening dropout, all unfixed time is attributed to the lead stretch unless
+    // a spoofed run in the tail bounds it below.
     let leadSec = duration - 1 - (real.at(-1)!.unixSeconds - firstReal);
-    // Spoofed again later: only the opening run (matching the start filename clock)
-    // comes before real GPS; a backward clock jump puts the tail run first in `spoofed`.
     const runs = spoofedRuns(spoofed);
-    if (runs.length > 1) {
-        const naiveSec = mark.spoofedNameNaiveSec;
-        const scoreRun = (run: { first: number; last: number }): number => {
-            if (candidate.cameraTzSec !== null) {
-                return Math.abs(run.first - (naiveSec - candidate.cameraTzSec));
-            }
-            // Without a known camera zone, the opening run's UTC start differs
-            // from the local filename time by a real 15-minute timezone offset.
-            const delta = naiveSec - run.first;
-            const inTzRange = Math.abs(delta) <= 14 * 3600 + 300;
-            const tzResidual = Math.abs(delta - Math.round(delta / 900) * 900);
-            return (inTzRange ? 0 : DAY_SEC) + tzResidual * 1000 + Math.abs(delta) / 1000;
-        };
+    const naiveSec = mark.spoofedNameNaiveSec;
+    if (runs.length === 1) {
+        // A single spoofed run that does not match the opening filename clock
+        // belongs to the tail (after real GPS recovered), so subtract it.
+        if (!matchesFilenameStart(runs[0]!, naiveSec, candidate.cameraTzSec)) {
+            leadSec -= runs[0]!.last - runs[0]!.first + 1;
+        }
+    } else if (runs.length > 1) {
+        // Spoofed again later: only the opening run (matching the start filename clock)
+        // comes before real GPS; a backward clock jump puts the tail run first in `spoofed`.
         let openingRun = runs[0]!;
-        let bestScore = scoreRun(openingRun);
+        let bestScore = openingRunDistance(openingRun, naiveSec, candidate.cameraTzSec);
         for (let i = 1; i < runs.length; i++) {
-            const score = scoreRun(runs[i]!);
+            const score = openingRunDistance(runs[i]!, naiveSec, candidate.cameraTzSec);
             if (score < bestScore) {
                 bestScore = score;
                 openingRun = runs[i]!;
@@ -325,7 +396,7 @@ function recoverSpoofedStartUtc(candidate: VideoCandidate): number | null {
 export function realCreatedUtc(candidate: Pick<VideoCandidate, "createdUtc" | "gpsSpoof">): Date | null {
     const mark = candidate.gpsSpoof;
     if (!mark || !candidate.createdUtc) return candidate.createdUtc;
-    return isSpoofedLocalTime(candidate.createdUtc, mark.cutoffUnix) ? null : candidate.createdUtc;
+    return nonSpoofedLocalTime(candidate.createdUtc, mark.cutoffUnix);
 }
 
 /** Records that still count as GPS for a recording the repair marked. */

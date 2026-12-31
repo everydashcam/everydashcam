@@ -427,10 +427,11 @@ export async function planGpsSpoofRepair(
             let closedToReturn = false;
             if (returnHead) {
                 const slack = returnHead.start - end(tail) - total;
-                if (slack > 0) seam = Math.min(slack / (chain.length + 1), MAX_ESTIMATED_SEAM_SEC);
-                // Only retire `returnHead` when the chain actually closes the gap;
-                // a wide pause leaves room for backward clips right before `returnHead`.
-                if (slack - seam * (chain.length + 1) <= REAL_SEAM_TOLERANCE_SEC) {
+                // Only distribute seam slack and retire `returnHead` when the chain
+                // actually closes the gap; a wide pause keeps natural 0 s seams and
+                // leaves `returnHead` available for backward clips right before it.
+                if (slack <= (chain.length + 1) * MAX_ESTIMATED_SEAM_SEC + REAL_SEAM_TOLERANCE_SEC) {
+                    if (slack > 0) seam = Math.min(slack / (chain.length + 1), MAX_ESTIMATED_SEAM_SEC);
                     closedToReturn = true;
                     heads.delete(returnHead);
                     const headIdx = openHeads.findIndex((entry) => entry.anchor === returnHead);
@@ -545,6 +546,16 @@ export async function planGpsSpoofRepair(
                     : [];
             }),
         ];
+        interface SiblingProposal {
+            candidate: VideoCandidate;
+            key: string;
+            channel: Channel;
+            duration: number;
+            owner: SiblingOwner;
+            delta: number;
+            targetRealStart: number;
+        }
+        const streamProposalsByChannel = new Map<Channel, SiblingProposal[]>();
         for (const candidate of spoofed) {
             const key = vendorFileKey(candidate);
             if (placements.has(key)) continue;
@@ -601,26 +612,86 @@ export async function planGpsSpoofRepair(
                 if (hitIsPrimary !== chosenIsPrimary) return hitIsPrimary ? hit : chosen;
                 return Math.abs(hit.delta) < Math.abs(chosen.delta) ? hit : chosen;
             });
+            if (!isStream) {
+                placements.set(key, {
+                    anchorKey: best.owner.anchorKey,
+                    anchorEdge: best.owner.anchorEdge,
+                    offsetSec: best.owner.offsetSec + best.delta,
+                });
+                continue;
+            }
             // Never place a loop clip onto an occupied slot or adopt a stray clip
             // for an owner whose own twin on this channel already exists.
             const duration = wallDuration(candidate);
-            if (isStream) {
-                if (
-                    !hasChannelRoom(candidateChannel, best.targetRealStart, duration) ||
-                    !hasChannelRoom(candidateChannel, best.owner.realStart, best.owner.duration)
-                ) {
-                    continue;
+            if (
+                !hasChannelRoom(candidateChannel, best.targetRealStart, duration) ||
+                !hasChannelRoom(candidateChannel, best.owner.realStart, best.owner.duration)
+            ) {
+                continue;
+            }
+            const list = streamProposalsByChannel.get(candidateChannel) ?? [];
+            list.push({
+                candidate,
+                key,
+                channel: candidateChannel,
+                duration,
+                owner: best.owner,
+                delta: best.delta,
+                targetRealStart: best.targetRealStart,
+            });
+            streamProposalsByChannel.set(candidateChannel, list);
+        }
+        // Resolve competing loop sibling proposals independently of file order:
+        // when several candidates want the same owner/slot, a unique sequence
+        // match wins and an unresolved tie refuses all contenders.
+        const proposalsCollide = (a: SiblingProposal, b: SiblingProposal): boolean => {
+            if (a.owner === b.owner) return true;
+            const maxOverlap = Math.min(REAL_SEAM_TOLERANCE_SEC, Math.min(a.duration, b.duration) / 2);
+            return (
+                Math.min(a.targetRealStart + a.duration, b.targetRealStart + b.duration) -
+                    Math.max(a.targetRealStart, b.targetRealStart) >
+                maxOverlap
+            );
+        };
+        for (const [ch, proposals] of streamProposalsByChannel) {
+            const visited = new Set<number>();
+            for (let i = 0; i < proposals.length; i++) {
+                if (visited.has(i)) continue;
+                const cluster: SiblingProposal[] = [];
+                const queue = [i];
+                visited.add(i);
+                while (queue.length > 0) {
+                    const current = proposals[queue.pop()!]!;
+                    cluster.push(current);
+                    for (let j = 0; j < proposals.length; j++) {
+                        if (!visited.has(j) && proposalsCollide(current, proposals[j]!)) {
+                            visited.add(j);
+                            queue.push(j);
+                        }
+                    }
                 }
-                channelSlots(candidateChannel).push({
-                    from: best.targetRealStart,
-                    to: best.targetRealStart + duration,
+                let winner: SiblingProposal | null = null;
+                if (cluster.length === 1) {
+                    winner = cluster[0]!;
+                } else {
+                    const bySeq = cluster.filter(
+                        (entry) =>
+                            entry.candidate.sequence !== null &&
+                            entry.candidate.sequence === entry.owner.candidate.sequence,
+                    );
+                    if (bySeq.length === 1) winner = bySeq[0]!;
+                }
+                if (!winner) continue;
+                channelSlots(ch).push({
+                    from: winner.targetRealStart,
+                    to: winner.targetRealStart + winner.duration,
+                });
+                placements.set(winner.key, {
+                    anchorKey: winner.owner.anchorKey,
+                    anchorEdge: winner.owner.anchorEdge,
+                    offsetSec: winner.owner.offsetSec + winner.delta,
                 });
             }
-            placements.set(key, {
-                anchorKey: best.owner.anchorKey,
-                anchorEdge: best.owner.anchorEdge,
-                offsetSec: best.owner.offsetSec + best.delta,
-            });
         }
         unplaced += spoofed.filter((candidate) => !placements.has(vendorFileKey(candidate))).length;
     }

@@ -903,6 +903,56 @@ describe("planGpsSpoofRepair", () => {
         expect(plan.unplaced).toBe(1);
     });
 
+    it("resolves competing rear siblings independently of file order using sequence or refusing ties", async () => {
+        const a1 = clip({
+            name: "A1.MP4",
+            startUtc: at(0),
+            seconds: [...realSeconds(at(0), 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+            channel: "front",
+        });
+        a1.sequence = 9;
+        const f1 = clip({ name: "2028_0308_140000_000010F.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        f1.sequence = 10;
+        // Stray rear clip from another day appears BEFORE the true twin in array order.
+        const strayRear = clip({
+            name: "2028_0308_140000_000005R.MP4",
+            startUtc: SPOOF_T0,
+            seconds: spoofSeconds(SPOOF_T0),
+            channel: "rear",
+        });
+        strayRear.sequence = 5;
+        const trueRear = clip({
+            name: "2028_0308_140000_000010R.MP4",
+            startUtc: SPOOF_T0,
+            seconds: spoofSeconds(SPOOF_T0),
+            channel: "rear",
+        });
+        trueRear.sequence = 10;
+
+        const withSeq = await repair([a1, f1, strayRear, trueRear]);
+        expect(f1.startUtc).toBe(at(60));
+        expect(trueRear.startUtc, "sequence-matching rear twin wins regardless of order").toBe(at(60));
+        expect(strayRear.startUtc, "wrong-sequence stray rear stays unplaced").toBe(SPOOF_T0);
+        expect(withSeq.unplaced).toBe(1);
+
+        // Without distinguishing sequence numbers, two rear clips claiming the same
+        // owner are refused symmetrically instead of letting the first one steal the slot.
+        const a2 = clip({
+            name: "A2.MP4",
+            startUtc: at(0),
+            seconds: [...realSeconds(at(0), 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+            channel: "front",
+        });
+        const f2 = clip({ name: "F2.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0), channel: "front" });
+        const rearA = clip({ name: "RA.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0), channel: "rear" });
+        const rearB = clip({ name: "RB.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0), channel: "rear" });
+        const tie = await repair([a2, f2, rearA, rearB]);
+        expect(f2.startUtc).toBe(at(60));
+        expect(rearA.startUtc).toBe(SPOOF_T0);
+        expect(rearB.startUtc).toBe(SPOOF_T0);
+        expect(tie.unplaced).toBe(2);
+    });
+
     it("forgets every placement when the repair is off", async () => {
         const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
         const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });

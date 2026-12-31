@@ -173,6 +173,53 @@ describe("repair marks", () => {
         expect(recovered.startUtc).toBe(REAL_T0);
     });
 
+    it("subtracts a single trailing spoofed run that disagrees with the opening spoofed filename", () => {
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        // 10 s silent opening (spoofed filename at SPOOF_T0), 20 s real GPS [REAL_T0+10..REAL_T0+29],
+        // then 30 s trailing spoofed run whose clock jumped by an hour + 123 s (not matching filename).
+        const recovered = clip({
+            name: "R4.MP4",
+            startUtc: SPOOF_T0,
+            seconds: [...realSeconds(REAL_T0 + 10, 20), ...spoofSeconds(SPOOF_T0 + 3723, 30)],
+        });
+        rederiveStartUtcForCandidates([recovered], () => new Date(SPOOF_T0 * 1000));
+        expect(recovered.startSource).toBe("gps");
+        expect(recovered.startUtc).toBe(REAL_T0);
+    });
+
+    it("resolves opening and closing edges cleanly across backward fake-clock jumps", () => {
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        // Mixed clip: 25 s opening spoof at SPOOF_T0, 30 s real GPS, 5 s tail spoof at SPOOF_T0 - 3600.
+        const mixedJump = clip({
+            name: "MJ.MP4",
+            startUtc: REAL_T0,
+            seconds: [
+                ...spoofSeconds(SPOOF_T0, 25),
+                ...realSeconds(REAL_T0 + 25, 30),
+                ...spoofSeconds(SPOOF_T0 - 3600, 5),
+            ],
+        });
+        // Fully spoofed clip with backward jump and spoofed opening filename.
+        const fullJump = clip({
+            name: "FJ.MP4",
+            startUtc: SPOOF_T0,
+            seconds: [...spoofSeconds(SPOOF_T0, 30), ...spoofSeconds(SPOOF_T0 - 3600, 30)],
+        });
+        // Fully spoofed clip with backward jump and NO filename clue: refuse swapped edges.
+        const namelessJump = clip({
+            name: "NJ.MP4",
+            startUtc: SPOOF_T0,
+            seconds: [...spoofSeconds(SPOOF_T0, 30), ...spoofSeconds(SPOOF_T0 - 3600, 30)],
+        });
+        markGpsSpoofCandidates([mixedJump, fullJump, namelessJump], (c) =>
+            c === namelessJump ? null : new Date(SPOOF_T0 * 1000),
+        );
+
+        expect(spoofedClockEdges(mixedJump, CUTOFF)).toEqual({ start: SPOOF_T0, end: SPOOF_T0 - 3596 });
+        expect(spoofedClockEdges(fullJump, CUTOFF)).toEqual({ start: SPOOF_T0, end: SPOOF_T0 - 3571 });
+        expect(spoofedClockEdges(namelessJump, CUTOFF)).toEqual({ start: null, end: null });
+    });
+
     it("keeps spoofedStretches clamped inside the clip and avoids fake leading spans under gpsOffsetSec", () => {
         // 30 s real GPS at [REAL_T0..REAL_T0+29], 30 s spoofed at the tail.
         const mixed = clip({
