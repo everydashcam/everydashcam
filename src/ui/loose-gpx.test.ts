@@ -2,12 +2,18 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { firstSyncedRecord, lastSyncedRecord } from "../parser.js";
+import { cloneRecordsAcrossChannels, firstSyncedRecord, lastSyncedRecord, mergeIntoGpsLog } from "../parser.js";
 import type { ClassifiedFile } from "../parsers/registry-light.js";
 import type { GpsRecord } from "../parsers/types.js";
 import { groupTrips, type StartSource, type VideoCandidate } from "../trips.js";
+import { vendorFileKey } from "../vendor-file-key.js";
 
-import { looseGpxTargets, planLooseGpxAssignments, recordsForLooseGpxAssignments } from "./loose-gpx-assignment.js";
+import {
+    applyLooseGpxAssignments,
+    canAssignLooseGpx,
+    looseGpxTargets,
+    planLooseGpxAssignments,
+} from "./loose-gpx-assignment.js";
 import { findLooseGpxFiles, type ParsedLooseGpx } from "./loose-gpx.js";
 
 const XML_GPX = `<?xml version="1.0" encoding="UTF-8"?>
@@ -94,6 +100,7 @@ function candidate(
         audioNeedsTranscode: false,
         embeddedStartUtcHint: null,
         localClockOffsetHintSec: null,
+        metadataReady: true,
     };
 }
 
@@ -233,7 +240,8 @@ describe("loose GPX association", () => {
     it("stamps confirmed records as external with exact trip and source identities", () => {
         const destination = looseGpxTargets(groupTrips([candidate("action.mp4", 1000)]))[0]!;
         const source = track("route.gpx", [{ startUnix: 1001, endUnix: 1002 }]);
-        const records = recordsForLooseGpxAssignments([{ track: source, target: destination }]);
+        const result = applyLooseGpxAssignments(null, [{ track: source, target: destination }]);
+        const records = result.log!.records;
         expect(records).toHaveLength(2);
         expect(records[0]).toMatchObject({
             mp4Filename: "action.mp4",
@@ -243,5 +251,113 @@ describe("loose GPX association", () => {
         });
         expect(firstSyncedRecord(records)).toBeNull();
         expect(lastSyncedRecord(records)).toBeNull();
+    });
+
+    it("offers manual replacement only when one previously assigned GPX owns all settled GPS records", () => {
+        const anchor = candidate("first.mp4", 1000);
+        const nextClip = candidate("second.mp4", 1010);
+        const source = track("first.gpx", [{ startUnix: 1000, endUnix: 1006 }]);
+        const incoming = track("replacement.gpx", [{ startUnix: 1001, endUnix: 1007 }]);
+        const target = looseGpxTargets(groupTrips([anchor, nextClip]))[0]!;
+        const original = applyLooseGpxAssignments(null, [{ track: source, target }]).log!;
+        anchor.records = original.records;
+
+        const settledTrips = groupTrips([anchor, nextClip]);
+        const plans = planLooseGpxAssignments([incoming], looseGpxTargets(settledTrips));
+        const resolved = plans[0]!.choices[0]!.target;
+        expect(resolved).toMatchObject({ hasGps: true, replacement: { trackKey: source.trackKey } });
+        expect(plans[0]!.recommendedVideoKey).toBeNull();
+        expect(canAssignLooseGpx(incoming, resolved)).toBe(true);
+        expect(canAssignLooseGpx(source, resolved)).toBe(false);
+
+        const pending = looseGpxTargets(settledTrips, new Set([vendorFileKey(nextClip)]))[0]!;
+        expect(pending.hasGps).toBe(true);
+        expect(canAssignLooseGpx(incoming, pending)).toBe(false);
+        const notReady = groupTrips([anchor, { ...nextClip, metadataReady: false }]);
+        expect(canAssignLooseGpx(incoming, looseGpxTargets(notReady)[0]!)).toBe(false);
+        for (const extractor of ["gpx", "freegps"]) {
+            const attributed = groupTrips([{ ...anchor, appliedExtractors: [extractor] }, nextClip]);
+            expect(canAssignLooseGpx(incoming, looseGpxTargets(attributed)[0]!)).toBe(false);
+        }
+
+        for (const otherRecord of [
+            gps(1011),
+            { ...gps(1011), externalTrack: true, externalTrackKey: incoming.trackKey, videoKey: target.videoKey },
+        ]) {
+            const mixed = groupTrips([anchor, { ...nextClip, records: [otherRecord] }]);
+            expect(canAssignLooseGpx(incoming, looseGpxTargets(mixed)[0]!)).toBe(false);
+        }
+    });
+
+    it("keeps a manually assigned GPX replaceable on BlackVue multi-channel trips and protects multi-owner tracks", () => {
+        const front = { ...candidate("20260718_070333_NF.mp4", 1000), channel: "front" as const };
+        const rear = { ...candidate("20260718_070333_NR.mp4", 1000), channel: "rear" as const };
+        const trips = groupTrips([front, rear]);
+        expect(trips).toHaveLength(1);
+        const destination = looseGpxTargets(trips)[0]!;
+        const source = track("first.gpx", [{ startUnix: 1000, endUnix: 1006 }]);
+        const original = applyLooseGpxAssignments(null, [{ track: source, target: destination }]).log!;
+        const incoming = track("replacement.gpx", [{ startUnix: 1001, endUnix: 1007 }]);
+
+        // A later import runs shared-GPS cloning before opening the dialog.
+        // Manual tracks stay on their trip anchor, so the trip remains replaceable.
+        expect(cloneRecordsAcrossChannels(original, [front, rear])).toBe(0);
+        front.records = original.byVideoKey.get(vendorFileKey(front))!;
+        const replaceable = looseGpxTargets(groupTrips([front, rear]))[0]!;
+        expect(replaceable).toMatchObject({ hasGps: true, replacement: { trackKey: source.trackKey } });
+        expect(canAssignLooseGpx(incoming, replaceable)).toBe(true);
+
+        // If records do span multiple owners (e.g. an earlier clip merged ahead
+        // of the original anchor), replacement stays disabled.
+        const secondOwnerRecords = original.records.map((record) => ({
+            ...record,
+            mp4Filename: rear.file.name,
+            videoKey: vendorFileKey(rear),
+        }));
+        const multiOwner = mergeIntoGpsLog(original, {
+            records: secondOwnerRecords,
+            appliedExtractors: [],
+            skipped: [],
+        });
+        rear.records = multiOwner.byVideoKey.get(vendorFileKey(rear))!;
+        const protectedTarget = looseGpxTargets(groupTrips([front, rear]))[0]!;
+        expect(protectedTarget.hasGps).toBe(true);
+        expect(canAssignLooseGpx(incoming, protectedTarget)).toBe(false);
+        expect(applyLooseGpxAssignments(multiOwner, [{ track: incoming, target: protectedTarget }])).toEqual({
+            log: multiOwner,
+            assignedFiles: 0,
+        });
+    });
+
+    it("replaces only the confirmed track owner and ignores an invalid, cancelled or stale replacement", () => {
+        const anchor = candidate("a.mp4", 1000);
+        // Same basename and source track, but a separately loaded trip.
+        const neighbor = { ...candidate("a.mp4", 2000), sourceKey: "other" };
+        const [selected, unselected] = [anchor, neighbor].map((clip) => looseGpxTargets(groupTrips([clip]))[0]!);
+        const source = track("old.gpx", [{ startUnix: 1000, endUnix: 1001 }]);
+        const incoming = track("replacement.gpx", [{ startUnix: 1002, endUnix: 1003 }]);
+        const log = applyLooseGpxAssignments(null, [
+            { track: source, target: selected! },
+            { track: source, target: unselected! },
+        ]).log!;
+        anchor.records = log.byVideoKey.get(selected!.videoKey)!;
+        const target = looseGpxTargets(groupTrips([anchor]))[0]!;
+        const unusable = { ...incoming, records: [{ ...gps(1002, 0), lon: 0 }] };
+
+        expect(applyLooseGpxAssignments(log, [])).toEqual({ log, assignedFiles: 0 });
+        expect(applyLooseGpxAssignments(log, [{ track: unusable, target }])).toEqual({ log, assignedFiles: 0 });
+        const updated = applyLooseGpxAssignments(log, [{ track: incoming, target }]);
+        expect(updated.assignedFiles).toBe(1);
+        expect(updated.log!.byVideoKey.get(selected!.videoKey)!.map((record) => record.externalTrackKey)).toEqual([
+            incoming.trackKey,
+            incoming.trackKey,
+        ]);
+        expect(updated.log!.byVideoKey.get(unselected!.videoKey)).toEqual(log.byVideoKey.get(unselected!.videoKey));
+        expect(log.byVideoKey.get(selected!.videoKey)!.map((record) => record.externalTrackKey)).toEqual([
+            source.trackKey,
+            source.trackKey,
+        ]);
+        const stale = applyLooseGpxAssignments(updated.log, [{ track: incoming, target }]);
+        expect(stale).toEqual({ log: updated.log, assignedFiles: 0 });
     });
 });

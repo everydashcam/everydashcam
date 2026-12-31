@@ -2099,4 +2099,19 @@ describe("cloneRecordsAcrossChannels (BlackVue shared .gps sidecar)", () => {
         expect(rebuilt.byVideoKey.get(vendorFileKey(bFront!))).toBeUndefined();
         expect(rebuilt.byVideoKey.get(vendorFileKey(bRear!))).toBeUndefined();
     });
+
+    it("leaves manually assigned external tracks on their anchor instead of cloning across channels", () => {
+        const [front, rear] = loaded(NF, NR);
+        const log = logWith(
+            rec(100, 52, 0, {
+                mp4Filename: NF,
+                videoKey: vendorFileKey(front!),
+                externalTrack: true,
+                externalTrackKey: "manual.gpx",
+            }),
+        );
+
+        expect(cloneRecordsAcrossChannels(log, [front!, rear!])).toBe(0);
+        expect(log.records).toHaveLength(1);
+    });
 });

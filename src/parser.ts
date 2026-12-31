@@ -1217,10 +1217,12 @@ export function rebindOrphanLogRecords(log: ParsedLog, loadedVideoNames: Iterabl
  * `date_time_mode` (channel dropped). Matched physical copies retain that
  * membership even when the playback survivor has a different mode or source.
  * Cloned rows always belong to the surviving recording. Only clones onto
- * siblings that carry no records, so it never overwrites a channel with its own
- * embedded GPS and is idempotent across re-ingest. Mutates `log.records`; the
- * caller must rebuild the byFilename buckets (they are now stale). Returns the
- * number of cloned records.
+ * siblings that carry no native records, so it never overwrites a channel with
+ * its own embedded GPS and is idempotent across re-ingest. Manually assigned
+ * external tracks (`externalTrack: true`) never calibrate clocks and stay owned
+ * by their trip anchor rather than being duplicated onto sibling channels.
+ * Mutates `log.records`; the caller must rebuild the byFilename buckets (they
+ * are now stale). Returns the number of cloned records.
  */
 export function cloneRecordsAcrossChannels(log: ParsedLog, loadedVideos: Iterable<VideoWithRecordingCopies>): number {
     // Source + normalized parent path isolate equal BlackVue names from another
@@ -1257,14 +1259,18 @@ export function cloneRecordsAcrossChannels(log: ParsedLog, loadedVideos: Iterabl
             // Both raw alias records and already-canonicalized records can be
             // present, depending on when a log or a copy joined the ingest.
             if (!recordsByOwner.has(ownerKey)) {
-                const owned = log.byVideoKey.get(physicalKey);
-                const records = owned?.length
-                    ? owned
-                    : nameOwners.get(physical.file.name)?.size === 1
-                      ? (log.byFilename.get(physical.file.name) ?? []).filter(
-                            (record) => record.videoKey === undefined && record.filenameAssociation === undefined,
-                        )
-                      : [];
+                const owned = (log.byVideoKey.get(physicalKey) ?? []).filter((record) => record.externalTrack !== true);
+                const records =
+                    owned.length > 0
+                        ? owned
+                        : nameOwners.get(physical.file.name)?.size === 1
+                          ? (log.byFilename.get(physical.file.name) ?? []).filter(
+                                (record) =>
+                                    record.videoKey === undefined &&
+                                    record.filenameAssociation === undefined &&
+                                    record.externalTrack !== true,
+                            )
+                          : [];
                 if (records.length > 0) recordsByOwner.set(ownerKey, records);
             }
             const recordingKey = blackvueChannelCloneGroup(physical);
