@@ -3563,7 +3563,7 @@ export function rederiveStartUtcForCandidates(
             fingerprint: c.fingerprint,
             createdUtc: keepSpoofedClock ? c.createdUtc : realCreated,
             durationSec: c.durationSec,
-            records: usable,
+            records: keepSpoofedClock ? c.records : usable,
             fingerprintTz: tzByFingerprint.get(scope) ?? null,
             parseFilenameLocalTime: anchorFilenameTime,
             preciseFilenameOffsetSec: resolvePreciseClockOffsetForFile(

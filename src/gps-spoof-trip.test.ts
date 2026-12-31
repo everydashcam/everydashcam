@@ -220,8 +220,31 @@ describe("tripGpsSpoofInfo", () => {
             },
         ];
 
+        const info = tripGpsSpoofInfo(trip!)!;
         expect(isTripFullySpoofed(trip!)).toBe(false);
         expect(isTripClockSpoofed(trip!), "fake 2028 date stays hidden in the undated bucket").toBe(true);
+        expect(info.spans, "no 2-year fake span mixing 2026 GPX with 2028 clock").toEqual([]);
+        expect(info.continuations, "no 2 km fake continuation on an unplaced spoofed clock").toEqual([]);
+    });
+
+    it("keeps a middle spoof span when a short completely-spoofed clip bridges a wider real-GPS gap", () => {
+        const a1 = clip({ name: "A1.MP4", startUtc: at(0), durationSec: 2, seconds: realSeconds(at(0), 2) });
+        const shortSpoof = clip({
+            name: "S1.MP4",
+            startUtc: at(20),
+            durationSec: 2,
+            seconds: spoofSeconds(SPOOF_T0, 2),
+        });
+        const b1 = clip({ name: "B1.MP4", startUtc: at(40), durationSec: 2, seconds: realSeconds(at(40), 2) });
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        markGpsSpoofCandidates([a1, shortSpoof, b1], reportedTime);
+        placeGpsSpoofCandidates([a1, shortSpoof, b1]);
+        const [trip] = groupTrips([a1, shortSpoof, b1]);
+
+        const info = tripGpsSpoofInfo(trip!)!;
+        expect(info.spans.map((span) => [span.kind, span.startUnix, span.endUnix])).toEqual([
+            ["middle", at(1), at(40)],
+        ]);
     });
 
     it("says nothing about a trip without spoofed recordings", () => {

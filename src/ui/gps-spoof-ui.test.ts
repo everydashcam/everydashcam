@@ -339,4 +339,51 @@ describe("gps-spoof-ui lifecycle", () => {
         expect(mocks.notify.mock.calls.filter((call) => call[0].messageKey === "gpsSpoof.error")).toHaveLength(1);
         expect(mocks.extractFrameAt).toHaveBeenCalledTimes(2);
     });
+
+    it("does not dispose decoders belonging to a newer plan when an older plan aborts", async () => {
+        const a1 = clip({ name: "A1.MP4", startUtc: REAL_T0, seconds: realSeconds(REAL_T0) });
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        candidates = [a1, s1];
+        state.trips = groupTrips(candidates);
+
+        scheduleGpsSpoofCheck();
+        vi.advanceTimersByTime(1600);
+
+        let resolveFirst: (() => void) | null = null;
+        let resolveSecond: (() => void) | null = null;
+        mocks.extractFrameAt
+            .mockImplementationOnce(
+                () =>
+                    new Promise((resolve) => {
+                        resolveFirst = () => resolve(null);
+                    }),
+            )
+            .mockImplementationOnce(() => Promise.resolve(null))
+            .mockImplementationOnce(
+                () =>
+                    new Promise((resolve) => {
+                        resolveSecond = () => resolve(null);
+                    }),
+            );
+
+        // Start run #1 (decoded = true, awaiting first frame).
+        mocks.toggle!.click();
+        await flushMicrotasks();
+        expect(mocks.disposeAllFrameDecoders).not.toHaveBeenCalled();
+
+        // User toggles off and right back on -> starts run #2 while run #1's promise settles.
+        mocks.toggle!.click();
+        mocks.toggle!.click();
+        resolveFirst!();
+        await flushMicrotasks();
+
+        expect(
+            mocks.disposeAllFrameDecoders,
+            "aborted run #1 must not wipe run #2's active frame decoders",
+        ).not.toHaveBeenCalled();
+
+        resolveSecond!();
+        await flushMicrotasks();
+        expect(mocks.disposeAllFrameDecoders).toHaveBeenCalledTimes(1);
+    });
 });

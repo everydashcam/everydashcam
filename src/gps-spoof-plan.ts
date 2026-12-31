@@ -193,7 +193,10 @@ export async function planGpsSpoofRepair(
     for (const group of groups.values()) {
         const spoofed = group.filter((candidate) => candidate.gpsSpoof && reportedStart(candidate) > cutoffUnix);
         if (spoofed.length === 0) continue;
-        const channel = primaryChannel(spoofed);
+        // Prefer channels that actually have stream recordings to chain so a
+        // non-stream front clip (event/parking/timelapse/failed) cannot starve rear loop clips.
+        const streamSpoofed = spoofed.filter(isStreamRecording);
+        const channel = primaryChannel(streamSpoofed.length > 0 ? streamSpoofed : spoofed);
         const units = group
             .filter((candidate) => (candidate.channel ?? "front") === channel && isStreamRecording(candidate))
             .map((candidate) => toUnit(candidate, cutoffUnix));
@@ -293,9 +296,18 @@ export async function planGpsSpoofRepair(
             previous: Unit,
             head: Unit,
             chainTail: Unit,
+            chainEnd: number,
             seamTolerance: number,
         ): Promise<boolean> => {
             const isLinked = continuesStream(previous, head);
+            const chainStart = end(chainTail);
+            const fitsBeforeHead = (other: Unit) => {
+                const from = head.start - other.duration;
+                if (!hasRoom(from, other.duration, seamTolerance)) return false;
+                // Exclude space already occupied by the active uncommitted chain.
+                const maxOverlap = Math.min(seamTolerance, other.duration / 2);
+                return Math.min(chainEnd, from + other.duration) - Math.max(chainStart, from) <= maxOverlap;
+            };
             const rivals = [
                 ...openTails
                     .filter(
@@ -306,7 +318,7 @@ export async function planGpsSpoofRepair(
                             hasClearPath(other.realEnd, head.start, seamTolerance),
                     )
                     .map((other) => other.unit),
-                ...[...pool].filter((other) => hasRoom(head.start - other.duration, other.duration, seamTolerance)),
+                ...[...pool].filter(fitsBeforeHead),
             ].filter((other) => other !== previous && (!isLinked || continuesStream(other, head)));
             if (rivals.length === 0) return true;
             const hasLinkedRival = isLinked || rivals.some((other) => continuesStream(other, head));
@@ -392,7 +404,7 @@ export async function planGpsSpoofRepair(
                     // Only a run that already holds spoofed footage may return,
                     // and only when nothing else clearly precedes `next`.
                     if (!isChained) break;
-                    if (!(await isBestReturn(from, next, tail, seamTolerance))) {
+                    if (!(await isBestReturn(from, next, tail, realEnd, seamTolerance))) {
                         rejected.add(next);
                         continue;
                     }
@@ -430,6 +442,8 @@ export async function planGpsSpoofRepair(
                 place(unit, tail, "end", offset);
                 offset += unit.duration + seam;
             }
+            const tailIdx = openTails.findIndex((entry) => entry.anchor === tail);
+            if (tailIdx >= 0) openTails.splice(tailIdx, 1);
             if (!closedToReturn) {
                 openTails.push({ unit: chain.at(-1)!, anchor: tail, realEnd: end(tail) + offset - seam });
             }
@@ -476,6 +490,8 @@ export async function planGpsSpoofRepair(
                 offset -= chain[i]!.duration;
                 place(chain[i]!, head, "start", offset);
             }
+            const headIdx = openHeads.findIndex((entry) => entry.anchor === head);
+            if (headIdx >= 0) openHeads.splice(headIdx, 1);
             openHeads.push({ unit: chain[0]!, anchor: head, realStart: head.start + offset });
         }
 

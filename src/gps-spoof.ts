@@ -58,6 +58,9 @@ export interface GpsSpoofMark {
      *  GPS recovers startUtc so simultaneous GPS-less cameras can still snap
      *  to this recording. */
     spoofedNameNaiveSec: number | null;
+    /** True when the filename carries a non-spoofed date/time (confirming the
+     *  camera clock was real at recording start). */
+    hasRealFilenameTime: boolean;
 }
 
 export interface GpsSpoofRepair {
@@ -200,10 +203,10 @@ export function spoofedClockEdges(
     if (runs.length === 1 && canStart && canEnd) {
         if (candidate.gpsSpoof?.spoofedNameNaiveSec !== null && candidate.gpsSpoof?.spoofedNameNaiveSec !== undefined) {
             canEnd = false;
-        } else if (isSpoofedLocalTime(candidate.createdUtc, cutoffUnix)) {
+        } else if (candidate.gpsSpoof?.hasRealFilenameTime && isSpoofedLocalTime(candidate.createdUtc, cutoffUnix)) {
             canStart = false;
         } else {
-            // One spoofed run fits both ends with no clock clue: refuse rather than guess.
+            // One spoofed run fits both ends with no unambiguous start-vs-end clock clue: refuse rather than guess.
             canStart = false;
             canEnd = false;
         }
@@ -230,7 +233,7 @@ export function spoofedStretches(
     const clipStart = candidate.startUtc;
     const clipEnd = clipStart + (candidate.wallDurationSec ?? candidate.durationSec);
     if (real.length === 0) {
-        return clipEnd - clipStart > MIN_REAL_HOLE_SEC ? [[clipStart, clipEnd]] : [];
+        return clipEnd > clipStart ? [[clipStart, clipEnd]] : [];
     }
     // Find holes on the unshifted footage axis first so a manual GPS Sync
     // offset cannot manufacture a fake leading/trailing hole or leak past the clip.
@@ -337,11 +340,13 @@ export function markGpsSpoofCandidates(
         const { cutoffUnix } = current;
         const filenameTime = parseFilenameTime(candidate);
         if (!hasSpoofedClock(candidate, filenameTime, cutoffUnix)) continue;
+        const isSpoofedName = isSpoofedLocalTime(filenameTime, cutoffUnix);
         candidate.gpsSpoof = {
             cutoffUnix,
             reportedStartUtc: candidate.startUtc,
             isEstimated: false,
-            spoofedNameNaiveSec: isSpoofedLocalTime(filenameTime, cutoffUnix) ? filenameTime!.getTime() / 1000 : null,
+            spoofedNameNaiveSec: isSpoofedName ? filenameTime!.getTime() / 1000 : null,
+            hasRealFilenameTime: filenameTime !== null && !isSpoofedName,
         };
     }
 }

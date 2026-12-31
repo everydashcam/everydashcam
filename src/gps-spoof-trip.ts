@@ -116,8 +116,11 @@ function computeInfo(trip: Trip): TripSpoofInfo | null {
         all.every(
             (candidate) => candidate.gpsSpoof !== undefined && candidate.startUtc > candidate.gpsSpoof.cutoffUnix,
         );
-    if (!recordsHaveGps(trip.records)) {
-        return { isFullySpoofed: true, hasSpoofedClock, spans: [], continuations: [] };
+    const hasGps = recordsHaveGps(trip.records);
+    // Without a real time axis (unplaced spoofed clock), footage intervals live
+    // in the fake year and must not be mixed with real GPS fixes (e.g. manual GPX).
+    if (hasSpoofedClock || !hasGps) {
+        return { isFullySpoofed: !hasGps, hasSpoofedClock, spans: [], continuations: [] };
     }
     const good = trip.records.filter(isValidGpsFix);
     const offset = trip.gpsOffsetSec ?? 0;
@@ -134,8 +137,9 @@ function computeInfo(trip: Trip): TripSpoofInfo | null {
         for (let i = 0; i + 1 < bounds.length; i++) {
             const a = bounds[i]!;
             const b = bounds[i + 1]!;
-            if (b - a < MIN_SPAN_SEC) continue;
-            spans.push(boundSpan(good, a, b));
+            const span = boundSpan(good, a, b);
+            if (span.endUnix - span.startUnix < MIN_SPAN_SEC) continue;
+            spans.push(span);
         }
     }
     const merged = mergeSpans(spans);

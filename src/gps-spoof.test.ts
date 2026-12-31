@@ -282,6 +282,45 @@ describe("repair marks", () => {
         expect(spoofedClockEdges(ambiguous, CUTOFF)).toEqual({ start: null, end: null });
     });
 
+    it("keeps spoofed GPS as the clock anchor on a nameless clip with no createdUtc instead of falling back to mtime", () => {
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        // Nameless clip (e.g. REC0001.MP4), null mvhd createdUtc, fresh copy mtime,
+        // and spoofed GPS in 2028. Must retain its spoofed startUtc for the planner
+        // rather than falling back to mtime and becoming a normal anchor.
+        const nameless = clip({
+            name: "REC0001.MP4",
+            startUtc: SPOOF_T0,
+            seconds: spoofSeconds(SPOOF_T0),
+        });
+        nameless.createdUtc = null;
+        rederiveStartUtcForCandidates([nameless], () => null);
+        expect(nameless.startUtc).toBeGreaterThan(CUTOFF);
+        expect(nameless.gpsSpoof?.reportedStartUtc).toBeGreaterThan(CUTOFF);
+    });
+
+    it("refuses to guess end edge from spoofed createdUtc when the filename has no date", () => {
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        // Single 15 s spoofed run fitting both 20 s holes, spoofed createdUtc,
+        // and NO filename date (start-stamped vs finalize-stamped is unknown).
+        const nameless = clip({
+            name: "REC0002.MP4",
+            startUtc: REAL_T0,
+            seconds: [...realSeconds(REAL_T0 + 20, 20), ...spoofSeconds(SPOOF_T0, 15)],
+        });
+        nameless.createdUtc = new Date((SPOOF_T0 + 60) * 1000);
+        // Same layout WITH a real filename date confirming start was real -> trailing edge.
+        const named = clip({
+            name: "2026_1020_100000_F.MP4",
+            startUtc: REAL_T0,
+            seconds: [...realSeconds(REAL_T0 + 20, 20), ...spoofSeconds(SPOOF_T0, 15)],
+        });
+        named.createdUtc = new Date((SPOOF_T0 + 60) * 1000);
+
+        markGpsSpoofCandidates([nameless, named], (c) => (c === named ? new Date(REAL_T0 * 1000) : null));
+        expect(spoofedClockEdges(nameless, CUTOFF)).toEqual({ start: null, end: null });
+        expect(spoofedClockEdges(named, CUTOFF)).toEqual({ start: null, end: SPOOF_T0 + 14 });
+    });
+
     it("ignores a placement whose anchor is spoofed too", () => {
         const a = clip({ name: "A.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
         const b = clip({ name: "B.MP4", startUtc: SPOOF_T0 + 60, seconds: spoofSeconds(SPOOF_T0 + 60) });

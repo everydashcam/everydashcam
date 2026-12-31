@@ -210,7 +210,9 @@ async function plan(): Promise<void> {
         log.error("spoofed recordings could not be placed", error);
         notify({ severity: "error", messageKey: "gpsSpoof.error" });
     } finally {
-        if (continuitySession.hasDecoded() && state.active === null) disposeAllFrameDecoders();
+        if (continuitySession.hasDecoded() && state.active === null && (planning === run || planning === null)) {
+            disposeAllFrameDecoders();
+        }
         if (planning === run) planning = null;
         syncToggle();
     }

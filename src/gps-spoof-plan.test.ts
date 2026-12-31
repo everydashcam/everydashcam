@@ -725,6 +725,99 @@ describe("planGpsSpoofRepair", () => {
         expect(plan.unplaced).toBe(1);
     });
 
+    it("picks a channel with stream clips when the senior channel only has non-stream spoofed clips", async () => {
+        // Front only has a spoofed parking clip; rear has a normal drive + spoofed loop clip.
+        const frontParked = clip({
+            name: "PF.MP4",
+            startUtc: SPOOF_T0,
+            seconds: spoofSeconds(SPOOF_T0),
+            channel: "front",
+        });
+        frontParked.recordingMode = "parking";
+        const rearNormal = clip({
+            name: "R1.MP4",
+            startUtc: at(0),
+            seconds: [...realSeconds(at(0), 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+            channel: "rear",
+        });
+        const rearSpoofed = clip({
+            name: "R2.MP4",
+            startUtc: SPOOF_T0,
+            seconds: spoofSeconds(SPOOF_T0),
+            channel: "rear",
+        });
+
+        const plan = await repair([frontParked, rearNormal, rearSpoofed]);
+        expect(rearSpoofed.startUtc, "rear loop clip is still chained").toBe(at(60));
+        expect(frontParked.startUtc).toBe(SPOOF_T0);
+        expect(plan.unplaced).toBe(1);
+    });
+
+    it("does not decode frames against unrelated pool clips when a clock-linked chain cleanly reaches its return head", async () => {
+        const a1 = clip({
+            name: "A1.MP4",
+            startUtc: at(0),
+            seconds: [...realSeconds(at(0), 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+        });
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        const b1 = clip({ name: "B1.MP4", startUtc: at(124), seconds: realSeconds(at(124)) });
+        // Unrelated 60 s spoofed clip from another day sitting in the pool.
+        const unrelated = clip({
+            name: "U1.MP4",
+            startUtc: SPOOF_T0 + 7200,
+            seconds: spoofSeconds(SPOOF_T0 + 7200),
+        });
+
+        let checkedReturn = false;
+        const plan = await repair([a1, s1, b1, unrelated], async (_previous, next) => {
+            if (next === b1) checkedReturn = true;
+            return null;
+        });
+
+        // s1 spreads the 4 s slack across both seams (2 s each) without picture checks on b1.
+        expect(s1.startUtc).toBe(at(62));
+        expect(unrelated.startUtc).toBe(SPOOF_T0 + 7200);
+        expect(plan.unplaced).toBe(1);
+        expect(checkedReturn, "occupied chain slot is excluded from isBestReturn rivals").toBe(false);
+    });
+
+    it("retires a consumed tail from openTails once its chain closes onto a return head", async () => {
+        // Day 1: a1 [0..60] -> s1 [62..122] -> b1 [124..184] (seam = 2 s, closed).
+        // Day 2: a2 [DAY..DAY+60] -> sShort (3 s, continuing both a1 and a2 by fake clock).
+        // Because a1 is already consumed and closed, it must not compete with a2 for sShort.
+        const DAY = 86_400;
+        const a1 = clip({
+            name: "A1.MP4",
+            startUtc: at(0),
+            seconds: [...realSeconds(at(0), 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+        });
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        const b1 = clip({ name: "B1.MP4", startUtc: at(124), seconds: realSeconds(at(124)) });
+        const a2 = clip({
+            name: "A2.MP4",
+            startUtc: at(DAY),
+            seconds: [...realSeconds(at(DAY), 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+        });
+        const sShort = clip({
+            name: "SS.MP4",
+            startUtc: SPOOF_T0,
+            durationSec: 3,
+            seconds: spoofSeconds(SPOOF_T0, 3),
+        });
+
+        const plan = await repair([a1, s1, b1, a2, sShort], async (previous, next) => {
+            if (previous === a1 && next === s1) return 0.99;
+            if (previous === s1 && next === b1) return 0.98;
+            if (previous === a2 && next === sShort) return 0.95;
+            if (previous === a1 && next === sShort) return 0.94;
+            return 0.4;
+        });
+
+        expect(s1.startUtc).toBe(at(62));
+        expect(sShort.startUtc, "consumed closed a1 does not rival a2 for sShort").toBe(at(DAY + 60));
+        expect(plan.unplaced).toBe(0);
+    });
+
     it("forgets every placement when the repair is off", async () => {
         const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
         const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
