@@ -6,6 +6,7 @@
 // and started after the current ingest's finally{}.
 
 import { throwIfCancelled } from "../abort-signals.js";
+import { activeGpsSpoofRepair, isSpoofedRecord, maxRecordedClockUnix, realCreatedUtc } from "../gps-spoof.js";
 import { t } from "../i18n/index.js";
 import {
     attachRecordsToCandidates,
@@ -636,6 +637,18 @@ async function ingestFilesInternal(
     // Estimate camera TZ before indexing - needed for files without GPS where the filename is the only time source.
     // Collect (name, first GPS record) pairs from ALL files (old + new) with a log.
     // Computed before MP4 indexing because it only depends on the already-parsed GPS log and filenames.
+    const activeSpoof = activeGpsSpoofRepair();
+    const provisionalFilenameTime = (file: VendorFile): Date | null => {
+        const parsed = classifyFilenameTime(file);
+        if (
+            activeSpoof &&
+            parsed &&
+            maxRecordedClockUnix({ records: [], createdUtc: null }, parsed) > activeSpoof.cutoffUnix
+        ) {
+            return null;
+        }
+        return parsed;
+    };
     const tzSamples: TzSample[] = [];
     if (state.gpsLog) {
         // Dedup by File identity, not basename: two distinct files that share a
@@ -646,7 +659,10 @@ async function ingestFilesInternal(
         // Misses only: cache hits already sit in allCandidates (loop below)
         // with their mvhd, so sampling them here too would double-count.
         for (const cf of videosToIndex) {
-            const recs = recordsForVideo(state.gpsLog, cf.file, videoAssociation);
+            const rawRecs = recordsForVideo(state.gpsLog, cf.file, videoAssociation);
+            const recs = activeSpoof
+                ? rawRecs.filter((record) => !isSpoofedRecord(record, activeSpoof.cutoffUnix))
+                : rawRecs;
             // firstSyncedRecord, not recs[0]: a cold-start (timeUnsynced) first
             // record carries a ~1970 placeholder that would poison the TZ delta.
             const firstSynced = firstSyncedRecord(recs);
@@ -670,23 +686,25 @@ async function ingestFilesInternal(
             }
         }
         for (const c of allCandidates) {
-            const firstSynced = firstSyncedRecord(usableCandidateRecords(c));
+            const usable = usableCandidateRecords(c);
+            const firstSynced = firstSyncedRecord(usable);
             if (firstSynced && !seen.has(c.file)) {
+                const created = realCreatedUtc(c);
                 tzSamples.push({
                     file: { file: c.file, relativePath: c.relativePath },
                     fingerprint: candidateGroupingKey(c),
                     firstGpsUnix: firstSynced.unixSeconds,
-                    mvhdNaiveUnix: c.createdUtc !== null ? c.createdUtc.getTime() / 1000 : null,
+                    mvhdNaiveUnix: created !== null ? created.getTime() / 1000 : null,
                     durationSec: c.durationSec,
-                    lastGpsUnix: lastSyncedRecord(usableCandidateRecords(c))!.unixSeconds,
+                    lastGpsUnix: lastSyncedRecord(usable)!.unixSeconds,
                     isTimelapse: c.isTimelapse,
                 });
                 seen.add(c.file);
             }
         }
     }
-    const tzByFingerprint = estimateTzByFingerprint(tzSamples, classifyFilenameTime);
-    const preciseOffsetRuns = estimatePreciseClockOffsetByFingerprint(tzSamples, classifyFilenameTime);
+    const tzByFingerprint = estimateTzByFingerprint(tzSamples, provisionalFilenameTime);
+    const preciseOffsetRuns = estimatePreciseClockOffsetByFingerprint(tzSamples, provisionalFilenameTime);
 
     await startProgressiveIngest({
         newVideos: videosToIndex,

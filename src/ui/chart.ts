@@ -9,6 +9,7 @@
 // Type-only: the Chart constructor is loaded lazily via loadChart() (see the
 // holder below). All `Chart` references in this file are type positions
 // (state.chart, callback params) and are erased at build.
+import { isTripClockSpoofed } from "../gps-spoof-trip.js";
 import { isSameTrackSegment } from "../gps-telemetry.js";
 import type { Chart, ChartDataset } from "chart.js";
 
@@ -2625,12 +2626,15 @@ function findFileForRelSec(trip: Trip, relSec: number): VideoCandidate | null {
  * Uses the same .track-popup class as the normal tooltip, minus speed/G/coord rows.
  */
 function buildNoGpsTooltipHtml(relSec: number, trip: Trip, file: VideoCandidate | null): string {
-    // relSec is footage-axis; map to wall-clock for the absolute timestamp.
-    const absUtc = contentToWallUtc(trip.timeline, relSec);
-    // Display clock (camera clock when known) - see displayClockDate contract.
+    // Display clock (camera clock when known) - hide fake future dates when spoofed.
+    const absLabel = isTripClockSpoofed(trip)
+        ? t("trip.gpsSpoofed.title")
+        : formatDateTime(displayClockDate(contentToWallUtc(trip.timeline, relSec), trip.cameraTzSec), {
+              seconds: true,
+          });
     const titleStr = t("popup.title", {
         rel: formatTime(relSec),
-        abs: formatDateTime(displayClockDate(absUtc, trip.cameraTzSec), { seconds: true }),
+        abs: absLabel,
     });
     // Filename comes from the local FS - user may have renamed it to anything,
     // including HTML/JS injection. Escape before innerHTML.

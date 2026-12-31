@@ -7,7 +7,16 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { DESKTOP, expect, gotoApp, presetLocalStorage, REPO_ROOT, test } from "./_fixtures.js";
+import {
+    DESKTOP,
+    expect,
+    gotoApp,
+    openExport,
+    pausePlayback,
+    presetLocalStorage,
+    REPO_ROOT,
+    test,
+} from "./_fixtures.js";
 import { roadPoint, withMvhdCreationTime } from "./_trip-library.js";
 
 const VIDEO = path.join(REPO_ROOT, "tests/testdata/dashcam-viewer-corpus/MOV_0581.mp4");
@@ -125,9 +134,76 @@ test("repairs a split drive, isolates an unplaced fake-dated clip, and updates t
         )
         .toBeGreaterThan(0);
 
+    // Opening the unplaced fake-dated trip and entering export mode hides the fake year.
+    await spoofedSection.locator("li.trip").first().click();
+    await openExport(page, false);
+    await expect(page.locator("#top-panel")).toBeVisible();
+    await expect(page.locator("#top-panel-trip-name")).toContainText("Incorrect GPS data");
+    await expect(page.locator("#top-panel-trip-name")).not.toContainText(String(spoofYear));
+    await page.locator("#export-panel-close").click();
+
     // Turning repair off restores the original clocks and hides the spoof note.
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
     await expect(page.locator("li.trip:not(.unindexed-note)")).toHaveCount(4);
     await expect(page.locator("#trip-map-spoof-note")).toBeHidden();
+});
+
+test("places a fake-named spoofed clip back into its drive and shows estimated metrics in the player", async ({
+    page,
+}) => {
+    const spoofYear = new Date().getUTCFullYear() + 2;
+    const dir = mkdtempSync(path.join(tmpdir(), "everydashcam-gps-spoof-placed-"));
+    createdDirs.push(dir);
+    const realBase = Date.UTC(2026, 9, 20, 10, 0, 0);
+    const spoofMid = Date.UTC(spoofYear, 2, 8, 14, 0, 0);
+
+    // Three sequential loop clips: clip 2 has a spoofed filename and GPS clock in
+    // spoofYear, linked to clip 1 (000001) and clip 3 (000003) by file sequence.
+    const c1 = "2026_1020_100000_000001F";
+    writeFileSync(path.join(dir, `${c1}.MP4`), withMvhdCreationTime(VIDEO, new Date(realBase).toISOString()));
+    writeFileSync(path.join(dir, `${c1}.nmea`), nmeaSegment(realBase, 0, 2));
+
+    const c2 = `${spoofYear}_0308_140000_000002F`;
+    writeFileSync(path.join(dir, `${c2}.MP4`), withMvhdCreationTime(VIDEO, new Date(spoofMid).toISOString()));
+    writeFileSync(path.join(dir, `${c2}.nmea`), nmeaSegment(spoofMid, 0, 2, 40.5, 30.5));
+
+    const c3 = "2026_1020_100008_000003F";
+    writeFileSync(path.join(dir, `${c3}.MP4`), withMvhdCreationTime(VIDEO, new Date(realBase + 8_000).toISOString()));
+    writeFileSync(path.join(dir, `${c3}.nmea`), nmeaSegment(realBase + 8_000, 120, 2));
+
+    await presetLocalStorage(page);
+    await gotoApp(page, "en");
+    await page.locator("#folder-input").setInputFiles(dir);
+    await expect(page.locator("li.trip:not(.unindexed-note)")).toHaveCount(2, { timeout: 30_000 });
+    await expect.poll(() => page.evaluate(() => window.__everydashcam.state.recordingAnalysisProgress)).toBeNull();
+
+    const repairButton = page.getByRole("button", { name: "Fix trips" });
+    await expect(repairButton).toBeVisible({ timeout: 10_000 });
+    await repairButton.click();
+
+    const toggle = page.locator("#gps-spoof-toggle");
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(toggle).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+    await expect(page.locator("li.trip:not(.unindexed-note)")).toHaveCount(1);
+
+    // Open the repaired trip, pause playback, expand its clip list, and check
+    // the placed clip's struck-through fake clock + estimated time.
+    const tripCard = page.locator("li.trip:not(.unindexed-note)").first();
+    await tripCard.click();
+    await expect(page.locator("#player-readout")).toBeVisible();
+    await pausePlayback(page);
+    await tripCard.locator(".trip-chevron").click();
+    await expect(tripCard.locator(".file-spoof-time")).toHaveCount(1);
+    await expect(tripCard.locator(".file-spoof-time__estimate")).toContainText("≈");
+
+    // Clicking the placed middle clip seeks into the middle spoof span, showing
+    // the estimated speed and approximate clock in the player readout.
+    await tripCard.locator('[data-action="play-file"]').nth(1).click();
+    await expect.poll(() => page.evaluate(() => window.__everydashcam.state.active?.frame)).toBe(1);
+    await pausePlayback(page);
+    await expect(page.locator("#player-readout")).toHaveClass(/is-gps-estimate/);
+    await expect(page.locator("#readout-fix-label")).toHaveText("Wrong GPS, estimated");
+    await expect(page.locator("#pm-time")).toContainText("≈");
+    await expect(page.locator("#pm-speed")).toContainText("≈");
 });

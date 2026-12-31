@@ -477,14 +477,14 @@ export async function startProgressiveIngest(ctx: ProgressiveIngestContext): Pro
         rederiveStartUtcForCandidates(ctx.allCandidates, classifyFilenameTime, classifyFilenameClockTimelapse);
         bindReadyRecordingLogs(ctx.allCandidates);
         if (state.gpsLog) attachRecordsToCandidates(state.gpsLog, ctx.allCandidates, ctx.videoAssociation);
+    } else {
+        // Wall spans for time-lapse runs, from filename cadence alone - the
+        // provisional durations are per-fingerprint estimates, but the cadence
+        // factor is a ratio over the same estimate, so a parked lapse night
+        // bundles into one trip already in the instant list instead of jumping
+        // from N trips to one at the final sweep.
+        applyTimelapseCadenceWallSpans(ctx.allCandidates, classifyFilenameTime);
     }
-
-    // Wall spans for time-lapse runs, from filename cadence alone - the
-    // provisional durations are per-fingerprint estimates, but the cadence
-    // factor is a ratio over the same estimate, so a parked lapse night
-    // bundles into one trip already in the instant list instead of jumping
-    // from N trips to one at the final sweep.
-    applyTimelapseCadenceWallSpans(ctx.allCandidates, classifyFilenameTime);
 
     if (ctx.resolveLooseGpx) {
         // Show the destinations that will commit without changing live modes

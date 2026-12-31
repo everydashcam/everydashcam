@@ -641,6 +641,15 @@ function stopFollowing(current: TripMapView): void {
 function libraryBounds(tracks: readonly ReadyTrack[]): WorldBounds {
     const bounds = emptyBounds();
     for (const { track } of tracks) extendBounds(bounds, track.bounds);
+    const links = spoofLinks(state.trips);
+    for (const index of tripMapScope()) {
+        const trip = state.trips[index];
+        const link = trip ? links.get(trip) : undefined;
+        if (!link) continue;
+        for (const point of [...(link.before ?? []), ...(link.after ?? []), ...(link.stop ? [link.stop] : [])]) {
+            extendBounds(bounds, { minX: point.x, minY: point.y, maxX: point.x, maxY: point.y });
+        }
+    }
     return bounds;
 }
 

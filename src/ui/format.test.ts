@@ -1,6 +1,14 @@
 // Pure formatter coverage without DOM dependencies.
 
 import { afterEach, describe, it, expect } from "vitest";
+import { NOW_MS, SPOOF_T0, clip, spoofSeconds } from "../__fixtures__/gps-spoof.js";
+import {
+    _resetForTests as resetGpsSpoof,
+    markGpsSpoofCandidates,
+    placeGpsSpoofCandidates,
+    setGpsSpoofRepair,
+    spoofCutoffUnix,
+} from "../gps-spoof.js";
 import {
     clipBasename,
     eventLabel,
@@ -82,6 +90,25 @@ describe("clipBasename", () => {
         const name = clipBasename(trip, 0.4, 28.7);
         // 28.7 s added as 28700 ms to unix*1000 → new Date truncates to whole seconds → 19:28:15
         expect(name).toMatch(/^everydashcam_20260429_192747-1928\d{2}$/);
+    });
+
+    it("uses relative clip offsets instead of a fake future date on an unplaced clock-spoofed trip", () => {
+        try {
+            setGpsSpoofRepair({ cutoffUnix: spoofCutoffUnix(NOW_MS), placements: new Map() });
+            const spoofed = clip({
+                name: "2028_0308_140000_F.MP4",
+                startUtc: SPOOF_T0,
+                seconds: spoofSeconds(SPOOF_T0),
+            });
+            markGpsSpoofCandidates([spoofed], () => new Date(SPOOF_T0 * 1000));
+            placeGpsSpoofCandidates([spoofed]);
+            const [trip] = groupTrips([spoofed]);
+            const name = clipBasename(trip!, 10, 45);
+            expect(name).toBe("everydashcam_000010-000045");
+            expect(name).not.toContain("2028");
+        } finally {
+            resetGpsSpoof();
+        }
     });
 });
 

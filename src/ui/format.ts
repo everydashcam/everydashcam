@@ -2,6 +2,7 @@
 // Depends only on i18n and domain types. No DOM, no state.
 
 import type { EventKind, TripEvent } from "../events.js";
+import { isTripClockSpoofed } from "../gps-spoof-trip.js";
 import { getDateLocale, t } from "../i18n/index.js";
 import { dropTeleportOutliers, isValidGpsFix, totalDistanceKm } from "../parser.js";
 import { usableCandidateRecords } from "../stale-gps.js";
@@ -443,6 +444,16 @@ export function formatRateBytes(bytesPerSecond: number): string {
  * suggestedName and the export done summary.
  */
 export function clipBasename(trip: Trip, startTripSec: number, endTripSec: number): string {
+    if (isTripClockSpoofed(trip)) {
+        const formatOffset = (sec: number): string => {
+            const total = Math.max(0, Math.round(sec));
+            const h = Math.floor(total / 3600);
+            const m = Math.floor((total % 3600) / 60);
+            const s = total % 60;
+            return `${pad2(h)}${pad2(m)}${pad2(s)}`;
+        };
+        return `everydashcam_${formatOffset(startTripSec)}-${formatOffset(endTripSec)}`;
+    }
     // start/end are footage-axis seconds; map to wall-clock for the filename's
     // real timestamps (so a clip across a pause shows its true end time).
     const start = displayClockDate(contentToWallUtc(trip.timeline, startTripSec), trip.cameraTzSec);
