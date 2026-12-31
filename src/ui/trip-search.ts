@@ -25,20 +25,24 @@ const SEARCH_DATE_FORMATS: readonly Intl.DateTimeFormatOptions[] = [
 export function tripSearchText(trip: Trip, meta?: Pick<TripMetaAnnotation, "name" | "note"> | null): string {
     const locale = getDateLocale();
     const isLost = isTripClockSpoofed(trip);
-    const start = displayClockDate(trip.startUtc, trip.cameraTzSec);
+    let dateParts: string[];
+    if (isLost) {
+        dateParts = [t("trip.gpsSpoofed.title")];
+    } else {
+        const start = displayClockDate(trip.startUtc, trip.cameraTzSec);
+        dateParts = [
+            // The display-clock fields are the Date's UTC fields, so this is the local ISO date.
+            start.toISOString().slice(0, 10),
+            // Keep the day searchable as a whole word in phrases even when the
+            // locale attaches punctuation or a suffix ("31. Oktober", "10月31日").
+            String(start.getUTCDate()),
+            ...SEARCH_DATE_FORMATS.map((options) => cachedDateTimeFormat(locale, options).format(start)),
+        ];
+    }
     const parts = [
         meta?.name,
         meta?.note,
-        ...(isLost
-            ? [t("trip.gpsSpoofed.title")]
-            : [
-                  // The display-clock fields are the Date's UTC fields, so this is the local ISO date.
-                  start.toISOString().slice(0, 10),
-                  // Keep the day searchable as a whole word in phrases even when the
-                  // locale attaches punctuation or a suffix ("31. Oktober", "10月31日").
-                  String(start.getUTCDate()),
-                  ...SEARCH_DATE_FORMATS.map((options) => cachedDateTimeFormat(locale, options).format(start)),
-              ]),
+        ...dateParts,
         ...tripAllCandidates(trip).map((candidate) => candidate.file.name),
     ];
     return normalizeSearchText(parts.filter(Boolean).join(" | "));

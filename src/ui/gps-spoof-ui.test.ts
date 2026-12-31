@@ -271,6 +271,51 @@ describe("gps-spoof-ui lifecycle", () => {
         );
     });
 
+    it("discards stale placements and reschedules when deferred GPS mutates candidates mid-plan", async () => {
+        // A1 starts without embedded GPS yet (deferred heavy GPS pending).
+        const a1 = clip({ name: "A1.MP4", startUtc: REAL_T0, seconds: [] });
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        candidates = [a1, s1];
+        state.trips = groupTrips(candidates);
+
+        scheduleGpsSpoofCheck();
+        vi.advanceTimersByTime(1600);
+
+        let releaseFrame: (() => void) | null = null;
+        mocks.extractFrameAt.mockImplementationOnce(
+            () =>
+                new Promise((resolve) => {
+                    releaseFrame = () => resolve(null);
+                }),
+        );
+        mocks.toggle!.click();
+        await flushMicrotasks();
+        const rebuildsBeforeResolve = rebuildCalls;
+
+        // Deferred GPS arrives on A1 while plan() is still awaiting frame decoding,
+        // adding a trailing fake clock that links A1 -> S1 without pictures.
+        a1.records = clip({
+            name: "A1.MP4",
+            startUtc: REAL_T0,
+            seconds: [...realSeconds(REAL_T0, 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+        }).records;
+        releaseFrame!();
+        await flushMicrotasks();
+
+        // Stale run (which had 0 placements) must NOT commit or notify.
+        expect(rebuildCalls).toBe(rebuildsBeforeResolve);
+        expect(mocks.notify.mock.calls.filter((call) => call[0].messageKey === "gpsSpoof.done")).toHaveLength(0);
+
+        // Rescheduled check runs against the updated records and places S1.
+        vi.advanceTimersByTime(1600);
+        await flushMicrotasks();
+        expect(activeGpsSpoofRepair()?.placements.size).toBe(1);
+        expect(state.trips).toHaveLength(1);
+        expect(mocks.notify).toHaveBeenCalledWith(
+            expect.objectContaining({ messageKey: "gpsSpoof.done", messageParams: { placed: 1, left: 0 } }),
+        );
+    });
+
     it("does not loop retries or error toasts after a planner failure", async () => {
         const a1 = clip({ name: "A1.MP4", startUtc: REAL_T0, seconds: realSeconds(REAL_T0) });
         const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });

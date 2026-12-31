@@ -1,6 +1,15 @@
 import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
+import { NOW_MS, SPOOF_T0, clip, spoofSeconds } from "../__fixtures__/gps-spoof.js";
+import {
+    _resetForTests as resetGpsSpoof,
+    markGpsSpoofCandidates,
+    placeGpsSpoofCandidates,
+    setGpsSpoofRepair,
+    spoofCutoffUnix,
+} from "../gps-spoof.js";
+import { t } from "../i18n/index.js";
 
 import { cloneRecordsAcrossChannels, firstSyncedRecord, lastSyncedRecord, mergeIntoGpsLog } from "../parser.js";
 import type { ClassifiedFile } from "../parsers/registry-light.js";
@@ -442,5 +451,25 @@ describe("loose GPX association", () => {
         ]);
         const stale = applyLooseGpxAssignments(updated.log, [{ track: incoming, target }]);
         expect(stale).toEqual({ log: updated.log, assignedFiles: 0 });
+    });
+
+    it("hides fake spoofed dates and marks unplaced clock-spoofed trips as time-unreliable", () => {
+        try {
+            setGpsSpoofRepair({ cutoffUnix: spoofCutoffUnix(NOW_MS), placements: new Map() });
+            const spoofed = clip({
+                name: "2028_0308_140000_F.MP4",
+                startUtc: SPOOF_T0,
+                seconds: spoofSeconds(SPOOF_T0),
+            });
+            markGpsSpoofCandidates([spoofed], () => new Date(SPOOF_T0 * 1000));
+            placeGpsSpoofCandidates([spoofed]);
+            const [target] = looseGpxTargets(groupTrips([spoofed]));
+
+            expect(target!.label).toBe(t("trip.gpsSpoofed.title"));
+            expect(target!.label).not.toContain("2028");
+            expect(target!.timeReliable).toBe(false);
+        } finally {
+            resetGpsSpoof();
+        }
     });
 });

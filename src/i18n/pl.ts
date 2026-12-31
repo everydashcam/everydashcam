@@ -570,7 +570,7 @@ export const plDict = {
     "gpsSpoof.error": "Nie udało się sprawdzić klipów z błędnym GPS. Ich dane GPS nadal są pomijane.",
     "gpsSpoof.toggle": "Pomijaj błędny GPS",
     "gpsSpoof.toggle.busy": "Sprawdzanie klipów z błędnym GPS…",
-    "readout.gps.spoofed": "Błędny GPS, szacunek",
+    "readout.gps.spoofed": "Błędny GPS, szacunkowo",
     "sidebar.bucket.gpsSpoofed": "Błędne dane GPS",
     "trip.gpsSpoofed.title": "Błędne dane GPS",
     "trip.gpsSpoofed.hint": "Data, godzina i miejsce tego przejazdu pochodzą z błędnych danych GPS, więc nie ma go na liście według dat ani na mapie.",

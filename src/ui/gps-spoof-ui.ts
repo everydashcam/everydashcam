@@ -181,7 +181,7 @@ async function plan(): Promise<void> {
             signal: controller.signal,
         });
         if (planning !== run || activeGpsSpoofRepair() !== repair) return;
-        if (isIngestBusy()) {
+        if (isIngestBusy() || gpsSpoofPlanKey(state.trips.flatMap(tripAllCandidates)) !== key) {
             scheduleGpsSpoofCheck();
             return;
         }

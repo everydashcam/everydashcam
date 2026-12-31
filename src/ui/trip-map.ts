@@ -1082,10 +1082,15 @@ function addLayers(current: TripMapView): void {
     const initialGaps = gapData();
     current.hasGaps = gapDataHasFeatures(initialGaps);
     map.addSource(GAP_SOURCE_ID, { type: "geojson", data: initialGaps });
-    addDottedLayers(map, GAP_SOURCE_ID, [
-        { id: GAP_OUTLINE_LAYER_ID, width: GAP_OUTLINE_WIDTH_PX, color: colors.trackOutline },
-        { id: GAP_CORE_LAYER_ID, width: GAP_CORE_WIDTH_PX, color: colors.trackCorridor },
-    ]);
+    addDottedLayers(
+        map,
+        GAP_SOURCE_ID,
+        [
+            { id: GAP_OUTLINE_LAYER_ID, width: GAP_OUTLINE_WIDTH_PX, color: colors.trackOutline },
+            { id: GAP_CORE_LAYER_ID, width: GAP_CORE_WIDTH_PX, color: colors.trackCorridor },
+        ],
+        ["==", ["geometry-type"], "LineString"],
+    );
     map.addLayer({
         id: GAP_STOPS_LAYER_ID,
         type: "circle",
