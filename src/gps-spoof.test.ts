@@ -117,18 +117,19 @@ describe("repair marks", () => {
         },
     );
 
-    it("recovers start of a nameless clip whose container clock is spoofed", () => {
+    it("does not shift a nameless clip backward when a finalize-stamped createdUtc is spoofed at the end", () => {
         setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
-        const fakeStart = SPOOF_T0 + 137;
-        const recovered = clip({
-            name: "UNNAMED.MP4",
-            startUtc: fakeStart,
-            seconds: [...spoofSeconds(fakeStart, 30), ...realSeconds(REAL_T0 + 30, 30)],
+        // 30 s of real GPS at start, then 30 s of spoofing at the end; finalize
+        // mvhd.creation_time records the spoofed end clock.
+        const endedSpoofed = clip({
+            name: "INCIDENT.MP4",
+            startUtc: REAL_T0,
+            seconds: [...realSeconds(REAL_T0, 30), ...spoofSeconds(SPOOF_T0, 30)],
         });
-        recovered.createdUtc = new Date((fakeStart + 60) * 1000);
-        rederiveStartUtcForCandidates([recovered], () => null);
-        expect(recovered.startSource).toBe("gps");
-        expect(recovered.startUtc).toBe(REAL_T0);
+        endedSpoofed.createdUtc = new Date((SPOOF_T0 + 60) * 1000);
+        rederiveStartUtcForCandidates([endedSpoofed], () => null);
+        expect(endedSpoofed.startSource).toBe("gps");
+        expect(endedSpoofed.startUtc).toBe(REAL_T0);
     });
 
     it("keeps spoofed fixes out of date-slip and stale-GPS detection", () => {

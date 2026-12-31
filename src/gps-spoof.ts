@@ -140,6 +140,7 @@ function isSpoofedLocalTime(time: Date | null, cutoffUnix: number): boolean {
     return ms !== undefined && Number.isFinite(ms) && ms / 1000 > cutoffUnix + DAY_SEC;
 }
 
+/** Mirrors firstSyncedRecord: own clock-synced records regardless of position fix state. */
 function syncedOwnRecords(candidate: Pick<VideoCandidate, "records">): GpsRecord[] {
     return candidate.records.filter(
         (record) =>
@@ -245,14 +246,15 @@ export function spoofedStretches(
 }
 
 /**
- * Start of a recording whose file clocks all lied until its receiver recovered.
- * Its only anchor is then the first real fix, which came after the spoofed or
- * lost stretch the file opens with; null when that does not apply.
+ * Start of a recording whose filename clock lied at recording start until its
+ * receiver recovered. Its only anchor is then the first real fix, which came
+ * after the spoofed or lost stretch the file opens with; null when that does
+ * not apply. A spoofed container stamp alone is not enough because many
+ * cameras write `mvhd.creation_time` on file close (spoofing at the end).
  */
-export function recoverSpoofedStartUtc(candidate: VideoCandidate): number | null {
+function recoverSpoofedStartUtc(candidate: VideoCandidate): number | null {
     const mark = candidate.gpsSpoof;
-    if (!mark || candidate.startSource !== "gps") return null;
-    if (mark.spoofedNameNaiveSec === null && !isSpoofedLocalTime(candidate.createdUtc, mark.cutoffUnix)) return null;
+    if (!mark || mark.spoofedNameNaiveSec === null || candidate.startSource !== "gps") return null;
     const synced = syncedOwnRecords(candidate);
     const spoofed = synced.filter((record) => isSpoofedRecord(record, mark.cutoffUnix));
     const real = synced.filter((record) => !isSpoofedRecord(record, mark.cutoffUnix));

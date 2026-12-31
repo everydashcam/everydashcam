@@ -428,6 +428,219 @@ describe("planGpsSpoofRepair", () => {
         expect(groupTrips([front, rear])).toHaveLength(1);
     });
 
+    it("keeps the open end of an earlier placed chain competing against a later anchor", async () => {
+        const DAY = 86_400;
+        // Day 1 tail T1 chains S1 (ending at fake SPOOF_T0 + 60 / seq 10).
+        // Day 2 tail T2 also ends at fake SPOOF_T0 + 60 / seq 10.
+        // S_ambig starts at SPOOF_T0 + 60 / seq 11 and ties between S1 and T2.
+        const t1 = clip({
+            name: "T1.MP4",
+            startUtc: at(0),
+            seconds: [...realSeconds(at(0), 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+        });
+        t1.sequence = 9;
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        s1.sequence = 10;
+        const t2 = clip({
+            name: "T2.MP4",
+            startUtc: at(DAY),
+            seconds: [...realSeconds(at(DAY), 30), ...spoofSeconds(SPOOF_T0 + 30, 30)],
+        });
+        t2.sequence = 10;
+        const sAmbig = clip({ name: "SA.MP4", startUtc: SPOOF_T0 + 60, seconds: spoofSeconds(SPOOF_T0 + 60) });
+        sAmbig.sequence = 11;
+
+        const plan = await repair([t1, s1, t2, sAmbig], async (previous, next) => {
+            if (previous === t1 && next === s1) return 0.99;
+            if (previous === s1 && next === sAmbig) return 0.92;
+            if (previous === t2 && next === sAmbig) return 0.9;
+            return 0.5;
+        });
+
+        expect(s1.startUtc).toBe(at(60));
+        expect(sAmbig.startUtc, "ambiguous clip is not handed to T2 without beating S1").toBe(SPOOF_T0 + 60);
+        expect(plan.unplaced).toBe(1);
+    });
+
+    it("keeps the open start of an earlier backward chain competing against a later head", async () => {
+        const DAY = 86_400;
+        // Day 1 head H1 prepends S1 (starting at fake SPOOF_T0 / seq 20).
+        // Day 2 head H2 also starts at fake SPOOF_T0 / seq 20.
+        // S_ambig ends at SPOOF_T0 / seq 19 and ties between S1 and H2.
+        const sAmbig = clip({ name: "SA.MP4", startUtc: SPOOF_T0 - 60, seconds: spoofSeconds(SPOOF_T0 - 60) });
+        sAmbig.sequence = 19;
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        s1.sequence = 20;
+        const h1 = clip({
+            name: "H1.MP4",
+            startUtc: at(120),
+            seconds: [...spoofSeconds(SPOOF_T0 + 60, 30), ...realSeconds(at(150), 30)],
+        });
+        h1.sequence = 21;
+        const h2 = clip({
+            name: "H2.MP4",
+            startUtc: at(DAY + 120),
+            seconds: [...spoofSeconds(SPOOF_T0, 30), ...realSeconds(at(DAY + 150), 30)],
+        });
+        h2.sequence = 20;
+
+        const plan = await repair([sAmbig, s1, h1, h2], async (previous, next) => {
+            if (previous === s1 && next === h1) return 0.99;
+            if (previous === sAmbig && next === s1) return 0.92;
+            if (previous === sAmbig && next === h2) return 0.9;
+            return 0.5;
+        });
+
+        expect(s1.startUtc).toBe(at(60));
+        expect(sAmbig.startUtc, "ambiguous clip is not handed to H2 without beating S1").toBe(SPOOF_T0 - 60);
+        expect(plan.unplaced).toBe(1);
+    });
+
+    it("places a third camera when both front and rear recovered GPS for the same moment", async () => {
+        const fakeStart = SPOOF_T0 + 25;
+        const front = clip({
+            name: "RF.MP4",
+            startUtc: at(0),
+            seconds: [...spoofSeconds(fakeStart, 30), ...realSeconds(at(30), 30)],
+            channel: "front",
+        });
+        const rear = clip({
+            name: "RR.MP4",
+            startUtc: at(0),
+            seconds: [...spoofSeconds(fakeStart, 30), ...realSeconds(at(30), 30)],
+            channel: "rear",
+        });
+        const interior = clip({
+            name: "RI.MP4",
+            startUtc: fakeStart,
+            seconds: [],
+            channel: "interior",
+        });
+        const names = new Map([
+            [front.file, fakeStart],
+            [rear.file, fakeStart],
+            [interior.file, fakeStart],
+        ]);
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        markGpsSpoofCandidates([front, rear, interior], (c) => new Date(names.get(c.file)! * 1000));
+        placeGpsSpoofCandidates([front, rear, interior]);
+        const plan = await planGpsSpoofRepair([front, rear, interior], {
+            cutoffUnix: CUTOFF,
+            continuity: async () => null,
+        });
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: plan.placements });
+        markGpsSpoofCandidates([front, rear, interior], (c) => new Date(names.get(c.file)! * 1000));
+        placeGpsSpoofCandidates([front, rear, interior]);
+
+        expect(plan.unplaced).toBe(0);
+        expect(interior.startUtc).toBe(at(0));
+    });
+
+    it("refuses to stack a primary-channel clip from another day onto an already occupied slot", async () => {
+        const fakeStart = SPOOF_T0;
+        const t1 = clip({
+            name: "T1.MP4",
+            startUtc: at(0),
+            seconds: [...realSeconds(at(0), 30), ...spoofSeconds(fakeStart - 30, 30)],
+            channel: "front",
+        });
+        const s1Front = clip({
+            name: "S1F.MP4",
+            startUtc: fakeStart,
+            seconds: spoofSeconds(fakeStart),
+            channel: "front",
+        });
+        const s1Rear = clip({
+            name: "S1R.MP4",
+            startUtc: at(60),
+            seconds: [...spoofSeconds(fakeStart, 30), ...realSeconds(at(90), 30)],
+            channel: "rear",
+        });
+        // Unplaced front clip from another day carrying the same replayed fake clock.
+        const s2Front = clip({
+            name: "S2F.MP4",
+            startUtc: fakeStart,
+            seconds: spoofSeconds(fakeStart),
+            channel: "front",
+        });
+        const names = new Map([
+            [t1.file, at(0)],
+            [s1Front.file, fakeStart],
+            [s1Rear.file, fakeStart],
+            [s2Front.file, fakeStart],
+        ]);
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        markGpsSpoofCandidates([t1, s1Front, s1Rear, s2Front], (c) => new Date(names.get(c.file)! * 1000));
+        placeGpsSpoofCandidates([t1, s1Front, s1Rear, s2Front]);
+        const plan = await planGpsSpoofRepair([t1, s1Front, s1Rear, s2Front], {
+            cutoffUnix: CUTOFF,
+            continuity: async (previous, next) => (previous === t1 && next === s1Front ? 0.98 : 0.5),
+        });
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: plan.placements });
+        markGpsSpoofCandidates([t1, s1Front, s1Rear, s2Front], (c) => new Date(names.get(c.file)! * 1000));
+        placeGpsSpoofCandidates([t1, s1Front, s1Rear, s2Front]);
+
+        expect(s1Front.startUtc).toBe(at(60));
+        expect(s2Front.startUtc, "does not overwrite s1Front via s1Rear").toBe(fakeStart);
+        expect(plan.unplaced).toBe(1);
+    });
+
+    it("does not retire a distant return head or ignore a better predecessor before it", async () => {
+        // T1 chains S1 (ending at at(120)). H1 starts 15 minutes later (at(1020))
+        // with S2 directly preceding H1 by fake clock. Even if S1 and H1 look
+        // similar (parked facing the same scene), S2 beats S1 for H1 and H1
+        // stays available for the backward pass.
+        const t1 = clip({
+            name: "T1.MP4",
+            startUtc: at(0),
+            seconds: [...realSeconds(at(0), 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+        });
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        const s2 = clip({ name: "S2.MP4", startUtc: SPOOF_T0 + 500, seconds: spoofSeconds(SPOOF_T0 + 500) });
+        const h1 = clip({
+            name: "H1.MP4",
+            startUtc: at(1020),
+            seconds: [...spoofSeconds(SPOOF_T0 + 560, 30), ...realSeconds(at(1050), 30)],
+        });
+
+        const plan = await repair([t1, s1, s2, h1], async (previous, next) => {
+            if (previous === s1 && next === h1) return 0.87;
+            if (previous === s2 && next === h1) return 0.96;
+            return 0.5;
+        });
+
+        expect(plan.unplaced).toBe(0);
+        expect(s1.startUtc).toBe(at(60));
+        expect(s2.startUtc).toBe(at(960));
+    });
+
+    it("does not let a losing clock-tie candidate bypass picture checks after the winner is rejected", async () => {
+        const DAY = 86_400;
+        const t1 = clip({
+            name: "T1.MP4",
+            startUtc: at(0),
+            seconds: [...realSeconds(at(0), 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+        });
+        const t2 = clip({
+            name: "T2.MP4",
+            startUtc: at(DAY),
+            seconds: [...realSeconds(at(DAY), 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+        });
+        // Both sA and sB match T1's fake clock; sA belongs to T2, sB belongs to neither.
+        const sA = clip({ name: "SA.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        const sB = clip({ name: "SB.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+
+        const plan = await repair([t1, t2, sA, sB], async (previous, next) => {
+            if (previous === t1 && next === sA) return 0.88;
+            if (previous === t2 && next === sA) return 0.97;
+            return 0.4;
+        });
+
+        expect(sA.startUtc).toBe(at(DAY + 60));
+        expect(sB.startUtc, "rejected tie loser still needs picture support").toBe(SPOOF_T0);
+        expect(plan.unplaced).toBe(1);
+    });
+
     it("forgets every placement when the repair is off", async () => {
         const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
         const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });

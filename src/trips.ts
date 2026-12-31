@@ -35,7 +35,6 @@ import {
     markGpsSpoofCandidates,
     placeGpsSpoofCandidates,
     realCreatedUtc,
-    recoverSpoofedStartUtc,
     withoutSpoofedRecords,
 } from "./gps-spoof.js";
 import { estimateTriggerNamedStartOffsets } from "./trigger-named-start.js";
@@ -3455,7 +3454,7 @@ export function rederiveStartUtcForCandidates(
     // Every estimate below reads the filename time as the clip's first frame.
     // A trigger-named clip with trustworthy card mtimes gets its measured start
     // instead, so GPS offsets, zone estimates and GPS-less fallbacks agree.
-    const triggerStartOffsets = estimateTriggerNamedStartOffsets(candidates, memoizedNameTime);
+    const triggerStartOffsets = estimateTriggerNamedStartOffsets(candidates, realNameTime);
     const memoizedFilenameTime = (file: VendorFile): Date | null => {
         const nameTime = memoizedNameTime(file);
         const offsetSec = triggerStartOffsets.get(file.file);
@@ -3675,17 +3674,17 @@ export function rederiveStartUtcForCandidates(
                 deltas.push(firstSynced.unixSeconds - c.createdUtc.getTime() / 1000);
             }
         }
-        // Shift a spoofed-name recovery clip back to its real start before
-        // pulling any unsynced cold-start records onto the video window.
-        c.startUtc = recoverSpoofedStartUtc(c) ?? startUtc;
+    }
+    // Every own start is known: recover spoofed-name starts and let spoofed
+    // recordings follow their anchors before placing unsynced cold-start records.
+    placeGpsSpoofCandidates(candidates);
+    for (const c of candidates) {
         // Now that the file's start is known, pull cold-start records (valid
         // position, unsynced clock) onto the video window - the WALL window
         // for a time-lapse clip (its records cover real seconds, not video
         // seconds). No-op when none.
         reanchorUnsyncedTimes(usableCandidateRecords(c), c.startUtc, c.wallDurationSec ?? c.durationSec);
     }
-    // Every own start is known: spoofed recordings may now follow their anchors.
-    placeGpsSpoofCandidates(candidates);
 
     // Tripwire for the class of bug where a camera stamps one of its two clocks
     // in local time: no mvhd reading (start, finalize, fleet-TZ) lands the

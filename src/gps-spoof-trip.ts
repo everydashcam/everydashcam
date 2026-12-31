@@ -177,6 +177,11 @@ function spanKind(before: GpsRecord | null, after: GpsRecord | null): SpoofSpanK
     return before && after ? "middle" : before ? "end" : "start";
 }
 
+function averageSpeedMs(before: GpsRecord | null, after: GpsRecord | null): number | null {
+    if (!before || !after || after.unixSeconds <= before.unixSeconds) return null;
+    return haversineMeters(before.lat, before.lon, after.lat, after.lon) / (after.unixSeconds - before.unixSeconds);
+}
+
 function boundSpan(good: readonly GpsRecord[], from: number, to: number): TripSpoofSpan {
     let before: GpsRecord | null = null;
     let after: GpsRecord | null = null;
@@ -187,16 +192,11 @@ function boundSpan(good: readonly GpsRecord[], from: number, to: number): TripSp
             break;
         }
     }
-    let speedMs: number | null = null;
-    if (before && after && after.unixSeconds > before.unixSeconds) {
-        speedMs =
-            haversineMeters(before.lat, before.lon, after.lat, after.lon) / (after.unixSeconds - before.unixSeconds);
-    }
     return {
         kind: spanKind(before, after),
         startUnix: before?.unixSeconds ?? from,
         endUnix: after?.unixSeconds ?? to,
-        speedMs,
+        speedMs: averageSpeedMs(before, after),
         before,
         after,
     };
@@ -208,16 +208,21 @@ function mergeSpans(spans: TripSpoofSpan[]): TripSpoofSpan[] {
     for (const span of sorted) {
         const last = out[out.length - 1];
         if (last && span.startUnix < last.endUnix) {
-            if (span.endUnix > last.endUnix)
-                out[out.length - 1] = { ...span, startUnix: last.startUnix, before: last.before };
+            if (span.endUnix > last.endUnix || (span.endUnix === last.endUnix && !last.after && span.after)) {
+                const before = last.before;
+                const after = span.after;
+                out[out.length - 1] = {
+                    kind: spanKind(before, after),
+                    startUnix: last.startUnix,
+                    endUnix: span.endUnix,
+                    speedMs: averageSpeedMs(before, after),
+                    before,
+                    after,
+                };
+            }
             continue;
         }
         out.push(span);
-    }
-    for (let i = 0; i < out.length; i++) {
-        const span = out[i]!;
-        const kind = spanKind(span.before, span.after);
-        if (kind !== span.kind) out[i] = { ...span, kind, speedMs: kind === "middle" ? span.speedMs : null };
     }
     return out;
 }

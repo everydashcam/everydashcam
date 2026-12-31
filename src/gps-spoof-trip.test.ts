@@ -155,6 +155,25 @@ describe("tripGpsSpoofInfo", () => {
         expect(trips[1]!.records).toEqual([]);
     });
 
+    it("merges multiple trailing spoofed clips into one clean end span", () => {
+        const a1 = clip({
+            name: "A1.MP4",
+            startUtc: at(0),
+            seconds: [...realSeconds(at(0), 20), ...spoofSeconds(SPOOF_T0, 20)],
+        });
+        const s1 = clip({ name: "S1.MP4", startUtc: at(50), seconds: spoofSeconds(SPOOF_T0 + 50, 30) });
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        markGpsSpoofCandidates([a1, s1], reportedTime);
+        placeGpsSpoofCandidates([a1, s1]);
+        const [trip] = groupTrips([a1, s1]);
+
+        const info = tripGpsSpoofInfo(trip!)!;
+        expect(info.spans).toHaveLength(1);
+        expect(info.spans[0]!.kind).toBe("end");
+        expect(info.spans[0]!.speedMs).toBeNull();
+        expect([info.spans[0]!.startUnix, info.spans[0]!.endUnix]).toEqual([at(19), at(110)]);
+    });
+
     it("says nothing about a trip without spoofed recordings", () => {
         const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
         expect(tripGpsSpoofInfo(groupTrips([a1])[0]!)).toBeNull();
