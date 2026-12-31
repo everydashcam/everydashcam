@@ -227,20 +227,42 @@ export function spoofedStretches(
     const spoofed = synced.filter((record) => isSpoofedRecord(record, cutoffUnix));
     if (spoofed.length === 0) return [];
     const real = synced.filter((record) => !isSpoofedRecord(record, cutoffUnix));
-    const end = candidate.startUtc + (candidate.wallDurationSec ?? candidate.durationSec);
-    const out: [number, number][] = [];
-    let previous = candidate.startUtc;
-    for (const time of [...real.map((record) => record.unixSeconds + offsetSec), end]) {
-        if (time - previous > MIN_REAL_HOLE_SEC) out.push([previous, time]);
-        previous = Math.max(previous, time);
+    const clipStart = candidate.startUtc;
+    const clipEnd = clipStart + (candidate.wallDurationSec ?? candidate.durationSec);
+    if (real.length === 0) {
+        return clipEnd - clipStart > MIN_REAL_HOLE_SEC ? [[clipStart, clipEnd]] : [];
     }
-    if (real.length > 0) {
-        const runs = spoofedRuns(spoofed);
-        if (runs.length === 1) {
-            const runDur = runs[0]!.last - runs[0]!.first;
-            const fitting = out.filter(([a, b]) => b - a + 1 >= runDur);
-            if (fitting.length > 0) return fitting;
+    // Find holes on the unshifted footage axis first so a manual GPS Sync
+    // offset cannot manufacture a fake leading/trailing hole or leak past the clip.
+    const holes: Array<{ start: number; end: number; hasRealBefore: boolean; hasRealAfter: boolean }> = [];
+    let previous = clipStart;
+    let hasRealBefore = false;
+    for (const record of real) {
+        const time = record.unixSeconds;
+        if (time - previous > MIN_REAL_HOLE_SEC) {
+            holes.push({ start: previous, end: time, hasRealBefore, hasRealAfter: true });
         }
+        if (time >= previous) {
+            previous = time;
+            hasRealBefore = true;
+        }
+    }
+    if (clipEnd - previous > MIN_REAL_HOLE_SEC) {
+        holes.push({ start: previous, end: clipEnd, hasRealBefore, hasRealAfter: false });
+    }
+    const runs = spoofedRuns(spoofed);
+    let selected = holes;
+    if (runs.length === 1) {
+        const runDur = runs[0]!.last - runs[0]!.first;
+        const fitting = holes.filter((hole) => hole.end - hole.start + 1 >= runDur);
+        if (fitting.length > 0) selected = fitting;
+    }
+    const clamp = (t: number) => Math.max(clipStart, Math.min(clipEnd, t));
+    const out: [number, number][] = [];
+    for (const hole of selected) {
+        const from = hole.hasRealBefore ? clamp(hole.start + offsetSec) : clipStart;
+        const to = hole.hasRealAfter ? clamp(hole.end + offsetSec) : clipEnd;
+        if (to - from > MIN_REAL_HOLE_SEC) out.push([from, to]);
     }
     return out;
 }
@@ -263,11 +285,22 @@ function recoverSpoofedStartUtc(candidate: VideoCandidate): number | null {
     const duration = candidate.wallDurationSec ?? candidate.durationSec;
     // Real fixes run to the end of the file, whose last second has no fix after it.
     let leadSec = duration - 1 - (real.at(-1)!.unixSeconds - firstReal);
-    // Spoofed again later: only the first run of the fake clock comes before.
-    const jump = spoofed.findIndex(
-        (record, i) => i > 0 && record.unixSeconds - spoofed[i - 1]!.unixSeconds > MIN_REAL_HOLE_SEC,
-    );
-    if (jump > 0) leadSec = Math.min(leadSec, spoofed[jump - 1]!.unixSeconds - spoofed[0]!.unixSeconds + 1);
+    // Spoofed again later: only the opening run (matching the start filename clock)
+    // comes before real GPS; a backward clock jump puts the tail run first in `spoofed`.
+    const runs = spoofedRuns(spoofed);
+    if (runs.length > 1) {
+        const expectedUtc = mark.spoofedNameNaiveSec - (candidate.cameraTzSec ?? 0);
+        let openingRun = runs[0]!;
+        let bestDist = Math.abs(openingRun.first - expectedUtc);
+        for (let i = 1; i < runs.length; i++) {
+            const dist = Math.abs(runs[i]!.first - expectedUtc);
+            if (dist < bestDist) {
+                bestDist = dist;
+                openingRun = runs[i]!;
+            }
+        }
+        leadSec = Math.min(leadSec, openingRun.last - openingRun.first + 1);
+    }
     return leadSec > 0 ? firstReal - leadSec : null;
 }
 

@@ -141,7 +141,7 @@ function computeInfo(trip: Trip): TripSpoofInfo | null {
     const merged = mergeSpans(spans);
     return {
         isFullySpoofed: false,
-        hasSpoofedClock: false,
+        hasSpoofedClock,
         spans: merged,
         continuations: merged.flatMap((span) => {
             const line = continuationFor(good, span);

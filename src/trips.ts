@@ -3442,14 +3442,20 @@ export function rederiveStartUtcForCandidates(
     // calibrate a zone a day away from its siblings. Spoofed fixes and clocks
     // must not feed date-slip, stale-GPS, timezone, or cadence estimators.
     markGpsSpoofCandidates(candidates, memoizedNameTime);
-    const spoofedNameFiles = new Set<File>();
+    const spoofedNamePaths = new WeakMap<File, Set<string>>();
     for (const candidate of candidates) {
         if (candidate.gpsSpoof?.spoofedNameNaiveSec !== null && candidate.gpsSpoof?.spoofedNameNaiveSec !== undefined) {
-            spoofedNameFiles.add(candidate.file);
+            let paths = spoofedNamePaths.get(candidate.file);
+            if (!paths) {
+                paths = new Set();
+                spoofedNamePaths.set(candidate.file, paths);
+            }
+            paths.add(candidate.relativePath);
         }
     }
-    const realNameTime = (file: VendorFile): Date | null =>
-        spoofedNameFiles.has(file.file) ? null : memoizedNameTime(file);
+    const hasSpoofedNamePath = (file: VendorFile): boolean =>
+        spoofedNamePaths.get(file.file)?.has(file.relativePath) === true;
+    const realNameTime = (file: VendorFile): Date | null => (hasSpoofedNamePath(file) ? null : memoizedNameTime(file));
     applyGpsDateSlipCorrections(candidates, realNameTime);
     // Every estimate below reads the filename time as the clip's first frame.
     // A trigger-named clip with trustworthy card mtimes gets its measured start
@@ -3463,7 +3469,7 @@ export function rederiveStartUtcForCandidates(
             : nameTime;
     };
     const realFilenameTime = (file: VendorFile): Date | null =>
-        spoofedNameFiles.has(file.file) ? null : memoizedFilenameTime(file);
+        hasSpoofedNamePath(file) ? null : memoizedFilenameTime(file);
 
     const staleAnalysis = analyzeStaleGpsCandidates(candidates, realFilenameTime);
     for (const candidate of candidates) {

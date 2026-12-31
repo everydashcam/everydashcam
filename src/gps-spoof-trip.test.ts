@@ -174,6 +174,56 @@ describe("tripGpsSpoofInfo", () => {
         expect([info.spans[0]!.startUnix, info.spans[0]!.endUnix]).toEqual([at(19), at(110)]);
     });
 
+    it("does not fabricate a start span or overflow clip bounds when GPS Sync shifts a mixed clip", () => {
+        const mixed = clip({
+            name: "M1.MP4",
+            startUtc: at(0),
+            seconds: [...realSeconds(at(0), 30), ...spoofSeconds(SPOOF_T0, 30)],
+        });
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        markGpsSpoofCandidates([mixed], reportedTime);
+        placeGpsSpoofCandidates([mixed]);
+        const [trip] = groupTrips([mixed]);
+
+        applyGpsSyncToTrip(trip!, 10, false);
+        const shifted = tripGpsSpoofInfo(trip!)!;
+        expect(shifted.spans.map((span) => [span.kind, span.startUnix, span.endUnix])).toEqual([
+            ["end", at(39), at(60)],
+        ]);
+
+        applyGpsSyncToTrip(trip!, 120, false);
+        const farShifted = tripGpsSpoofInfo(trip!)!;
+        expect(farShifted.spans).toEqual([]);
+    });
+
+    it("keeps hasSpoofedClock true on an unplaced spoofed trip even after attaching an external GPX track", () => {
+        const spoofed = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        markGpsSpoofCandidates([spoofed], reportedTime);
+        placeGpsSpoofCandidates([spoofed]);
+        const [trip] = groupTrips([spoofed]);
+        const pos = realPosition(at(0));
+        trip!.records = [
+            {
+                unixSeconds: at(0),
+                active: true,
+                lat: pos.lat,
+                lon: pos.lon,
+                speedMs: SPEED_MS,
+                bearingDeg: 90,
+                accelXg: 0,
+                accelYg: 0,
+                accelZg: 0,
+                mp4Filename: "S1.MP4",
+                externalTrack: true,
+                externalTrackKey: "track:manual.gpx",
+            },
+        ];
+
+        expect(isTripFullySpoofed(trip!)).toBe(false);
+        expect(isTripClockSpoofed(trip!), "fake 2028 date stays hidden in the undated bucket").toBe(true);
+    });
+
     it("says nothing about a trip without spoofed recordings", () => {
         const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
         expect(tripGpsSpoofInfo(groupTrips([a1])[0]!)).toBeNull();

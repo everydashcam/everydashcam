@@ -236,10 +236,19 @@ export async function planGpsSpoofRepair(
             channelSlots(candidate.channel ?? "front").push({ from, to: from + wallDuration(candidate) });
         }
         const taken = channelSlots(channel);
-        const hasChannelRoom = (ch: Channel, from: number, duration: number, toleranceSec = REAL_SEAM_TOLERANCE_SEC) =>
-            !channelSlots(ch).some(
-                (slot) => Math.min(slot.to, from + duration) - Math.max(slot.from, from) > toleranceSec,
+        const hasChannelRoom = (
+            ch: Channel,
+            from: number,
+            duration: number,
+            toleranceSec = REAL_SEAM_TOLERANCE_SEC,
+        ) => {
+            // Cap overlap tolerance at half the clip duration so short clips
+            // cannot slip completely inside an already occupied recording slot.
+            const maxOverlap = Math.min(toleranceSec, duration / 2);
+            return !channelSlots(ch).some(
+                (slot) => Math.min(slot.to, from + duration) - Math.max(slot.from, from) > maxOverlap,
             );
+        };
         const hasRoom = (from: number, duration: number, toleranceSec = REAL_SEAM_TOLERANCE_SEC) =>
             hasChannelRoom(channel, from, duration, toleranceSec);
         const hasClearPath = (from: number, to: number, toleranceSec: number) =>
@@ -271,12 +280,13 @@ export async function planGpsSpoofRepair(
                 ...[...pool].filter((other) => other !== unit),
             ].filter((other) => other !== previous && (!isLinked || continuesStream(other, unit)));
             if (rivals.length === 0) return true;
+            const hasLinkedRival = isLinked || rivals.some((other) => continuesStream(other, unit));
             const scored = await scoreAll(
                 [previous, ...rivals],
                 (other) => continuity(other.candidate, unit.candidate),
                 signal,
             );
-            return clearWinner(scored, isLinked) === previous;
+            return clearWinner(scored, hasLinkedRival) === previous;
         };
         /** Whether `previous` is the best predecessor for returning to normal `head`. */
         const isBestReturn = async (
@@ -320,12 +330,13 @@ export async function planGpsSpoofRepair(
                 ...[...pool].filter((other) => other !== unit),
             ].filter((other) => other !== next && (!isLinked || continuesStream(unit, other)));
             if (rivals.length === 0) return true;
+            const hasLinkedRival = isLinked || rivals.some((other) => continuesStream(unit, other));
             const scored = await scoreAll(
                 [next, ...rivals],
                 (other) => continuity(unit.candidate, other.candidate),
                 signal,
             );
-            return clearWinner(scored, isLinked) === next;
+            return clearWinner(scored, hasLinkedRival) === next;
         };
 
         // Forward from every stretch end: spoofing in the middle or at the end.
@@ -521,6 +532,9 @@ export async function planGpsSpoofRepair(
         for (const candidate of spoofed) {
             const key = vendorFileKey(candidate);
             if (placements.has(key)) continue;
+            // Parking and time-lapse clips do not run alongside normal loop driving;
+            // snapping one onto a driving clip with a replayed fake clock would split the trip.
+            if (candidate.recordingMode === "parking" || candidate.isTimelapse) continue;
             const candidateChannel = candidate.channel ?? "front";
             const start = reportedStart(candidate);
             const candidateNameSec = candidate.gpsSpoof?.spoofedNameNaiveSec ?? null;

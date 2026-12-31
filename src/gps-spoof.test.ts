@@ -8,6 +8,7 @@ import {
     setGpsSpoofRepair,
     spoofCutoffUnix,
     spoofedClockEdges,
+    spoofedStretches,
 } from "./gps-spoof.js";
 import { usableCandidateRecords } from "./stale-gps.js";
 import { rederiveStartUtcForCandidates } from "./trips.js";
@@ -130,6 +131,38 @@ describe("repair marks", () => {
         rederiveStartUtcForCandidates([endedSpoofed], () => null);
         expect(endedSpoofed.startSource).toBe("gps");
         expect(endedSpoofed.startUtc).toBe(REAL_T0);
+    });
+
+    it("picks the opening spoofed run matching the filename clock when a backward jump adds a later run", () => {
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        // File starts with 25 s of spoofed GPS at SPOOF_T0, then 30 s of real GPS,
+        // then 5 s of spoofed GPS whose clock jumped backwards by an hour.
+        const recovered = clip({
+            name: "R2.MP4",
+            startUtc: SPOOF_T0,
+            seconds: [
+                ...spoofSeconds(SPOOF_T0, 25),
+                ...realSeconds(REAL_T0 + 25, 30),
+                ...spoofSeconds(SPOOF_T0 - 3600, 5),
+            ],
+        });
+        rederiveStartUtcForCandidates([recovered], () => new Date(SPOOF_T0 * 1000));
+        expect(recovered.startSource).toBe("gps");
+        expect(recovered.startUtc).toBe(REAL_T0);
+    });
+
+    it("keeps spoofedStretches clamped inside the clip and avoids fake leading spans under gpsOffsetSec", () => {
+        // 30 s real GPS at [REAL_T0..REAL_T0+29], 30 s spoofed at the tail.
+        const mixed = clip({
+            name: "M.MP4",
+            startUtc: REAL_T0,
+            seconds: [...realSeconds(REAL_T0, 30), ...spoofSeconds(SPOOF_T0, 30)],
+        });
+        expect(spoofedStretches(mixed, CUTOFF, 0)).toEqual([[REAL_T0 + 29, REAL_T0 + 60]]);
+        // Positive +10 s GPS Sync shift moves only the real boundary forward and never fabricates [0, 10].
+        expect(spoofedStretches(mixed, CUTOFF, 10)).toEqual([[REAL_T0 + 39, REAL_T0 + 60]]);
+        // Large +120 s GPS Sync shift clamps cleanly to the clip end instead of leaking into the next clip.
+        expect(spoofedStretches(mixed, CUTOFF, 120)).toEqual([]);
     });
 
     it("keeps spoofed fixes out of date-slip and stale-GPS detection", () => {
