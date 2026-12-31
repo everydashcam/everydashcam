@@ -160,10 +160,16 @@ function spoofedIntervals(candidate: VideoCandidate, offsetSec: number): [number
     const mark = candidate.gpsSpoof!;
     const stretches = spoofedStretches(candidate, mark.cutoffUnix, offsetSec);
     if (stretches.length > 0) return stretches;
-    // No GPS of its own: a recording with fake clocks was still made under spoofing.
+    // No synced GPS of its own (e.g. spoofed container/filename/hint clock only,
+    // or a rear-only camera clip without GPS): the whole clip ran under spoofing.
+    const duration = candidate.wallDurationSec ?? candidate.durationSec;
+    if (duration <= 0) return [];
+    const hasSyncedOwnGps = candidate.records.some(
+        (record) => !record.externalTrack && !record.timeUnsynced && Number.isFinite(record.unixSeconds),
+    );
     const start = candidate.startUtc;
-    const isSpoofed = start > mark.cutoffUnix || mark.isEstimated;
-    return isSpoofed ? [[start, start + (candidate.wallDurationSec ?? candidate.durationSec)]] : [];
+    const isSpoofed = !hasSyncedOwnGps || start > mark.cutoffUnix || mark.isEstimated;
+    return isSpoofed ? [[start, start + duration]] : [];
 }
 
 function mergeIntervals(intervals: [number, number][]): [number, number][] {

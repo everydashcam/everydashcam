@@ -319,41 +319,51 @@ export function spoofedClockEdges(
         if (gap > maxInternalHole) maxInternalHole = gap;
     }
     // Allow 1 s of boundary rounding: 1 Hz fixes at [0..29] span 29 s inside a 30 s hole.
-    let canStart = opening !== null && leadHole > MIN_REAL_HOLE_SEC && leadHole + 1 >= opening.last - opening.first;
+    let canStart =
+        !hasSpoofedClosingClue &&
+        opening !== null &&
+        leadHole > MIN_REAL_HOLE_SEC &&
+        leadHole + 1 >= opening.last - opening.first;
     let canEnd = closing !== null && tailHole > MIN_REAL_HOLE_SEC && tailHole + 1 >= closing.last - closing.first;
-    const singleSided =
-        runs.length === 1 ||
-        (runs.length > 1 &&
-            opening !== null &&
-            closing !== null &&
-            closing.first >= opening.last &&
-            closing.first - opening.last < realSpan &&
-            closing.last - opening.first <= duration + 3);
-    if (singleSided && opening && closing) {
+    if (opening && closing) {
         const totalSpoofSpan = closing.last - opening.first;
+        const monotonicSpan = runs.length === 1 || (closing.first >= opening.last && totalSpoofSpan <= duration + 3);
         const fitsLead = leadHole > MIN_REAL_HOLE_SEC && leadHole + 1 >= totalSpoofSpan;
         const fitsTail = tailHole > MIN_REAL_HOLE_SEC && tailHole + 1 >= totalSpoofSpan;
         const fitsInternal = maxInternalHole > MIN_REAL_HOLE_SEC && maxInternalHole + 1 >= totalSpoofSpan;
-        if (!fitsLead && !fitsTail) {
-            canStart = false;
-            canEnd = false;
-        } else if (fitsLead && !fitsTail && !fitsInternal) {
-            canStart = true;
-            canEnd = false;
-        } else if (fitsTail && !fitsLead && !fitsInternal) {
-            canStart = false;
-            canEnd = true;
-        } else if (fitsLead && hasSpoofedOpeningClue) {
-            canStart = true;
-            canEnd = false;
-        } else if (fitsTail && hasSpoofedClosingClue) {
-            canStart = false;
-            canEnd = true;
-        } else {
-            // One-sided spoofed stretch fits more than one hole (both edges, or
-            // an edge and an internal gap) with no unambiguous edge clock clue.
-            canStart = false;
-            canEnd = false;
+        // Single run, or monotonic multi-run stretch that either cannot straddle
+        // realSpan or fits wholly inside a single hole (without an opposing
+        // opening/closing clock proof): disambiguate as one-sided so a dropout
+        // inside a tail stretch never stamps a fake clock onto the start edge.
+        const singleSided =
+            runs.length === 1 ||
+            (monotonicSpan &&
+                (closing.first - opening.last < realSpan ||
+                    (fitsLead && !hasSpoofedClosingClue) ||
+                    (fitsTail && !hasSpoofedOpeningClue) ||
+                    fitsInternal));
+        if (singleSided) {
+            if (!fitsLead && !fitsTail) {
+                canStart = false;
+                canEnd = false;
+            } else if (fitsLead && !fitsTail && !fitsInternal) {
+                canStart = !hasSpoofedClosingClue;
+                canEnd = false;
+            } else if (fitsTail && !fitsLead && !fitsInternal) {
+                canStart = false;
+                canEnd = true;
+            } else if (fitsLead && !hasSpoofedClosingClue && hasSpoofedOpeningClue) {
+                canStart = true;
+                canEnd = false;
+            } else if (fitsTail && hasSpoofedClosingClue) {
+                canStart = false;
+                canEnd = true;
+            } else {
+                // One-sided spoofed stretch fits more than one hole (both edges, or
+                // an edge and an internal gap) with no unambiguous edge clock clue.
+                canStart = false;
+                canEnd = false;
+            }
         }
     }
     return { start: canStart && opening ? opening.first : null, end: canEnd && closing ? closing.last : null };
@@ -533,10 +543,18 @@ export function markGpsSpoofCandidates(
  * placement of a recording that has a real start of its own by now: GPS read
  * after the plan knows better than an estimate.
  */
-export function placeGpsSpoofCandidates(candidates: readonly VideoCandidate[]): void {
+export function placeGpsSpoofCandidates(
+    candidates: readonly VideoCandidate[],
+    anchorPool: readonly VideoCandidate[] = candidates,
+): void {
     const current = repair;
     if (!current) return;
     const byKey = new Map<string, VideoCandidate>();
+    if (anchorPool !== candidates) {
+        for (const candidate of anchorPool) {
+            byKey.set(vendorFileKey(candidate), candidate);
+        }
+    }
     for (const candidate of candidates) {
         byKey.set(vendorFileKey(candidate), candidate);
         const mark = candidate.gpsSpoof;

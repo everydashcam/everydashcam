@@ -1264,7 +1264,12 @@ function refreshRecordingTrips(tripIndices: readonly number[]): void {
         if (!trip) continue;
         const candidates = tripAllCandidates(trip);
         if (state.gpsLog) attachRecordsToCandidates(state.gpsLog, candidates, association);
-        rederiveStartUtcForCandidates(candidates, classifyFilenameTime, classifyFilenameClockTimelapse);
+        rederiveStartUtcForCandidates(
+            candidates,
+            classifyFilenameTime,
+            classifyFilenameClockTimelapse,
+            candidatePool ?? undefined,
+        );
         recordingAccel.merge(candidates);
         for (const frame of trip.frames) finalizeFrameTiming(frame);
         refreshRecordingTrip(tripIdx);

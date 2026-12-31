@@ -261,6 +261,22 @@ describe("tripGpsSpoofInfo", () => {
         ]);
     });
 
+    it("includes a real-named zero-GPS clip whose container stamp was spoofed", () => {
+        const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
+        const containerSpoof = clip({ name: "A2.MP4", startUtc: at(60), seconds: [] });
+        containerSpoof.createdUtc = new Date((SPOOF_T0 + 60) * 1000);
+        const b1 = clip({ name: "A3.MP4", startUtc: at(120), seconds: realSeconds(at(120)) });
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        markGpsSpoofCandidates([a1, containerSpoof, b1], reportedTime);
+        placeGpsSpoofCandidates([a1, containerSpoof, b1]);
+        const [trip] = groupTrips([a1, containerSpoof, b1]);
+
+        const info = tripGpsSpoofInfo(trip!)!;
+        expect(info.spans.map((span) => [span.kind, span.startUnix, span.endUnix])).toEqual([
+            ["middle", at(59), at(120)],
+        ]);
+    });
+
     it("says nothing about a trip without spoofed recordings", () => {
         const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
         expect(tripGpsSpoofInfo(groupTrips([a1])[0]!)).toBeNull();

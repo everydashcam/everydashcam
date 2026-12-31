@@ -3417,6 +3417,7 @@ export function rederiveStartUtcForCandidates(
     candidates: readonly VideoCandidate[],
     parseFilenameLocalTime: (file: VendorFile) => Date | null,
     canInferTimelapseFromClock: (file: VendorFile) => boolean = () => false,
+    spoofAnchorPool?: readonly VideoCandidate[],
 ): void {
     // Restore true UTC on the record axis FIRST: every estimate below
     // (TZ medians, precise clock offsets, GPS windows) reads record times,
@@ -3689,7 +3690,7 @@ export function rederiveStartUtcForCandidates(
     }
     // Every own start is known: recover spoofed-name starts and let spoofed
     // recordings follow their anchors before placing unsynced cold-start records.
-    placeGpsSpoofCandidates(candidates);
+    placeGpsSpoofCandidates(candidates, spoofAnchorPool ?? candidates);
     for (const c of candidates) {
         // Now that the file's start is known, pull cold-start records (valid
         // position, unsynced clock) onto the video window - the WALL window

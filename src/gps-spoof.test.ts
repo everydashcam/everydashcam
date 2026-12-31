@@ -425,6 +425,30 @@ describe("repair marks", () => {
         expect(spoofedClockEdges(spoofedTailLoss, CUTOFF)).toEqual({ start: SPOOF_T0, end: null });
         expect(spoofedClockEdges(spoofedInteriorNamed, CUTOFF)).toEqual({ start: null, end: null });
         expect(spoofedClockEdges(spoofedInteriorNameless, CUTOFF)).toEqual({ start: null, end: null });
+
+        // Short real burst (realSpan = 4) and single real fix (realSpan = 0) with a
+        // 6 s dropout inside a tail spoof stretch must never stamp a tail run onto start.
+        const shortRealSplitTail = clip({
+            name: "2026_0915_100400_F.MP4",
+            startUtc: REAL_T0 + 240,
+            seconds: [
+                ...realSeconds(REAL_T0 + 255, 5),
+                ...spoofSeconds(SPOOF_T0 + 20, 10),
+                ...spoofSeconds(SPOOF_T0 + 36, 24),
+            ],
+        });
+        const singleRealSplitTail = clip({
+            name: "2026_0915_100500_F.MP4",
+            startUtc: REAL_T0 + 300,
+            seconds: [
+                ...realSeconds(REAL_T0 + 315, 1),
+                ...spoofSeconds(SPOOF_T0 + 120, 10),
+                ...spoofSeconds(SPOOF_T0 + 136, 24),
+            ],
+        });
+        markGpsSpoofCandidates([shortRealSplitTail, singleRealSplitTail], (c) => new Date(c.startUtc * 1000));
+        expect(spoofedClockEdges(shortRealSplitTail, CUTOFF)).toEqual({ start: null, end: SPOOF_T0 + 59 });
+        expect(spoofedClockEdges(singleRealSplitTail, CUTOFF)).toEqual({ start: null, end: SPOOF_T0 + 159 });
     });
 
     it("keeps spoofedStretches clamped inside the clip and tracks both positive and negative gpsOffsetSec", () => {
