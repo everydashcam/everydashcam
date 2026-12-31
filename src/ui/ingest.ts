@@ -6,7 +6,7 @@
 // and started after the current ingest's finally{}.
 
 import { throwIfCancelled } from "../abort-signals.js";
-import { activeGpsSpoofRepair, isSpoofedRecord, maxRecordedClockUnix, realCreatedUtc } from "../gps-spoof.js";
+import { activeGpsSpoofRepair, isSpoofedRecord, nonSpoofedLocalTime, realCreatedUtc } from "../gps-spoof.js";
 import { t } from "../i18n/index.js";
 import {
     attachRecordsToCandidates,
@@ -640,14 +640,7 @@ async function ingestFilesInternal(
     const activeSpoof = activeGpsSpoofRepair();
     const provisionalFilenameTime = (file: VendorFile): Date | null => {
         const parsed = classifyFilenameTime(file);
-        if (
-            activeSpoof &&
-            parsed &&
-            maxRecordedClockUnix({ records: [], createdUtc: null }, parsed) > activeSpoof.cutoffUnix
-        ) {
-            return null;
-        }
-        return parsed;
+        return activeSpoof ? nonSpoofedLocalTime(parsed, activeSpoof.cutoffUnix) : parsed;
     };
     const tzSamples: TzSample[] = [];
     if (state.gpsLog) {

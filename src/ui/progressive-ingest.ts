@@ -14,6 +14,7 @@ import {
     type VideoAssociationIndex,
 } from "../gps-association.js";
 import { bindRecordingLogs } from "../gps-time-association.js";
+import { activeGpsSpoofRepair, isSpoofedRecord, nonSpoofedLocalTime } from "../gps-spoof.js";
 import { applyStoredCameraTimezones } from "../camera-timezone.js";
 import { createLogger } from "../log.js";
 import { createSubscribers } from "../subscribers.js";
@@ -356,25 +357,33 @@ export async function startProgressiveIngest(ctx: ProgressiveIngestContext): Pro
         records: VideoCandidate["records"];
         classifierFields: ReturnType<typeof filenameClassifierFields>;
     }> = [];
+    const activeSpoof = activeGpsSpoofRepair();
+    const provisionalFilenameTime = (file: VendorFile): Date | null => {
+        const parsed = classifyFilenameTime(file);
+        return activeSpoof ? nonSpoofedLocalTime(parsed, activeSpoof.cutoffUnix) : parsed;
+    };
     for (const cf of ctx.newVideos) {
         const fingerprint = cameraFingerprint(cf.file);
         const cameraKey = candidateGroupingKey({ sourceKey: cf.file.sourceKey, fingerprint });
         const classifierFields = filenameClassifierFields(cf.file);
         const logTiming = ctx.videoTimingByFileKey.get(vendorFileKey(cf.file));
         const records = state.gpsLog ? recordsForVideo(state.gpsLog, cf.file, ctx.videoAssociation) : [];
+        const usableRecords = activeSpoof
+            ? records.filter((record) => !isSpoofedRecord(record, activeSpoof.cutoffUnix))
+            : records;
         const { startUtc, source, isCameraClockOnly } = deriveStartUtc({
             file: cf.file,
             fingerprint,
             createdUtc: null,
             durationSec: NOMINAL_DERIVE_DURATION_SEC,
-            records,
+            records: usableRecords,
             fingerprintTz: ctx.tzByFingerprint.get(cameraKey) ?? null,
-            parseFilenameLocalTime: classifyFilenameTime,
+            parseFilenameLocalTime: provisionalFilenameTime,
             preciseFilenameOffsetSec: resolvePreciseClockOffsetForFile(
                 ctx.preciseOffsetRuns,
                 cameraKey,
                 cf.file,
-                classifyFilenameTime,
+                provisionalFilenameTime,
             ),
             // A log that dates frame 0 places the clip before any metadata read,
             // so the first trip list is already grouped by real time.
@@ -470,6 +479,7 @@ export async function startProgressiveIngest(ctx: ProgressiveIngestContext): Pro
     applyStoredCameraTimezones(ctx.allCandidates, state.gpsLog);
     if (
         logTimingChanged ||
+        activeSpoof !== null ||
         ctx.allCandidates.some(
             (candidate) => candidate.metadataReady === true || candidate.cameraTimezoneOverrideSec != null,
         )

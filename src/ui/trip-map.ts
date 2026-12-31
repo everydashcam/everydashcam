@@ -320,7 +320,9 @@ export function syncTripMap(): void {
     }
     if (view) {
         syncTripMapStatus();
+        const hadGaps = view.hasGaps;
         syncGapOverlay(view);
+        if (view.isFollowing && view.hasGaps && (!hadGaps || !view.hasFramed)) followLibrary(view);
         renderHighlight();
     } else void createView();
 }

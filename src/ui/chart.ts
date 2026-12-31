@@ -223,6 +223,7 @@ function setOverviewHandleValue(handle: HTMLDivElement, valueSec: number, minSec
 const chartZoomFactorFormatters: Array<Intl.NumberFormat | undefined> = [];
 
 function formatChartZoomClock(trip: Trip, contentSec: number): string {
+    if (isTripClockSpoofed(trip)) return formatTime(contentSec);
     const unixSec = contentToWallUtc(trip.timeline, contentSec);
     return formatClock(displayClockDate(unixSec, trip.cameraTzSec), { seconds: true });
 }

@@ -443,16 +443,18 @@ export function formatRateBytes(bytesPerSecond: number): string {
  * header the user sees). Single source of truth for both the FSA picker
  * suggestedName and the export done summary.
  */
+/** Compact HHMMSS offset from trip start, used in filenames when the trip clock is spoofed. */
+export function formatRelativeClipOffset(sec: number): string {
+    const total = Math.max(0, Math.round(sec));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    return `${pad2(h)}${pad2(m)}${pad2(s)}`;
+}
+
 export function clipBasename(trip: Trip, startTripSec: number, endTripSec: number): string {
     if (isTripClockSpoofed(trip)) {
-        const formatOffset = (sec: number): string => {
-            const total = Math.max(0, Math.round(sec));
-            const h = Math.floor(total / 3600);
-            const m = Math.floor((total % 3600) / 60);
-            const s = total % 60;
-            return `${pad2(h)}${pad2(m)}${pad2(s)}`;
-        };
-        return `everydashcam_${formatOffset(startTripSec)}-${formatOffset(endTripSec)}`;
+        return `everydashcam_${formatRelativeClipOffset(startTripSec)}-${formatRelativeClipOffset(endTripSec)}`;
     }
     // start/end are footage-axis seconds; map to wall-clock for the filename's
     // real timestamps (so a clip across a pause shows its true end time).

@@ -38,6 +38,7 @@ import {
     segmentContentSpans,
     sliceTripChannelForRange,
 } from "../export-range.js";
+import { isTripClockSpoofed } from "../gps-spoof-trip.js";
 import { recordsHaveGps } from "../parser.js";
 import { t, getCurrentLang, getDateLocale, type Lang } from "../i18n/index.js";
 import type { I18nKey } from "../i18n/keys.js";
@@ -518,7 +519,7 @@ export function buildOverlayPipelineArgs(trip: Trip): OverlayPipelineArgs | null
                   adaptiveZoom: s.overlayMap.adaptiveZoom,
               }
             : null,
-        clock: textOpts(s.overlayClock),
+        clock: isTripClockSpoofed(trip) ? null : textOpts(s.overlayClock),
         compass: textOpts(s.overlayCompass),
         gforce: textOpts(s.overlayGforce),
         distance: textOpts(s.overlayDistance),

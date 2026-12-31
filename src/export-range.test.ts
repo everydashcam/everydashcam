@@ -1,4 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { NOW_MS, REAL_T0, SPOOF_T0, clip, realPosition, spoofSeconds } from "./__fixtures__/gps-spoof.js";
+import {
+    _resetForTests as resetGpsSpoof,
+    markGpsSpoofCandidates,
+    placeGpsSpoofCandidates,
+    setGpsSpoofRepair,
+    spoofCutoffUnix,
+} from "./gps-spoof.js";
 
 import {
     buildClipGpx,
@@ -405,5 +413,43 @@ describe("fileMediaToContentSec", () => {
         expect(fileMediaToContentSec([first, later], 60)).toBe(50);
         expect(fileMediaToContentSec([first, later], -1)).toBe(-1);
         expect(fileMediaToContentSec([], 10)).toBeNull();
+    });
+});
+
+describe("buildClipGpx", () => {
+    it("omits fake future dates from the GPX track name on an unplaced clock-spoofed trip", () => {
+        try {
+            setGpsSpoofRepair({ cutoffUnix: spoofCutoffUnix(NOW_MS), placements: new Map() });
+            const spoofed = clip({
+                name: "2028_0308_140000_F.MP4",
+                startUtc: SPOOF_T0,
+                seconds: spoofSeconds(SPOOF_T0),
+            });
+            markGpsSpoofCandidates([spoofed], () => new Date(SPOOF_T0 * 1000));
+            placeGpsSpoofCandidates([spoofed]);
+            const [trip] = groupTrips([spoofed]);
+            const pos = realPosition(REAL_T0);
+            trip!.records = [
+                {
+                    unixSeconds: SPOOF_T0 + 5,
+                    active: true,
+                    lat: pos.lat,
+                    lon: pos.lon,
+                    speedMs: 10,
+                    bearingDeg: 90,
+                    accelXg: 0,
+                    accelYg: 0,
+                    accelZg: 0,
+                    mp4Filename: spoofed.file.name,
+                    externalTrack: true,
+                    externalTrackKey: "track:manual.gpx",
+                },
+            ];
+            const gpx = buildClipGpx(trip!, 0, 30);
+            expect(gpx).toContain("<name>everydashcam clip</name>");
+            expect(gpx).not.toContain("<name>everydashcam clip 2028");
+        } finally {
+            resetGpsSpoof();
+        }
     });
 });
