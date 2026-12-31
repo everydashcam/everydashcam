@@ -291,7 +291,7 @@ describe("loose GPX association", () => {
         }
     });
 
-    it("protects a manually assigned GPX that was shared across BlackVue channels", () => {
+    it("keeps a manually assigned GPX replaceable on BlackVue multi-channel trips and protects multi-owner tracks", () => {
         const front = { ...candidate("20260718_070333_NF.mp4", 1000), channel: "front" as const };
         const rear = { ...candidate("20260718_070333_NR.mp4", 1000), channel: "rear" as const };
         const trips = groupTrips([front, rear]);
@@ -299,20 +299,34 @@ describe("loose GPX association", () => {
         const destination = looseGpxTargets(trips)[0]!;
         const source = track("first.gpx", [{ startUnix: 1000, endUnix: 1006 }]);
         const original = applyLooseGpxAssignments(null, [{ track: source, target: destination }]).log!;
-
-        // A later import runs the existing shared-GPS clone before it opens
-        // the dialog. Even a single GPX source can now have multiple owners.
-        expect(cloneRecordsAcrossChannels(original, [front, rear])).toBe(source.records.length);
-        const shared = mergeIntoGpsLog(null, original);
-        front.records = shared.byVideoKey.get(vendorFileKey(front))!;
-        rear.records = shared.byVideoKey.get(vendorFileKey(rear))!;
-        const target = looseGpxTargets(groupTrips([front, rear]))[0]!;
         const incoming = track("replacement.gpx", [{ startUnix: 1001, endUnix: 1007 }]);
 
-        expect(target.hasGps).toBe(true);
-        expect(canAssignLooseGpx(incoming, target)).toBe(false);
-        expect(applyLooseGpxAssignments(shared, [{ track: incoming, target }])).toEqual({
-            log: shared,
+        // A later import runs shared-GPS cloning before opening the dialog.
+        // Manual tracks stay on their trip anchor, so the trip remains replaceable.
+        expect(cloneRecordsAcrossChannels(original, [front, rear])).toBe(0);
+        front.records = original.byVideoKey.get(vendorFileKey(front))!;
+        const replaceable = looseGpxTargets(groupTrips([front, rear]))[0]!;
+        expect(replaceable).toMatchObject({ hasGps: true, replacement: { trackKey: source.trackKey } });
+        expect(canAssignLooseGpx(incoming, replaceable)).toBe(true);
+
+        // If records do span multiple owners (e.g. an earlier clip merged ahead
+        // of the original anchor), replacement stays disabled.
+        const secondOwnerRecords = original.records.map((record) => ({
+            ...record,
+            mp4Filename: rear.file.name,
+            videoKey: vendorFileKey(rear),
+        }));
+        const multiOwner = mergeIntoGpsLog(original, {
+            records: secondOwnerRecords,
+            appliedExtractors: [],
+            skipped: [],
+        });
+        rear.records = multiOwner.byVideoKey.get(vendorFileKey(rear))!;
+        const protectedTarget = looseGpxTargets(groupTrips([front, rear]))[0]!;
+        expect(protectedTarget.hasGps).toBe(true);
+        expect(canAssignLooseGpx(incoming, protectedTarget)).toBe(false);
+        expect(applyLooseGpxAssignments(multiOwner, [{ track: incoming, target: protectedTarget }])).toEqual({
+            log: multiOwner,
             assignedFiles: 0,
         });
     });
