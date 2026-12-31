@@ -30,7 +30,14 @@ import {
     classifyFilenameTime,
 } from "./parsers/filename/index.js";
 import { analyzeStaleGpsCandidates, type StaleGpsFix, usableCandidateRecords } from "./stale-gps.js";
-import { type GpsSpoofMark, markGpsSpoofCandidates, placeGpsSpoofCandidates, usableCreatedUtc } from "./gps-spoof.js";
+import {
+    calibrationCreatedUtc,
+    type GpsSpoofMark,
+    markGpsSpoofCandidates,
+    placeGpsSpoofCandidates,
+    recoverSpoofedStartUtc,
+    usableCreatedUtc,
+} from "./gps-spoof.js";
 import { estimateTriggerNamedStartOffsets } from "./trigger-named-start.js";
 import { normalizeTripTrackSegments, type TripGpsSource } from "./trip-track-segments.js";
 
@@ -3436,6 +3443,12 @@ export function rederiveStartUtcForCandidates(
     // calibrate a zone a day away from its siblings. Spoofed fixes must not
     // reach that or any estimate below (see usableCandidateRecords).
     markGpsSpoofCandidates(candidates, memoizedNameTime);
+    // Spoofed filenames must not feed fleet timezone or offset calibration
+    // when a recovery clip also carries real GPS fixes.
+    const spoofedNameFiles = new Set<File>();
+    for (const candidate of candidates) {
+        if (candidate.gpsSpoof?.hasSpoofedName) spoofedNameFiles.add(candidate.file);
+    }
     applyGpsDateSlipCorrections(candidates, memoizedNameTime);
     // Every estimate below reads the filename time as the clip's first frame.
     // A trigger-named clip with trustworthy card mtimes gets its measured start
@@ -3448,6 +3461,8 @@ export function rederiveStartUtcForCandidates(
             ? new Date(nameTime.getTime() + offsetSec * 1000)
             : nameTime;
     };
+    const calibrationFilenameTime = (file: VendorFile): Date | null =>
+        spoofedNameFiles.has(file.file) ? null : memoizedFilenameTime(file);
 
     const staleAnalysis = analyzeStaleGpsCandidates(candidates, memoizedFilenameTime);
     for (const candidate of candidates) {
@@ -3470,18 +3485,19 @@ export function rederiveStartUtcForCandidates(
         const firstSynced = firstSyncedRecord(usableCandidateRecords(c));
         if (!firstSynced) continue;
         seen.add(c.file);
+        const calibCreated = calibrationCreatedUtc(c);
         tzSamples.push({
             file: { file: c.file, relativePath: c.relativePath },
             fingerprint: candidateGroupingKey(c),
             firstGpsUnix: firstSynced.unixSeconds,
-            mvhdNaiveUnix: c.createdUtc !== null ? c.createdUtc.getTime() / 1000 : null,
+            mvhdNaiveUnix: calibCreated !== null ? calibCreated.getTime() / 1000 : null,
             durationSec: c.durationSec,
             lastGpsUnix: lastSyncedRecord(usableCandidateRecords(c))!.unixSeconds,
             isTimelapse: c.isTimelapse,
         });
     }
-    const tzByFingerprint = estimateTzByFingerprint(tzSamples, memoizedFilenameTime);
-    const preciseOffsetRuns = estimatePreciseClockOffsetByFingerprint(tzSamples, memoizedFilenameTime);
+    const tzByFingerprint = estimateTzByFingerprint(tzSamples, calibrationFilenameTime);
+    const preciseOffsetRuns = estimatePreciseClockOffsetByFingerprint(tzSamples, calibrationFilenameTime);
 
     // Wall spans first, over the WHOLE set: deriveStartUtc validates GPS
     // windows against them (a time-lapse clip's GPS covers the wall span, not
@@ -3548,7 +3564,7 @@ export function rederiveStartUtcForCandidates(
         const usable = usableCandidateRecords(c);
         const first = firstSyncedRecord(usable);
         const last = lastSyncedRecord(usable);
-        const name = memoizedFilenameTime(vendorFile);
+        const name = calibrationFilenameTime(vendorFile);
         if (
             // User preferences are not independent UTC evidence for automatic
             // recovery of another recording's clock.
@@ -3573,7 +3589,10 @@ export function rederiveStartUtcForCandidates(
                 });
         }
     }
-    const recoveryRuns = estimatePreciseClockOffsetByFingerprint([...recoverySamples.values()], memoizedFilenameTime);
+    const recoveryRuns = estimatePreciseClockOffsetByFingerprint(
+        [...recoverySamples.values()],
+        calibrationFilenameTime,
+    );
     for (const [scope, runs] of recoveryRuns) {
         recoveryRuns.set(
             scope,
@@ -3650,11 +3669,14 @@ export function rederiveStartUtcForCandidates(
                 deltas.push(firstSynced.unixSeconds - c.createdUtc.getTime() / 1000);
             }
         }
+        // Shift a spoofed-name recovery clip back to its real start before
+        // pulling any unsynced cold-start records onto the video window.
+        c.startUtc = recoverSpoofedStartUtc(c) ?? startUtc;
         // Now that the file's start is known, pull cold-start records (valid
         // position, unsynced clock) onto the video window - the WALL window
         // for a time-lapse clip (its records cover real seconds, not video
         // seconds). No-op when none.
-        reanchorUnsyncedTimes(usableCandidateRecords(c), startUtc, c.wallDurationSec ?? c.durationSec);
+        reanchorUnsyncedTimes(usableCandidateRecords(c), c.startUtc, c.wallDurationSec ?? c.durationSec);
     }
     // Every own start is known: spoofed recordings may now follow their anchors.
     placeGpsSpoofCandidates(candidates);

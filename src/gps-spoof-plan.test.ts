@@ -245,14 +245,59 @@ describe("planGpsSpoofRepair", () => {
         expect(s1.startUtc).toBe(isPlaced ? at(60) : SPOOF_T0);
     });
 
-    it("asks for a new plan once GPS read later changes a recording", () => {
+    it("does not leak a trailing spoofed clock to a cold-start opening edge", async () => {
+        // 5 s cold start without fixes, 25 s real GPS, then 30 s spoofed at the end.
+        const a1 = clip({
+            name: "A1.MP4",
+            startUtc: at(60),
+            seconds: [...realSeconds(at(65), 25), ...spoofSeconds(SPOOF_T0, 30)],
+        });
+        // Fake clock happens to end where A1's trailing spoofing starts.
+        const unrelated = clip({ name: "X.MP4", startUtc: SPOOF_T0 - 60, seconds: spoofSeconds(SPOOF_T0 - 60) });
+        const plan = await repair([a1, unrelated]);
+        expect(plan.placements.size).toBe(0);
+        expect(unrelated.startUtc).toBe(SPOOF_T0 - 60);
+    });
+
+    it("does not leak a leading spoofed clock to a trailing signal dropout", async () => {
+        // 30 s spoofed at start, 25 s real GPS, then 5 s signal lost at the end.
+        const recovered = clip({
+            name: "R.MP4",
+            startUtc: at(60),
+            seconds: [...spoofSeconds(SPOOF_T0, 30), ...realSeconds(at(90), 25)],
+        });
+        // Fake clock happens to start where R's leading spoofing ended.
+        const unrelated = clip({ name: "X.MP4", startUtc: SPOOF_T0 + 30, seconds: spoofSeconds(SPOOF_T0 + 30) });
+        const plan = await repair([recovered, unrelated]);
+        expect(plan.placements.size).toBe(0);
+        expect(unrelated.startUtc).toBe(SPOOF_T0 + 30);
+    });
+
+    it("asks for a new plan once GPS, metadata or normal anchors change", async () => {
+        const a1 = clip({
+            name: "A1.MP4",
+            startUtc: at(0),
+            seconds: [...realSeconds(at(0), 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+        });
+        a1.metadataReady = false;
         const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: [] });
-        clockPass([s1]);
-        const before = gpsSpoofPlanKey([s1]);
-        clockPass([s1]);
-        expect(gpsSpoofPlanKey([s1]), "stable across clock passes").toBe(before);
+        clockPass([a1, s1]);
+        const before = gpsSpoofPlanKey([a1, s1]);
+        clockPass([a1, s1]);
+        expect(gpsSpoofPlanKey([a1, s1]), "stable across clock passes").toBe(before);
+
+        a1.metadataReady = true;
+        const afterMetadata = gpsSpoofPlanKey([a1, s1]);
+        expect(afterMetadata, "changes when an anchor finishes metadata").not.toBe(before);
+
+        const b1 = clip({ name: "B1.MP4", startUtc: at(120), seconds: realSeconds(at(120)) });
+        expect(gpsSpoofPlanKey([a1, s1, b1]), "changes when a normal anchor is added").not.toBe(afterMetadata);
+
+        await repair([a1, s1]);
+        expect(gpsSpoofPlanKey([a1, s1]), "stable after applying placements").toBe(afterMetadata);
+
         s1.records = clip({ name: "S1.MP4", startUtc: 0, seconds: realSeconds(at(0)) }).records;
-        expect(gpsSpoofPlanKey([s1])).not.toBe(before);
+        expect(gpsSpoofPlanKey([a1, s1]), "changes when deferred GPS arrives").not.toBe(afterMetadata);
     });
 
     it("moves another camera's clip with the front clip it was recorded alongside", async () => {

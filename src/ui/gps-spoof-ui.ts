@@ -26,7 +26,7 @@ import type { GpsRecord } from "../parsers/types.js";
 import { tripAllCandidates, type VideoCandidate } from "../trips.js";
 import { vendorFileKey } from "../vendor-file-key.js";
 import { dom } from "./dom.js";
-import { extractFrameAt } from "./frame-extract.js";
+import { disposeAllFrameDecoders, extractFrameAt } from "./frame-extract.js";
 import { notify } from "./notifications.js";
 import { state } from "./state.js";
 
@@ -52,21 +52,32 @@ let planning: { controller: AbortController; key: string } | null = null;
 /** What the current placements were planned for (see gpsSpoofPlanKey). */
 let plannedFor = "";
 
-const detected = new WeakMap<VideoCandidate, { records: GpsRecord[]; cutoffUnix: number; isSpoofed: boolean }>();
+const detected = new WeakMap<
+    VideoCandidate,
+    { records: GpsRecord[]; createdUtcMs: number | null; cutoffUnix: number; isSpoofed: boolean }
+>();
 
 function isSpoofedCandidate(candidate: VideoCandidate, cutoffUnix: number): boolean {
     if (candidate.gpsSpoof) return true;
+    const createdUtcMs = candidate.createdUtc?.getTime() ?? null;
     const cached = detected.get(candidate);
-    // Records arrive later for deferred GPS and replace the array.
-    if (cached && cached.records === candidate.records && cached.cutoffUnix === cutoffUnix) return cached.isSpoofed;
+    // Records arrive later for deferred GPS (replacing the array) and createdUtc
+    // is populated in place once moov metadata finishes reading.
+    if (
+        cached &&
+        cached.records === candidate.records &&
+        cached.createdUtcMs === createdUtcMs &&
+        cached.cutoffUnix === cutoffUnix
+    )
+        return cached.isSpoofed;
     const isSpoofed = hasSpoofedClock(candidate, classifyFilenameTime(candidate), cutoffUnix);
-    detected.set(candidate, { records: candidate.records, cutoffUnix, isSpoofed });
+    detected.set(candidate, { records: candidate.records, createdUtcMs, cutoffUnix, isSpoofed });
     return isSpoofed;
 }
 
-function spoofedCandidates(): VideoCandidate[] {
+function spoofedCandidates(candidates: readonly VideoCandidate[]): VideoCandidate[] {
     const cutoffUnix = activeGpsSpoofRepair()?.cutoffUnix ?? spoofCutoffUnix();
-    return state.trips.flatMap(tripAllCandidates).filter((candidate) => isSpoofedCandidate(candidate, cutoffUnix));
+    return candidates.filter((candidate) => isSpoofedCandidate(candidate, cutoffUnix));
 }
 
 /** Asks for a check after the trip list changed; cheap to call on every render. */
@@ -78,13 +89,14 @@ export function scheduleGpsSpoofCheck(): void {
 
 function runCheck(): void {
     checkTimer = null;
-    // The prompt must not land while recordings are still being read in, and
-    // the planner would compete with that reading for the decoder.
-    if (state.ingestController !== null) {
+    // The prompt must not land while recordings or their moov/light GPS metadata
+    // are still being read in, and the planner would compete with that reading.
+    if (state.ingestController !== null || state.recordingAnalysisProgress !== null) {
         scheduleGpsSpoofCheck();
         return;
     }
-    const spoofed = spoofedCandidates();
+    const candidates = state.trips.flatMap(tripAllCandidates);
+    const spoofed = spoofedCandidates(candidates);
     hasSpoofed = spoofed.length > 0;
     if (hasSpoofed && !isPrompted) {
         isPrompted = true;
@@ -100,9 +112,9 @@ function runCheck(): void {
             },
         });
     }
-    // New recordings, or GPS read since, may continue (or hold) a spoofed
-    // stretch: plan again.
-    const key = gpsSpoofPlanKey(spoofed);
+    // New recordings (including normal anchors), finished metadata, or GPS read
+    // since may continue or anchor a spoofed stretch: plan again.
+    const key = gpsSpoofPlanKey(candidates);
     if (activeGpsSpoofRepair() && hasSpoofed && key !== plannedFor && key !== planning?.key) void plan();
     syncToggle();
 }
@@ -123,14 +135,15 @@ async function plan(): Promise<void> {
     planning?.controller.abort();
     const controller = new AbortController();
     const candidates = state.trips.flatMap(tripAllCandidates);
-    const key = gpsSpoofPlanKey(spoofedCandidates());
+    const key = gpsSpoofPlanKey(candidates);
     const run = { controller, key };
     planning = run;
     syncToggle();
+    const continuitySession = createFrameContinuity(controller.signal);
     try {
         const result = await planGpsSpoofRepair(candidates, {
             cutoffUnix: repair.cutoffUnix,
-            continuity: createFrameContinuity(controller.signal),
+            continuity: continuitySession.continuity,
             signal: controller.signal,
         });
         if (planning !== run || activeGpsSpoofRepair() !== repair) return;
@@ -150,6 +163,7 @@ async function plan(): Promise<void> {
         log.error("spoofed recordings could not be placed", error);
         notify({ severity: "error", messageKey: "gpsSpoof.error" });
     } finally {
+        if (continuitySession.hasDecoded() && state.active === null) disposeAllFrameDecoders();
         if (planning === run) planning = null;
         syncToggle();
     }
@@ -175,8 +189,12 @@ function syncToggle(): void {
  * decoded once per plan and reduced to a small grayscale signature; a clip
  * that cannot be decoded scores null and never wins on pictures.
  */
-function createFrameContinuity(signal: AbortSignal): FrameContinuity {
+function createFrameContinuity(signal: AbortSignal): {
+    continuity: FrameContinuity;
+    hasDecoded: () => boolean;
+} {
     const signatures = new Map<string, Promise<Float32Array | null>>();
+    let decoded = false;
     const canvas = document.createElement("canvas");
     canvas.width = FRAME_SIGNATURE_WIDTH;
     canvas.height = FRAME_SIGNATURE_HEIGHT;
@@ -185,6 +203,7 @@ function createFrameContinuity(signal: AbortSignal): FrameContinuity {
         const key = `${edge}\u0000${vendorFileKey(candidate)}`;
         let pending = signatures.get(key);
         if (!pending) {
+            decoded = true;
             const time =
                 edge === "first" ? FIRST_FRAME_SEC : Math.max(0, candidate.durationSec - LAST_FRAME_FROM_END_SEC);
             pending = extractFrameAt(candidate.file, time, signal).then((bitmap) => {
@@ -204,9 +223,12 @@ function createFrameContinuity(signal: AbortSignal): FrameContinuity {
         }
         return pending;
     };
-    return async (previous, next) => {
-        const [end, start] = await Promise.all([signatureOf(previous, "last"), signatureOf(next, "first")]);
-        return end && start ? frameSignatureSimilarity(end, start) : null;
+    return {
+        continuity: async (previous, next) => {
+            const [end, start] = await Promise.all([signatureOf(previous, "last"), signatureOf(next, "first")]);
+            return end && start ? frameSignatureSimilarity(end, start) : null;
+        },
+        hasDecoded: () => decoded,
     };
 }
 

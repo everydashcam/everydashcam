@@ -7,6 +7,7 @@ import {
     placeGpsSpoofCandidates,
     setGpsSpoofRepair,
     spoofCutoffUnix,
+    spoofedClockEdges,
 } from "./gps-spoof.js";
 import { usableCandidateRecords } from "./stale-gps.js";
 import { rederiveStartUtcForCandidates } from "./trips.js";
@@ -106,7 +107,85 @@ describe("repair marks", () => {
         for (const label of ["first pass", "repeated pass"]) {
             rederiveStartUtcForCandidates([recovered], () => new Date(SPOOF_T0 * 1000));
             expect(recovered.startUtc, label).toBe(REAL_T0);
+            expect(recovered.cameraTzSec, `${label} does not poison cameraTzSec`).toBeNull();
         }
+    });
+
+    it("keeps spoofed filename and container clocks out of timezone calibration", () => {
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        const tzSec = 3 * 3600;
+        const normal = clip({ name: "A.MP4", startUtc: REAL_T0, seconds: realSeconds(REAL_T0) });
+        normal.createdUtc = new Date((REAL_T0 + tzSec) * 1000);
+        // Starts with real GPS, then container finalize stamp lands in the spoofed future.
+        const finalizedSpoofed = clip({
+            name: "B.MP4",
+            startUtc: REAL_T0 + 60,
+            seconds: [...realSeconds(REAL_T0 + 60, 30), ...spoofSeconds(SPOOF_T0, 30)],
+        });
+        finalizedSpoofed.createdUtc = new Date((SPOOF_T0 + 60) * 1000);
+        const recovered = clip({
+            name: "C.MP4",
+            startUtc: SPOOF_T0 + 60,
+            seconds: [...spoofSeconds(SPOOF_T0 + 60, 30), ...realSeconds(REAL_T0 + 150, 30)],
+        });
+        recovered.createdUtc = new Date((SPOOF_T0 + 120) * 1000);
+        const noGps = clip({ name: "D.MP4", startUtc: REAL_T0 + 180, seconds: [] });
+        noGps.createdUtc = new Date((REAL_T0 + 180 + tzSec) * 1000);
+
+        const names = new Map([
+            [normal.file, REAL_T0 + tzSec],
+            [finalizedSpoofed.file, REAL_T0 + 60 + tzSec],
+            [recovered.file, SPOOF_T0 + 60],
+            [noGps.file, REAL_T0 + 180 + tzSec],
+        ]);
+        rederiveStartUtcForCandidates(
+            [normal, finalizedSpoofed, recovered, noGps],
+            (file) => new Date(names.get(file.file)! * 1000),
+        );
+
+        expect(normal.cameraTzSec).toBe(tzSec);
+        expect(recovered.cameraTzSec).toBe(tzSec);
+        expect(recovered.startUtc).toBe(REAL_T0 + 120);
+        expect(noGps.startUtc).toBe(REAL_T0 + 180);
+    });
+
+    it("recovers start of a spoofed-name clip whose signal was lost before real GPS returned", () => {
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        const recovered = clip({
+            name: "R.MP4",
+            startUtc: SPOOF_T0,
+            seconds: realSeconds(REAL_T0 + 20, 40),
+        });
+        rederiveStartUtcForCandidates([recovered], () => new Date(SPOOF_T0 * 1000));
+        expect(recovered.startUtc).toBe(REAL_T0);
+        expect(recovered.cameraTzSec).toBeNull();
+    });
+
+    it("attaches fake clock edges only to holes wide enough for the spoofed run", () => {
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        // 4 s cold start, 26 s real GPS, 30 s spoofed at the end.
+        const coldStart = clip({
+            name: "A.MP4",
+            startUtc: REAL_T0,
+            seconds: [...realSeconds(REAL_T0 + 4, 26), ...spoofSeconds(SPOOF_T0, 30)],
+        });
+        // 30 s spoofed at the start, 25 s real GPS, 5 s signal dropout at the end.
+        const tailDropout = clip({
+            name: "B.MP4",
+            startUtc: REAL_T0 + 60,
+            seconds: [...spoofSeconds(SPOOF_T0 + 30, 30), ...realSeconds(REAL_T0 + 90, 25)],
+        });
+        // Single 15 s spoofed run with 20 s holes on both ends and no clock clue.
+        const ambiguous = clip({
+            name: "C.MP4",
+            startUtc: REAL_T0 + 120,
+            seconds: [...realSeconds(REAL_T0 + 140, 20), ...spoofSeconds(SPOOF_T0 + 60, 15)],
+        });
+        markGpsSpoofCandidates([coldStart, tailDropout, ambiguous], () => null);
+
+        expect(spoofedClockEdges(coldStart, CUTOFF)).toEqual({ start: null, end: SPOOF_T0 + 29 });
+        expect(spoofedClockEdges(tailDropout, CUTOFF)).toEqual({ start: SPOOF_T0 + 30, end: null });
+        expect(spoofedClockEdges(ambiguous, CUTOFF)).toEqual({ start: null, end: null });
     });
 
     it("ignores a placement whose anchor is spoofed too", () => {

@@ -20,7 +20,7 @@
 // trip.
 
 import { throwIfCancelled } from "./abort-signals.js";
-import { type SpoofPlacement, spoofedClockRange, spoofedStretches } from "./gps-spoof.js";
+import { type SpoofPlacement, spoofedClockEdges } from "./gps-spoof.js";
 import type { Channel } from "./parsers/types.js";
 import { CHANNEL_PRIORITY, candidateGroupingKey, type VideoCandidate } from "./trips.js";
 import { vendorFileKey } from "./vendor-file-key.js";
@@ -107,20 +107,15 @@ function toUnit(candidate: VideoCandidate, cutoffUnix: number): Unit {
     const start = reportedStart(candidate);
     const duration = wallDuration(candidate);
     const isSpoofed = candidate.gpsSpoof !== undefined && start > cutoffUnix;
-    const clock = spoofedClockRange(candidate, cutoffUnix);
-    // A normal recording carries the fake clock only at the edge its spoofed
-    // stretch touches.
-    const stretches = isSpoofed || !clock ? [] : spoofedStretches(candidate, cutoffUnix);
-    const startsFake = isSpoofed || stretches[0]?.[0] === start;
-    const endsFake = isSpoofed || stretches.at(-1)?.[1] === start + duration;
+    const edges = spoofedClockEdges(candidate, cutoffUnix);
     return {
         candidate,
         key: vendorFileKey(candidate),
         start,
         duration,
         isSpoofed,
-        clockStart: startsFake ? (clock?.[0] ?? start) : null,
-        clockEnd: endsFake ? (clock?.[1] ?? start + duration) : null,
+        clockStart: edges.start ?? (isSpoofed ? start : null),
+        clockEnd: edges.end ?? (isSpoofed ? start + duration : null),
         sequence: candidate.sequence,
     };
 }
@@ -410,14 +405,20 @@ export async function planGpsSpoofRepair(
 }
 
 /**
- * What a plan depends on: which recordings are spoofed, and the clocks and GPS
- * each has so far. GPS read later can give one a real start or a new link, so
- * the key changes and the plan is made again.
+ * What a plan depends on: the loaded recordings, their reported clocks, GPS
+ * counts and metadata readiness. New normal anchor clips, finished metadata or
+ * GPS read later can add a link or a real start, changing the key so the plan
+ * runs again.
  */
-export function gpsSpoofPlanKey(spoofed: readonly VideoCandidate[]): string {
-    return spoofed
+export function gpsSpoofPlanKey(candidates: readonly VideoCandidate[]): string {
+    return candidates
         .map((candidate) =>
-            JSON.stringify([vendorFileKey(candidate), Math.round(reportedStart(candidate)), candidate.records.length]),
+            JSON.stringify([
+                vendorFileKey(candidate),
+                Math.round(reportedStart(candidate)),
+                candidate.records.length,
+                candidate.metadataReady !== false,
+            ]),
         )
         .sort()
         .join("\n");
