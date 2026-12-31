@@ -33,20 +33,32 @@ const MAX_UNRECORDED_SEC = 10 * 60;
 /** A link that needs a faster drive than this joins the wrong trips. */
 const MAX_LINK_SPEED_MS = 70;
 
+const linksCache = new WeakMap<readonly Trip[], { snapshot: readonly Trip[]; links: Map<Trip, TripSpoofLink> }>();
+
 /** Links of every trip that has one; empty while the repair is off. */
-export function spoofLinks(trips: readonly Trip[]): Map<Trip, TripSpoofLink> {
+export function spoofLinks(trips: readonly Trip[]): ReadonlyMap<Trip, TripSpoofLink> {
+    const cached = linksCache.get(trips);
+    if (
+        cached &&
+        cached.snapshot.length === trips.length &&
+        cached.snapshot.every((trip, index) => trip === trips[index])
+    ) {
+        return cached.links;
+    }
     const links = new Map<Trip, TripSpoofLink>();
-    if (!trips.some((trip) => tripGpsSpoofInfo(trip))) return links;
-    for (const group of tripsByCamera(trips)) {
-        group.sort((a, b) => a.startUtc - b.startUtc);
-        let end = -Infinity;
-        for (let i = 0; i < group.length; i++) {
-            // The way on starts at the end of a drive, not at a short parking clip inside it.
-            if (group[i]!.endUtc <= end) continue;
-            end = group[i]!.endUtc;
-            addLink(group, i, links);
+    if (trips.some((trip) => tripGpsSpoofInfo(trip))) {
+        for (const group of tripsByCamera(trips)) {
+            group.sort((a, b) => a.startUtc - b.startUtc);
+            let end = -Infinity;
+            for (let i = 0; i < group.length; i++) {
+                // The way on starts at the end of a drive, not at a short parking clip inside it.
+                if (group[i]!.endUtc <= end) continue;
+                end = group[i]!.endUtc;
+                addLink(group, i, links);
+            }
         }
     }
+    linksCache.set(trips, { snapshot: [...trips], links });
     return links;
 }
 

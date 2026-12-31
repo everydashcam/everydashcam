@@ -321,6 +321,7 @@ let readTripCurrentSec: (() => number) | null = null;
  */
 export function resyncMetricsForTrip(): void {
     shownRecord = undefined;
+    shownEstimate = null;
     syncGpsSyncLaunchers();
     if (readTripCurrentSec === null) return;
     refreshMetricsFromActiveFrame(readTripCurrentSec());

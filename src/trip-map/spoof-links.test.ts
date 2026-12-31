@@ -118,6 +118,19 @@ describe("spoofLinks", () => {
         expect(spoofLinks(trips).size).toBe(0);
     });
 
+    it("recomputes cached links when a trip slot is replaced in place", () => {
+        const trips = repaired([real(0), spoofed(1), spoofed(2, "parking"), spoofed(3), real(4)]);
+        const first = spoofLinks(trips);
+        expect(first.size).toBe(3);
+        expect(spoofLinks(trips), "reuses cached links for unchanged slots").toBe(first);
+
+        // Replacing a slot in place (like refreshRecordingTrip) invalidates the cache.
+        const replacement = groupTrips([real(0)])[0]!;
+        trips[0] = replacement;
+        const second = spoofLinks(trips);
+        expect(second).not.toBe(first);
+    });
+
     it("finds nothing while the repair is off", () => {
         expect(spoofLinks(groupTrips([real(0), real(1)])).size).toBe(0);
     });

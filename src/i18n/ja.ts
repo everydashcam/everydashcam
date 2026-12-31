@@ -575,7 +575,7 @@ export const jaDict = {
     "speed.estimated": "推定速度",
     "gpsSpoof.prompt": "一部の録画の GPS データが正しくないようです。GPS データを無視して走行をつなぎ直しますか？",
     "gpsSpoof.prompt.action": "走行を修正",
-    "gpsSpoof.done": "{placed} 件のクリップを元の走行に戻しました。{left, plural, =0 {} other {GPS が正しくないクリップ {left} 件は別のままです。}}",
+    "gpsSpoof.done": "{placed, plural, =0 {元の走行に戻せたクリップはありません。} other {# 件のクリップを元の走行に戻しました。}}{left, plural, =0 {} other {GPS が正しくないクリップ # 件は別のままです。}}",
     "gpsSpoof.error": "GPS が正しくないクリップを確認できませんでした。GPS データは引き続き無視されます。",
     "gpsSpoof.toggle": "正しくない GPS を無視",
     "gpsSpoof.toggle.busy": "GPS が正しくないクリップを確認中…",

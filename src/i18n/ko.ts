@@ -574,7 +574,7 @@ export const koDict = {
     "speed.estimated": "추정 속도",
     "gpsSpoof.prompt": "일부 녹화의 GPS 데이터가 잘못된 것 같습니다. GPS 데이터를 무시하고 주행을 다시 이어 붙일까요?",
     "gpsSpoof.prompt.action": "주행 고치기",
-    "gpsSpoof.done": "클립 {placed}개를 원래 주행으로 되돌렸습니다.{left, plural, =0 {} other { GPS가 잘못된 클립 {left}개는 따로 남아 있습니다.}}",
+    "gpsSpoof.done": "{placed, plural, =0 {원래 주행으로 되돌린 클립이 없습니다.} other {클립 #개를 원래 주행으로 되돌렸습니다.}}{left, plural, =0 {} other { GPS가 잘못된 클립 #개는 따로 남아 있습니다.}}",
     "gpsSpoof.error": "GPS가 잘못된 클립을 확인하지 못했습니다. GPS 데이터는 계속 무시됩니다.",
     "gpsSpoof.toggle": "잘못된 GPS 무시",
     "gpsSpoof.toggle.busy": "GPS가 잘못된 클립 확인 중…",

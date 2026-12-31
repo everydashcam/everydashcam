@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { NOW_MS, SPOOF_T0, clip, spoofSeconds } from "../__fixtures__/gps-spoof.js";
+import { _resetForTests, markGpsSpoofCandidates, setGpsSpoofRepair, spoofCutoffUnix } from "../gps-spoof.js";
 import { matchesTripSearch } from "../trip-filters.js";
-import type { Trip } from "../trips.js";
+import { groupTrips, type Trip } from "../trips.js";
 import { tripSearchText } from "./trip-search.js";
 
 /** A trip with one front clip; only the fields the search text reads. */
@@ -28,6 +30,21 @@ describe("tripSearchText", () => {
     it("finds a trip by name, note and file name", () => {
         expect(matchesTripSearch(text, "lake bridge")).toBe(true);
         expect(matchesTripSearch(text, "no20261031")).toBe(true);
+    });
+
+    it("indexes the title and file name of a fully spoofed trip, not its hidden fake date", () => {
+        setGpsSpoofRepair({ cutoffUnix: spoofCutoffUnix(NOW_MS), placements: new Map() });
+        try {
+            const spoofed = clip({ name: "SPOOF_CLIP.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+            markGpsSpoofCandidates([spoofed], () => null);
+            const [lostTrip] = groupTrips([spoofed]);
+            const lostText = tripSearchText(lostTrip!);
+            expect(matchesTripSearch(lostText, "incorrect gps")).toBe(true);
+            expect(matchesTripSearch(lostText, "spoof_clip")).toBe(true);
+            expect(matchesTripSearch(lostText, "2028")).toBe(false);
+        } finally {
+            _resetForTests();
+        }
     });
 });
 

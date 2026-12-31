@@ -1582,10 +1582,12 @@ export function syncTripMapStatus(): void {
     const links = spoofLinks(state.trips);
     let onMap = 0;
     let read = 0;
+    let spoofedOff = 0;
     for (const index of scope) {
         const trip = state.trips[index];
         const hasRoute = Boolean(entries[index]?.track) || (trip !== undefined && links.has(trip));
         if (hasRoute) onMap++;
+        else if (trip !== undefined && isTripFullySpoofed(trip)) spoofedOff++;
         // A route can arrive from a GPS file before the video's own read ends.
         if (hasRoute || (trip && !tripNeedsRecordingMetadata(trip))) read++;
     }
@@ -1593,10 +1595,6 @@ export function syncTripMapStatus(): void {
     // With the GPS spoofing repair on, trips without any real fix stay off the
     // map on purpose, unless a link between their neighbours places them; the
     // map says so over itself, not only in the counter.
-    const spoofedOff = scope.filter((index) => {
-        const trip = state.trips[index];
-        return trip !== undefined && isTripFullySpoofed(trip) && !links.has(trip);
-    }).length;
     dom.tripMapSpoofNote.hidden = spoofedOff === 0;
     if (spoofedOff > 0) dom.tripMapSpoofNote.textContent = t("tripMap.gpsSpoofed", { n: spoofedOff });
     const isReadingRecordings = state.recordingAnalysisProgress !== null && read < total;
@@ -1608,14 +1606,16 @@ export function syncTripMapStatus(): void {
         : isReadingRecordings
           ? t("tripMap.reading", { n: read, total })
           : t("tripMap.counter", { n: onMap, total });
-    dom.tripMapCounter.classList.toggle("has-untracked", !isReading && onMap < total);
+    const unexplained = total - onMap - spoofedOff;
+    dom.tripMapCounter.classList.toggle("has-untracked", !isReading && unexplained > 0);
     dom.tripMapCounter.classList.toggle("is-reading", isReading);
     dom.tripMapCounterBar.hidden = !isReading;
     const share = readNow ? readNow.done / readNow.total : total > 0 ? read / total : 0;
     dom.tripMapCounterFill.style.transform = `scaleX(${share})`;
     // The recordings' own read settles most missing routes by itself; the
-    // panel only has something to say once it is over.
-    const canExplain = !isReadingRecordings && (readNow !== null || onMap < total);
+    // panel only has something to say once it is over. Spoofed trips kept off
+    // the map already have their own note above and do not open an empty panel.
+    const canExplain = !isReadingRecordings && (readNow !== null || unexplained > 0);
     dom.tripMapCounter.disabled = !canExplain;
     if (canExplain) syncReadPanel();
     else closeReadPanel();
