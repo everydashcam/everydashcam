@@ -194,6 +194,20 @@ describe("tripGpsSpoofInfo", () => {
         applyGpsSyncToTrip(trip!, 120, false);
         const farShifted = tripGpsSpoofInfo(trip!)!;
         expect(farShifted.spans).toEqual([]);
+
+        // Lagged GPS (+30 s): negative GPS Sync (-30 s) restores the trailing spoofed stretch.
+        const lagged = clip({
+            name: "L1.MP4",
+            startUtc: at(0),
+            seconds: [...realSeconds(at(30), 30), ...spoofSeconds(SPOOF_T0, 30)],
+        });
+        markGpsSpoofCandidates([lagged], reportedTime);
+        placeGpsSpoofCandidates([lagged]);
+        const [laggedTrip] = groupTrips([lagged]);
+        applyGpsSyncToTrip(laggedTrip!, -30, false);
+        expect(tripGpsSpoofInfo(laggedTrip!)!.spans.map((span) => [span.kind, span.startUnix, span.endUnix])).toEqual([
+            ["end", at(29), at(60)],
+        ]);
     });
 
     it("keeps hasSpoofedClock true on an unplaced spoofed trip even after attaching an external GPX track", () => {

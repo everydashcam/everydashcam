@@ -953,6 +953,80 @@ describe("planGpsSpoofRepair", () => {
         expect(tie.unplaced).toBe(2);
     });
 
+    it("keeps valid sequence-matched rear pairs when a stray clip bridges them or rear jitter exceeds 5 s", async () => {
+        const a1 = clip({
+            name: "A1.MP4",
+            startUtc: at(0),
+            seconds: [...realSeconds(at(0), 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+            channel: "front",
+        });
+        a1.sequence = 10;
+        const f1 = clip({
+            name: "2028_0308_140000_000011F.MP4",
+            startUtc: SPOOF_T0,
+            seconds: spoofSeconds(SPOOF_T0),
+            channel: "front",
+        });
+        f1.sequence = 11;
+        const f2 = clip({
+            name: "2028_0308_140100_000012F.MP4",
+            startUtc: SPOOF_T0 + 60,
+            seconds: spoofSeconds(SPOOF_T0 + 60),
+            channel: "front",
+        });
+        f2.sequence = 12;
+        const r1 = clip({
+            name: "2028_0308_140008_000011R.MP4",
+            startUtc: SPOOF_T0 + 8,
+            seconds: spoofSeconds(SPOOF_T0 + 8),
+            channel: "rear",
+        });
+        r1.sequence = 11;
+        const r2 = clip({
+            name: "2028_0308_140100_000012R.MP4",
+            startUtc: SPOOF_T0 + 60,
+            seconds: spoofSeconds(SPOOF_T0 + 60),
+            channel: "rear",
+        });
+        r2.sequence = 12;
+        // Stray rear clip overlapping both r1 and r2 must not bridge and discard them.
+        const rStray = clip({
+            name: "2028_0308_140010_000999R.MP4",
+            startUtc: SPOOF_T0 + 10,
+            seconds: spoofSeconds(SPOOF_T0 + 10),
+            channel: "rear",
+        });
+        rStray.sequence = 999;
+
+        const plan = await repair([a1, f1, f2, rStray, r1, r2]);
+        expect(f1.startUtc).toBe(at(60));
+        expect(f2.startUtc).toBe(at(120));
+        expect(r1.startUtc, "sequence-matched r1 survives 8 s jitter and stray bridge").toBe(at(68));
+        expect(r2.startUtc, "sequence-matched r2 survives stray bridge").toBe(at(120));
+        expect(rStray.startUtc, "stray clip stays unplaced").toBe(SPOOF_T0 + 10);
+        expect(plan.unplaced).toBe(1);
+    });
+
+    it("rejects with AbortError if cancelled during the final continuity check", async () => {
+        const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        markGpsSpoofCandidates([a1, s1], reportedTime);
+        placeGpsSpoofCandidates([a1, s1]);
+        const controller = new AbortController();
+
+        await expect(
+            planGpsSpoofRepair([a1, s1], {
+                cutoffUnix: CUTOFF,
+                signal: controller.signal,
+                continuity: async () => {
+                    controller.abort();
+                    return 0.97;
+                },
+            }),
+        ).rejects.toMatchObject({ name: "AbortError" });
+    });
+
     it("forgets every placement when the repair is off", async () => {
         const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
         const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });

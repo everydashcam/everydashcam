@@ -187,6 +187,33 @@ describe("repair marks", () => {
         expect(recovered.startUtc).toBe(REAL_T0);
     });
 
+    it("preserves silent opening gaps and subtracts all non-opening spoof runs uniformly", () => {
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        // 10 s opening spoof matching filename + 10 s silent dropout + 30 s real GPS + 10 s tail spoof.
+        const withSilentTransition = clip({
+            name: "R5.MP4",
+            startUtc: SPOOF_T0,
+            seconds: [
+                ...spoofSeconds(SPOOF_T0, 10),
+                ...realSeconds(REAL_T0 + 20, 30),
+                ...spoofSeconds(SPOOF_T0 + 50, 10),
+            ],
+        });
+        // 15 s silent opening (spoofed filename) + 25 s real GPS + two jumped tail runs (10 s + 10 s).
+        const withTwoTailRuns = clip({
+            name: "R6.MP4",
+            startUtc: SPOOF_T0,
+            seconds: [
+                ...realSeconds(REAL_T0 + 15, 25),
+                ...spoofSeconds(SPOOF_T0 + 500, 10),
+                ...spoofSeconds(SPOOF_T0 + 973, 10),
+            ],
+        });
+        rederiveStartUtcForCandidates([withSilentTransition, withTwoTailRuns], () => new Date(SPOOF_T0 * 1000));
+        expect(withSilentTransition.startUtc).toBe(REAL_T0);
+        expect(withTwoTailRuns.startUtc).toBe(REAL_T0);
+    });
+
     it("resolves opening and closing edges cleanly across backward fake-clock jumps", () => {
         setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
         // Mixed clip: 25 s opening spoof at SPOOF_T0, 30 s real GPS, 5 s tail spoof at SPOOF_T0 - 3600.
@@ -220,7 +247,7 @@ describe("repair marks", () => {
         expect(spoofedClockEdges(namelessJump, CUTOFF)).toEqual({ start: null, end: null });
     });
 
-    it("keeps spoofedStretches clamped inside the clip and avoids fake leading spans under gpsOffsetSec", () => {
+    it("keeps spoofedStretches clamped inside the clip and tracks both positive and negative gpsOffsetSec", () => {
         // 30 s real GPS at [REAL_T0..REAL_T0+29], 30 s spoofed at the tail.
         const mixed = clip({
             name: "M.MP4",
@@ -230,8 +257,19 @@ describe("repair marks", () => {
         expect(spoofedStretches(mixed, CUTOFF, 0)).toEqual([[REAL_T0 + 29, REAL_T0 + 60]]);
         // Positive +10 s GPS Sync shift moves only the real boundary forward and never fabricates [0, 10].
         expect(spoofedStretches(mixed, CUTOFF, 10)).toEqual([[REAL_T0 + 39, REAL_T0 + 60]]);
-        // Large +120 s GPS Sync shift clamps cleanly to the clip end instead of leaking into the next clip.
+        // Positive +30 s GPS Sync shift (GPS was 30 s early) exposes the real leading spoof stretch [0, 30].
+        expect(spoofedStretches(mixed, CUTOFF, 30)).toEqual([[REAL_T0, REAL_T0 + 30]]);
+        // Large +120 s GPS Sync shift pushes all real fixes off the clip cleanly without leaking past clipEnd.
         expect(spoofedStretches(mixed, CUTOFF, 120)).toEqual([]);
+
+        // Lagged GPS (+30 s): real fixes for [0..29] arrived stamped [30..59], tail [30..59] was spoofed.
+        // Applying gpsOffsetSec = -30 restores real fixes to [0..29] and exposes the trailing [29, 60] spoof stretch.
+        const lagged = clip({
+            name: "L.MP4",
+            startUtc: REAL_T0,
+            seconds: [...realSeconds(REAL_T0 + 30, 30), ...spoofSeconds(SPOOF_T0, 30)],
+        });
+        expect(spoofedStretches(lagged, CUTOFF, -30)).toEqual([[REAL_T0 + 29, REAL_T0 + 60]]);
     });
 
     it("keeps spoofed fixes out of date-slip and stale-GPS detection", () => {

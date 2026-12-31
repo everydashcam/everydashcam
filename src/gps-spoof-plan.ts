@@ -139,6 +139,7 @@ async function scoreAll(
     for (const unit of options) {
         throwIfCancelled(signal);
         scored.push({ unit, score: await score(unit) });
+        throwIfCancelled(signal);
     }
     return scored;
 }
@@ -641,60 +642,69 @@ export async function planGpsSpoofRepair(
             });
             streamProposalsByChannel.set(candidateChannel, list);
         }
-        // Resolve competing loop sibling proposals independently of file order:
-        // when several candidates want the same owner/slot, a unique sequence
-        // match wins and an unresolved tie refuses all contenders.
-        const proposalsCollide = (a: SiblingProposal, b: SiblingProposal): boolean => {
-            if (a.owner === b.owner) return true;
-            const maxOverlap = Math.min(REAL_SEAM_TOLERANCE_SEC, Math.min(a.duration, b.duration) / 2);
+        // Resolve competing loop sibling proposals independently of file order
+        // in two phases:
+        //  1. Sequence-matched twins resolve first (allowing cross-camera jitter
+        //     up to SIBLING_SNAP_SEC between distinct owners, while refusing ties
+        //     on the same owner or larger overlaps).
+        //  2. Remaining non-sequence proposals colliding with accepted twins are
+        //     dropped; any surviving tie (or collision with a contested twin) is
+        //     refused so a stray clip can neither steal a slot nor bridge and
+        //     discard valid sequence-matched pairs.
+        const isSeqMatched = (proposal: SiblingProposal): boolean =>
+            proposal.candidate.sequence !== null && proposal.candidate.sequence === proposal.owner.candidate.sequence;
+        const proposalsOverlap = (a: SiblingProposal, b: SiblingProposal, maxSeamSec: number): boolean => {
+            const maxOverlap = Math.min(maxSeamSec, Math.min(a.duration, b.duration) / 2);
             return (
                 Math.min(a.targetRealStart + a.duration, b.targetRealStart + b.duration) -
                     Math.max(a.targetRealStart, b.targetRealStart) >
                 maxOverlap
             );
         };
+        const proposalsCollide = (a: SiblingProposal, b: SiblingProposal): boolean =>
+            a.owner === b.owner || proposalsOverlap(a, b, REAL_SEAM_TOLERANCE_SEC);
+        const seqProposalsCollide = (a: SiblingProposal, b: SiblingProposal): boolean =>
+            a.owner === b.owner || proposalsOverlap(a, b, SIBLING_SNAP_SEC);
+        const acceptProposal = (ch: Channel, winner: SiblingProposal): void => {
+            channelSlots(ch).push({
+                from: winner.targetRealStart,
+                to: winner.targetRealStart + winner.duration,
+            });
+            placements.set(winner.key, {
+                anchorKey: winner.owner.anchorKey,
+                anchorEdge: winner.owner.anchorEdge,
+                offsetSec: winner.owner.offsetSec + winner.delta,
+            });
+        };
         for (const [ch, proposals] of streamProposalsByChannel) {
-            const visited = new Set<number>();
-            for (let i = 0; i < proposals.length; i++) {
-                if (visited.has(i)) continue;
-                const cluster: SiblingProposal[] = [];
-                const queue = [i];
-                visited.add(i);
-                while (queue.length > 0) {
-                    const current = proposals[queue.pop()!]!;
-                    cluster.push(current);
-                    for (let j = 0; j < proposals.length; j++) {
-                        if (!visited.has(j) && proposalsCollide(current, proposals[j]!)) {
-                            visited.add(j);
-                            queue.push(j);
-                        }
-                    }
-                }
-                let winner: SiblingProposal | null = null;
-                if (cluster.length === 1) {
-                    winner = cluster[0]!;
+            const seqMatched = proposals.filter(isSeqMatched);
+            const acceptedSeq: SiblingProposal[] = [];
+            const contestedSeq: SiblingProposal[] = [];
+            for (const proposal of seqMatched) {
+                if (seqMatched.some((other) => other !== proposal && seqProposalsCollide(proposal, other))) {
+                    contestedSeq.push(proposal);
                 } else {
-                    const bySeq = cluster.filter(
-                        (entry) =>
-                            entry.candidate.sequence !== null &&
-                            entry.candidate.sequence === entry.owner.candidate.sequence,
-                    );
-                    if (bySeq.length === 1) winner = bySeq[0]!;
+                    acceptedSeq.push(proposal);
+                    acceptProposal(ch, proposal);
                 }
-                if (!winner) continue;
-                channelSlots(ch).push({
-                    from: winner.targetRealStart,
-                    to: winner.targetRealStart + winner.duration,
-                });
-                placements.set(winner.key, {
-                    anchorKey: winner.owner.anchorKey,
-                    anchorEdge: winner.owner.anchorEdge,
-                    offsetSec: winner.owner.offsetSec + winner.delta,
-                });
+            }
+            const remaining = proposals.filter(
+                (proposal) =>
+                    !isSeqMatched(proposal) && !acceptedSeq.some((accepted) => proposalsCollide(proposal, accepted)),
+            );
+            for (const proposal of remaining) {
+                const collidesWithPeer = remaining.some(
+                    (other) => other !== proposal && proposalsCollide(proposal, other),
+                );
+                const collidesWithContested = contestedSeq.some((other) => proposalsCollide(proposal, other));
+                if (!collidesWithPeer && !collidesWithContested) {
+                    acceptProposal(ch, proposal);
+                }
             }
         }
         unplaced += spoofed.filter((candidate) => !placements.has(vendorFileKey(candidate))).length;
     }
+    throwIfCancelled(signal);
     return { placements, unplaced };
 }
 
