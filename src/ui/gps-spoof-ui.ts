@@ -234,9 +234,10 @@ async function plan(): Promise<void> {
         });
     } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
+        if (planning !== run || activeGpsSpoofRepair() !== repair) return;
         // Record this candidate set as attempted so unrelated list renders do
         // not spin in a retry loop; a new file, GPS read, or toggle retries.
-        if (planning === run) plannedFor = key;
+        plannedFor = key;
         log.error("spoofed recordings could not be placed", error);
         notify({ severity: "error", messageKey: "gpsSpoof.error" });
     } finally {

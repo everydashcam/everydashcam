@@ -165,20 +165,14 @@ export function nonSpoofedLocalTime(time: Date | null, cutoffUnix: number): Date
     return isSpoofedLocalTime(time, cutoffUnix) ? null : time;
 }
 
-/** Mirrors firstSyncedRecord: own clock-synced records regardless of position fix state. */
-function isSyncedOwnRecord(record: GpsRecord): boolean {
-    return (
-        !record.timeUnsynced && !record.externalTrack && !record.timeAssociation && Number.isFinite(record.unixSeconds)
-    );
-}
-
 function syncedOwnRecords(candidate: Pick<VideoCandidate, "records">): GpsRecord[] {
-    return candidate.records.filter(isSyncedOwnRecord);
-}
-
-/** Whether the recording carries any own clock-synced GPS records (excluding directory-log and manual tracks). */
-export function hasSyncedOwnRecords(candidate: Pick<VideoCandidate, "records">): boolean {
-    return candidate.records.some(isSyncedOwnRecord);
+    return candidate.records.filter(
+        (record) =>
+            !record.timeUnsynced &&
+            !record.externalTrack &&
+            !record.timeAssociation &&
+            Number.isFinite(record.unixSeconds),
+    );
 }
 
 interface SpoofRun {
@@ -226,29 +220,30 @@ function matchesFilenameStart(run: SpoofRun, naiveSec: number, cameraTzSec: numb
 }
 
 /**
- * Picks the unique run matching `naiveSec`. Multiple matches on different
- * clock/timezone hypotheses (e.g. an exact 1-hour jump when `cameraTzSec` is
- * unknown) or with tied residuals report `ambiguous: true` so callers do not
- * invert opening and closing edges by preferring offsets closer to UTC.
+ * Picks the unique run matching `naiveSec`.
+ * - `"clock-jump"`: multiple matches span more than `2 * FILENAME_START_TOLERANCE_SEC`
+ *   (e.g. a 15-minute or 1-hour jump hitting another valid timezone hypothesis),
+ *   so callers must refuse rather than fall back to timestamp order.
+ * - `"tie"`: multiple matches sit within one opening window with identical residuals.
  */
 function findUniqueOpeningRun(
     runs: readonly SpoofRun[],
     naiveSec: number,
     cameraTzSec: number | null,
-): { run: SpoofRun | null; ambiguous: boolean } {
+): { run: SpoofRun | null; ambiguity: "none" | "tie" | "clock-jump" } {
     const matches: Array<{ run: SpoofRun; residual: number }> = [];
     for (const run of runs) {
         const residual = clockEdgeResidual(run.first, naiveSec, cameraTzSec);
         if (residual !== null) matches.push({ run, residual });
     }
-    if (matches.length === 0) return { run: null, ambiguous: false };
-    if (matches.length === 1) return { run: matches[0]!.run, ambiguous: false };
+    if (matches.length === 0) return { run: null, ambiguity: "none" };
+    if (matches.length === 1) return { run: matches[0]!.run, ambiguity: "none" };
     if (matches.at(-1)!.run.first - matches[0]!.run.first > FILENAME_START_TOLERANCE_SEC * 2) {
-        return { run: null, ambiguous: true };
+        return { run: null, ambiguity: "clock-jump" };
     }
     matches.sort((a, b) => a.residual - b.residual);
-    if (matches[0]!.residual === matches[1]!.residual) return { run: null, ambiguous: true };
-    return { run: matches[0]!.run, ambiguous: false };
+    if (matches[0]!.residual === matches[1]!.residual) return { run: null, ambiguity: "tie" };
+    return { run: matches[0]!.run, ambiguity: "none" };
 }
 
 /**
@@ -271,17 +266,20 @@ function resolveEdgeRuns(
         if (match.run) {
             return { opening: match.run, closing: match.run === runs[0]! ? runs[1]! : runs[0]! };
         }
+        if (match.ambiguity === "clock-jump") return { opening: null, closing: null };
     }
     if (runs.at(-1)!.last - runs[0]!.first <= durationSec + 3) {
-        // When 3+ runs fit inside the clip duration yet the start filename clock
-        // contradicts runs[0] and matches a later run, timestamps jumped backwards:
-        // refuse rather than guessing which run closed the file.
-        if (
-            naiveSec !== null &&
-            !matchesFilenameStart(runs[0]!, naiveSec, cameraTzSec) &&
-            runs.slice(1).some((run) => matchesFilenameStart(run, naiveSec, cameraTzSec))
-        ) {
-            return { opening: null, closing: null };
+        if (naiveSec !== null) {
+            // Refuse when multiple runs match across a timezone-grid jump (even
+            // inside a >= 15 min clip), or when 3+ runs contradict runs[0].
+            const match = findUniqueOpeningRun(runs, naiveSec, cameraTzSec);
+            if (match.ambiguity === "clock-jump") return { opening: null, closing: null };
+            if (
+                !matchesFilenameStart(runs[0]!, naiveSec, cameraTzSec) &&
+                runs.slice(1).some((run) => matchesFilenameStart(run, naiveSec, cameraTzSec))
+            ) {
+                return { opening: null, closing: null };
+            }
         }
         return { opening: runs[0]!, closing: runs.at(-1)! };
     }
@@ -482,20 +480,24 @@ export function spoofedClockEdges(
 }
 
 /**
- * Stretches of the recording that its spoofed fixes cover, on its own real
- * clock. Records are sorted by their GPS time, so spoofed ones always come
+ * Stretches of the recording that lack real GPS due to spoofing, on its own
+ * real clock. Records are sorted by GPS time, so spoofed fixes always come
  * last, wherever in the file they were written: only the holes they leave
- * between the real rows say where they belong. `offsetSec` moves the real rows
- * onto the clock of a GPS-calibrated trip.
+ * between the real rows say where they belong. For a `gpsSpoof`-marked clip
+ * whose spoofing left no spoofed GPS fixes (clock-only spoofing, signal loss,
+ * rear-only clip, or directory-log `timeAssociation` clip), the unfixed holes
+ * on `[clipStart, clipEnd]` are returned directly so trip-level spans still
+ * carve out any real fixes cleanly. `offsetSec` moves the real rows onto the
+ * clock of a GPS-calibrated trip.
  */
 export function spoofedStretches(
-    candidate: Pick<VideoCandidate, "records" | "startUtc" | "durationSec" | "wallDurationSec">,
+    candidate: Pick<VideoCandidate, "records" | "startUtc" | "durationSec" | "wallDurationSec" | "gpsSpoof">,
     cutoffUnix: number,
     offsetSec = 0,
 ): [start: number, end: number][] {
     const synced = syncedOwnRecords(candidate);
     const spoofed = synced.filter((record) => isSpoofedRecord(record, cutoffUnix));
-    if (spoofed.length === 0) return [];
+    if (spoofed.length === 0 && !candidate.gpsSpoof) return [];
     const real = synced.filter((record) => !isSpoofedRecord(record, cutoffUnix));
     const clipStart = candidate.startUtc;
     const clipEnd = clipStart + (candidate.wallDurationSec ?? candidate.durationSec);
@@ -519,7 +521,7 @@ export function spoofedStretches(
         if (time > previous) previous = time;
     }
     if (clipEnd - previous > MIN_REAL_HOLE_SEC) holes.push([previous, clipEnd]);
-    if (holes.length <= 1) return holes;
+    if (holes.length <= 1 || spoofed.length === 0) return holes;
     const runs = spoofedRuns(spoofed);
     if (runs.length !== 1) return holes;
     const runDur = runs[0]!.last - runs[0]!.first;
@@ -562,10 +564,10 @@ function recoverSpoofedStartUtc(candidate: VideoCandidate): number | null {
     // `leadSec`; silent gaps and brief dropouts inside the opening spoof stay.
     const openingMatch = findUniqueOpeningRun(runs, naiveSec, candidate.cameraTzSec);
     let openingRun = openingMatch.run;
-    if (openingMatch.ambiguous) {
-        // Monotonic runs inside the clip duration keep the earliest matching run;
-        // ambiguous timezone-grid jumps across wider gaps refuse recovery rather
-        // than guessing which run opened the file.
+    if (openingMatch.ambiguity === "clock-jump") return null;
+    if (openingMatch.ambiguity === "tie") {
+        // Tied within one opening window: keep the earliest matching run on a
+        // monotonic clip, otherwise refuse.
         if (
             runs.length > 0 &&
             runs.at(-1)!.last - runs[0]!.first <= duration + 3 &&

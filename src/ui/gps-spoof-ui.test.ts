@@ -386,4 +386,31 @@ describe("gps-spoof-ui lifecycle", () => {
         await flushMicrotasks();
         expect(mocks.disposeAllFrameDecoders).toHaveBeenCalledTimes(1);
     });
+
+    it("suppresses error toasts when an abandoned plan rejects with a non-AbortError after toggle off", async () => {
+        const a1 = clip({ name: "A1.MP4", startUtc: REAL_T0, seconds: realSeconds(REAL_T0) });
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        candidates = [a1, s1];
+        state.trips = groupTrips(candidates);
+
+        scheduleGpsSpoofCheck();
+        vi.advanceTimersByTime(1600);
+
+        let rejectFrame: ((reason?: unknown) => void) | null = null;
+        mocks.extractFrameAt.mockImplementationOnce(
+            () =>
+                new Promise((_resolve, reject) => {
+                    rejectFrame = reject;
+                }),
+        );
+
+        mocks.toggle!.click();
+        await flushMicrotasks();
+        // User turns repair off before the in-flight frame decode rejects unexpectedly.
+        mocks.toggle!.click();
+        rejectFrame!(new Error("unexpected decoder crash"));
+        await flushMicrotasks();
+
+        expect(mocks.notify.mock.calls.filter((call) => call[0].messageKey === "gpsSpoof.error")).toHaveLength(0);
+    });
 });

@@ -298,6 +298,42 @@ describe("tripGpsSpoofInfo", () => {
         ]);
     });
 
+    it("keeps spoof spans on clock-only spoofed clips with partial real own GPS and skips fully covered ones", () => {
+        // Opening signal loss (30 s) + real GPS (30 s) + spoofed opening filename.
+        const openingLoss = clip({
+            name: "2028_0309_120000_F.MP4",
+            startUtc: at(0),
+            seconds: realSeconds(at(30), 30),
+        });
+        // Real filename + real GPS (30 s) + tail signal loss (30 s) + spoofed finalize mvhd.
+        const tailLoss = clip({
+            name: "2026_1020_100100_F.MP4",
+            startUtc: at(60),
+            seconds: realSeconds(at(60), 30),
+        });
+        tailLoss.createdUtc = new Date((SPOOF_T0 + 60) * 1000);
+        // Real filename + full real GPS (60 s) + spoofed finalize mvhd -> no missing stretch.
+        const fullReal = clip({
+            name: "2026_1020_100200_F.MP4",
+            startUtc: at(120),
+            seconds: realSeconds(at(120), 60),
+        });
+        fullReal.createdUtc = new Date((SPOOF_T0 + 120) * 1000);
+
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        markGpsSpoofCandidates([openingLoss, tailLoss, fullReal], (c) =>
+            c === openingLoss ? new Date(SPOOF_T0 * 1000) : new Date(c.startUtc * 1000),
+        );
+        placeGpsSpoofCandidates([openingLoss, tailLoss, fullReal]);
+        const [trip] = groupTrips([openingLoss, tailLoss, fullReal]);
+
+        const info = tripGpsSpoofInfo(trip!)!;
+        expect(info.spans.map((span) => [span.kind, span.startUnix, span.endUnix])).toEqual([
+            ["start", at(0), at(30)],
+            ["middle", at(89), at(120)],
+        ]);
+    });
+
     it("invalidates its cache when repair state or candidate spoof marks change in place", () => {
         const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: [] });
         const [trip] = groupTrips([s1]);

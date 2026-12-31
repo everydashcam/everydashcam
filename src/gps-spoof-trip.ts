@@ -4,16 +4,10 @@
 // GPS. Derived from the trip on demand; nothing here changes the trip.
 
 import { haversineMeters } from "./coordinates.js";
-import {
-    activeGpsSpoofRepair,
-    gpsSpoofStateVersion,
-    hasSyncedOwnRecords,
-    spoofedStretches,
-    type GpsSpoofRepair,
-} from "./gps-spoof.js";
+import { activeGpsSpoofRepair, gpsSpoofStateVersion, spoofedStretches, type GpsSpoofRepair } from "./gps-spoof.js";
 import { isValidGpsFix, recordsHaveGps } from "./parser.js";
 import type { GpsRecord } from "./parsers/types.js";
-import { tripAllCandidates, type Trip, type VideoCandidate } from "./trips.js";
+import { tripAllCandidates, type Trip } from "./trips.js";
 
 /**
  * Where in the trip GPS went missing to spoofing:
@@ -137,7 +131,9 @@ function computeInfo(trip: Trip): TripSpoofInfo | null {
     }
     const good = trip.records.filter(isValidGpsFix);
     const offset = trip.gpsOffsetSec ?? 0;
-    const intervals = mergeIntervals(marked.flatMap((candidate) => spoofedIntervals(candidate, offset)));
+    const intervals = mergeIntervals(
+        marked.flatMap((candidate) => spoofedStretches(candidate, candidate.gpsSpoof!.cutoffUnix, offset)),
+    );
     const spans: TripSpoofSpan[] = [];
     for (const [from, to] of intervals) {
         // Real fixes inside the interval (another camera, or a file whose
@@ -165,22 +161,6 @@ function computeInfo(trip: Trip): TripSpoofInfo | null {
             return line ? [line] : [];
         }),
     };
-}
-
-/** Footage intervals of one recording that lack GPS because of spoofing. */
-function spoofedIntervals(candidate: VideoCandidate, offsetSec: number): [number, number][] {
-    const mark = candidate.gpsSpoof!;
-    const stretches = spoofedStretches(candidate, mark.cutoffUnix, offsetSec);
-    if (stretches.length > 0) return stretches;
-    // No synced GPS of its own (e.g. spoofed container/filename/hint clock only,
-    // directory-log timeAssociation records only, or a rear-only camera clip):
-    // treat the clip span as potentially spoofed and let `computeInfo` carve out
-    // any real fixes present in `trip.records`.
-    const duration = candidate.wallDurationSec ?? candidate.durationSec;
-    if (duration <= 0) return [];
-    const start = candidate.startUtc;
-    const isSpoofed = !hasSyncedOwnRecords(candidate) || start > mark.cutoffUnix || mark.isEstimated;
-    return isSpoofed ? [[start, start + duration]] : [];
 }
 
 function mergeIntervals(intervals: [number, number][]): [number, number][] {

@@ -416,17 +416,30 @@ describe("repair marks", () => {
             seconds: [...spoofSeconds(SPOOF_T0, 30), ...spoofSeconds(SPOOF_T0 + 3600, 30)],
         });
         knownTzForwardJump.cameraTzSec = tzSec;
-        markGpsSpoofCandidates([mixedJump, fullJump, namelessJump, unknownTzForwardJump, knownTzForwardJump], (c) => {
-            if (c === namelessJump) return null;
-            if (c === unknownTzForwardJump || c === knownTzForwardJump) return new Date((SPOOF_T0 + tzSec) * 1000);
-            return new Date(SPOOF_T0 * 1000);
+        // Long (>= 15 min) clip with unknown timezone and a 15-minute backward jump:
+        // both runs hit the 15-minute timezone grid inside durationSec, so edges stay null.
+        const longClipGridJump = clip({
+            name: "LGJ.MP4",
+            startUtc: SPOOF_T0,
+            durationSec: 1200,
+            seconds: [...spoofSeconds(SPOOF_T0 + 900, 30), ...spoofSeconds(SPOOF_T0, 30)],
         });
+        markGpsSpoofCandidates(
+            [mixedJump, fullJump, namelessJump, unknownTzForwardJump, knownTzForwardJump, longClipGridJump],
+            (c) => {
+                if (c === namelessJump) return null;
+                if (c === unknownTzForwardJump || c === knownTzForwardJump) return new Date((SPOOF_T0 + tzSec) * 1000);
+                if (c === longClipGridJump) return new Date((SPOOF_T0 + 900) * 1000);
+                return new Date(SPOOF_T0 * 1000);
+            },
+        );
 
         expect(spoofedClockEdges(mixedJump, CUTOFF)).toEqual({ start: SPOOF_T0, end: SPOOF_T0 - 3596 });
         expect(spoofedClockEdges(fullJump, CUTOFF)).toEqual({ start: SPOOF_T0, end: SPOOF_T0 - 3571 });
         expect(spoofedClockEdges(namelessJump, CUTOFF)).toEqual({ start: null, end: null });
         expect(spoofedClockEdges(unknownTzForwardJump, CUTOFF)).toEqual({ start: null, end: null });
         expect(spoofedClockEdges(knownTzForwardJump, CUTOFF)).toEqual({ start: SPOOF_T0, end: SPOOF_T0 + 3629 });
+        expect(spoofedClockEdges(longClipGridJump, CUTOFF)).toEqual({ start: null, end: null });
 
         // Short backward jump inside durationSec: filename disambiguates opening vs closing.
         const shortBackJump = clip({
