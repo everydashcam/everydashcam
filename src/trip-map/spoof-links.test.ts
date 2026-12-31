@@ -182,6 +182,27 @@ describe("spoofLinks", () => {
         expect(spoofLinks(trips).size, "never mixes 2028 fake clocks with 2026 manual GPX").toBe(0);
     });
 
+    it("places a stationary spoofed parking stop even when bracketing drives have real fixes right to their edges", () => {
+        const first = clip({
+            name: "A1.MP4",
+            startUtc: REAL_T0,
+            seconds: realSeconds(REAL_T0, 61),
+        });
+        const parked = spoofed(2, "parking");
+        const second = clip({
+            name: "B1.MP4",
+            startUtc: REAL_T0 + 4 * MIN,
+            seconds: realSeconds(REAL_T0 + 4 * MIN, 60),
+        });
+        const parkSpot = first.records.at(-1)!;
+        second.records[0] = { ...second.records[0]!, lat: parkSpot.lat, lon: parkSpot.lon };
+        const trips = repaired([first, parked, second]);
+        expect(trips).toHaveLength(3);
+
+        const links = spoofLinks(trips);
+        expect(links.get(trips[1]!)?.stop).not.toBeNull();
+    });
+
     it("finds nothing while the repair is off", () => {
         expect(spoofLinks(groupTrips([real(0), real(1)])).size).toBe(0);
     });

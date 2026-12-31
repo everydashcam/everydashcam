@@ -6,7 +6,7 @@
 
 import { getDateLocale, t } from "../i18n/index.js";
 import { formatSpeedReading } from "../gps-telemetry.js";
-import { spoofSpanAt, tripGpsSpoofInfo, type TripSpoofSpan } from "../gps-spoof-trip.js";
+import { isTripClockSpoofed, spoofSpanAt, tripGpsSpoofInfo, type TripSpoofSpan } from "../gps-spoof-trip.js";
 import { isValidGpsFix } from "../parser.js";
 import { contentToFrame, contentToWallUtc, displayClockDate, displayTzSec, type Trip } from "../trips.js";
 import type { GpsRecord } from "../parser.js";
@@ -79,6 +79,7 @@ let shownSpeedSource: GpsRecord["speedSource"];
 // user's clock correction, or the viewer's zone.
 let shownClockOffsetSec: number | null = null;
 let shownDistanceKm: number | null = null;
+let shownClockSpoofed = false;
 let shownUnits: ReturnType<typeof getUnits> | null = null;
 let shownLocale: string | null = null;
 
@@ -87,6 +88,7 @@ function refreshMetrics(
     cameraTzSec: number | null,
     distanceKm: number | null,
     fix: FixState = "none",
+    isClockSpoofed = false,
 ): void {
     const units = getUnits();
     const locale = getDateLocale();
@@ -107,6 +109,7 @@ function refreshMetrics(
         rec?.speedSource === shownSpeedSource &&
         clockOffsetSec === shownClockOffsetSec &&
         distanceKm === shownDistanceKm &&
+        isClockSpoofed === shownClockSpoofed &&
         units === shownUnits &&
         locale === shownLocale
     )
@@ -120,6 +123,7 @@ function refreshMetrics(
     shownSpeedSource = rec?.speedSource;
     shownClockOffsetSec = clockOffsetSec;
     shownDistanceKm = distanceKm;
+    shownClockSpoofed = isClockSpoofed;
     shownUnits = units;
     if (locale !== shownLocale) shownFixState = null;
     shownLocale = locale;
@@ -142,8 +146,11 @@ function refreshMetrics(
     // 4 decimal places = ~11m accuracy at mid-latitudes, enough for viewing.
     // Full 5-place accuracy is in tooltip popups.
     dom.metrics.coords.textContent = `${rec.lat.toFixed(4)}, ${rec.lon.toFixed(4)}`;
-    // GPS time on the display clock (camera clock when known).
-    dom.metrics.time.textContent = formatClock(displayClockDate(rec.unixSeconds, cameraTzSec), { seconds: true });
+    // GPS time on the display clock (camera clock when known), hidden on
+    // unplaced clock-spoofed trips whose records sit on the fake year axis.
+    dom.metrics.time.textContent = isClockSpoofed
+        ? t("player.metrics.placeholder")
+        : formatClock(displayClockDate(rec.unixSeconds, cameraTzSec), { seconds: true });
     const distance = formatDistanceFromKm(distanceKm ?? 0);
     dom.metrics.distance.textContent = formatNumber(distance.value, 1);
     dom.metrics.distanceUnit.textContent = t(distance.unitKey);
@@ -247,9 +254,10 @@ export function refreshMetricsFromActiveFrame(tripCurrentSec: number): void {
         annotateClock(false, false);
         return;
     }
+    const isClockSpoofed = isTripClockSpoofed(af.trip);
     const metrics = resolvePlayerMetrics(af.trip.records, targetUnix);
-    refreshMetrics(metrics.record, af.trip.cameraTzSec, metrics.distanceKm, metrics.fix);
-    const showsTime = metrics.fix === "ok";
+    refreshMetrics(metrics.record, af.trip.cameraTzSec, metrics.distanceKm, metrics.fix, isClockSpoofed);
+    const showsTime = metrics.fix === "ok" && !isClockSpoofed;
     annotateClock(
         showsTime && currentClipIsTimelapse(af.trip, tripCurrentSec),
         // displayTzSec applies the user's correction only to a trip with a zone.

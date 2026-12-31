@@ -12,6 +12,7 @@ import {
     tripAllCandidates,
     tripChannels,
     contentToWallUtc,
+    wallToContentSec,
     type Trip,
     type VideoCandidate,
 } from "../trips.js";
@@ -364,7 +365,12 @@ export function formatTripDistance(km: number): string {
  * 08:14", or "2 passes: 08:14, 18:40" with any further passes elided.
  */
 export function formatTripPasses(trip: Trip, passes: readonly { unixSeconds: number }[]): string {
-    const times = passes.map((pass) => formatClock(displayClockDate(pass.unixSeconds, trip.cameraTzSec)));
+    const spoofed = isTripClockSpoofed(trip);
+    const times = passes.map((pass) =>
+        spoofed
+            ? formatTime(wallToContentSec(trip.timeline, pass.unixSeconds))
+            : formatClock(displayClockDate(pass.unixSeconds, trip.cameraTzSec)),
+    );
     if (times.length === 1) return t("tripMap.pass.one", { time: times[0]! });
     const shown = `${times.slice(0, 2).join(", ")}${times.length > 2 ? "…" : ""}`;
     return t("tripMap.pass.many", { n: times.length, times: shown });
@@ -382,6 +388,14 @@ export function formatMarkerMoment(
     unixSeconds: number,
     now: Date = new Date(),
 ): { date: string; detail: string; clock: string } {
+    if (isTripClockSpoofed(trip)) {
+        const title = t("trip.gpsSpoofed.title");
+        return {
+            date: title,
+            detail: `${title} · ${formatDuration(trip.durationSec)}`,
+            clock: formatTime(wallToContentSec(trip.timeline, unixSeconds)),
+        };
+    }
     const moment = displayClockDate(unixSeconds, trip.cameraTzSec);
     const year = showsTripYear(moment, moment, now);
     const range = formatTimeRange(trip.startUtc, trip.endUtc, trip.cameraTzSec);

@@ -16,12 +16,14 @@ import {
     formatDayHeading,
     formatEventSeverity,
     formatFileMeta,
+    formatMarkerMoment,
     indexTripFilteredFixes,
     formatRateBytes,
     formatStartDate,
     formatTimeRange,
     formatTotalDuration,
     formatTripClockTitle,
+    formatTripPasses,
     formatTripRowMeta,
     formatTripTitle,
     formatTripDistance,
@@ -471,5 +473,28 @@ describe("formatTripDistance", () => {
         expect(formatTripDistance(0.02)).toBe(`<0.1 ${t("units.km")}`);
         expect(formatTripDistance(12.3)).toBe(`12 ${t("units.km")}`);
         setUnits(previous);
+    });
+});
+
+describe("spoofed-clock pass and marker moment masking", () => {
+    afterEach(() => resetGpsSpoof());
+
+    it("hides fake future dates in formatTripPasses and formatMarkerMoment for unplaced clock-spoofed trips", () => {
+        const cutoff = spoofCutoffUnix(NOW_MS);
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        setGpsSpoofRepair({ cutoffUnix: cutoff, placements: new Map() });
+        markGpsSpoofCandidates([s1], () => new Date(SPOOF_T0 * 1000));
+        placeGpsSpoofCandidates([s1]);
+        const [trip] = groupTrips([s1]);
+
+        const passLabel = formatTripPasses(trip!, [{ unixSeconds: SPOOF_T0 + 42 }]);
+        expect(passLabel).toContain("0:42");
+        expect(passLabel).not.toContain("2028");
+
+        const moment = formatMarkerMoment(trip!, SPOOF_T0 + 42);
+        expect(moment.date).toBe(t("trip.gpsSpoofed.title"));
+        expect(moment.detail).toContain(t("trip.gpsSpoofed.title"));
+        expect(moment.detail).not.toContain("2028");
+        expect(moment.clock).toBe("0:42");
     });
 });

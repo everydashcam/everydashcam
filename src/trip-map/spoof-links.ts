@@ -32,6 +32,8 @@ export interface TripSpoofLink {
 const MAX_UNRECORDED_SEC = 10 * 60;
 /** A link that needs a faster drive than this joins the wrong trips. */
 const MAX_LINK_SPEED_MS = 70;
+/** Max GPS drift between two drives that bracket a stationary spoofed parking stop with 0 s of spoofed driving. */
+const MAX_STOP_DRIFT_METERS = 100;
 
 interface CachedTripSnapshot {
     trip: Trip;
@@ -165,19 +167,27 @@ function linkTrips(
     const betweenSec = between.map((trip) => drivingSec(trip, trip.startUtc, trip.endUtc));
     const totalSec = betweenSec.reduce((sum, seconds) => sum + seconds, afterSec + beforeSec);
     const meters = haversineMeters(lastFix.lat, lastFix.lon, firstFix.lat, firstFix.lon);
-    if (totalSec <= 0 || meters / totalSec > MAX_LINK_SPEED_MS) return;
-
     const start = { x: worldX(lastFix.lon), y: worldY(lastFix.lat) };
     const finish = { x: worldX(unwrapLongitude(firstFix.lon, lastFix.lon)), y: worldY(firstFix.lat) };
-    const pointAt = (seconds: number): WorldPoint => ({
-        x: start.x + ((finish.x - start.x) * seconds) / totalSec,
-        y: start.y + ((finish.y - start.y) * seconds) / totalSec,
-    });
     const linkOf = (trip: Trip): TripSpoofLink => {
         const link = links.get(trip) ?? { before: null, after: null, stop: null };
         links.set(trip, link);
         return link;
     };
+    if (totalSec <= 0) {
+        if (meters > MAX_STOP_DRIFT_METERS || !between.some((trip) => trip.isParking)) return;
+        const stop = { x: (start.x + finish.x) / 2, y: (start.y + finish.y) / 2 };
+        for (const trip of between) {
+            if (trip.isParking) linkOf(trip).stop = stop;
+        }
+        return;
+    }
+    if (meters / totalSec > MAX_LINK_SPEED_MS) return;
+
+    const pointAt = (seconds: number): WorldPoint => ({
+        x: start.x + ((finish.x - start.x) * seconds) / totalSec,
+        y: start.y + ((finish.y - start.y) * seconds) / totalSec,
+    });
     let seconds = afterSec;
     if (afterSec > 0) linkOf(from).after = [start, pointAt(seconds)];
     between.forEach((trip, index) => {

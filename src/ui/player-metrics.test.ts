@@ -188,4 +188,37 @@ describe("player metrics inside spoofed stretches", () => {
         expect(mocks.metrics!.speed!.title).toBe("");
         expect(mocks.metrics!.time!.textContent.startsWith("≈")).toBe(true);
     });
+
+    it("hides the fake clock while keeping speed and coordinates on an unplaced clock-spoofed trip with manual GPX", () => {
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        markGpsSpoofCandidates([s1], reportedTime);
+        placeGpsSpoofCandidates([s1]);
+        const [trip] = groupTrips([s1]);
+        trip!.cameraTzSec = 0;
+        trip!.records = [
+            {
+                unixSeconds: SPOOF_T0 + 10,
+                active: true,
+                lat: 50.1234,
+                lon: 30.5678,
+                speedMs: 10,
+                bearingDeg: 90,
+                accelXg: 0,
+                accelYg: 0,
+                accelZg: 0,
+                mp4Filename: "S1.MP4",
+                externalTrack: true,
+                externalTrackKey: "track:manual.gpx",
+            },
+        ];
+        state.trips = [trip!];
+        state.active = { trip: 0, frame: 0 };
+        resyncMetricsForTrip();
+
+        refreshMetricsFromActiveFrame(10);
+        expect(mocks.metrics!.coords!.textContent).toBe("50.1234, 30.5678");
+        expect(mocks.metrics!.speed!.textContent).not.toBe("—");
+        expect(mocks.metrics!.time!.textContent).toBe("—");
+    });
 });
