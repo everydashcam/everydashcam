@@ -688,9 +688,7 @@ export function round2(n: number): number {
 /** Result of nextTolerant: a value, or a graceful end that may be a decode
  *  truncation (truncated=true) rather than a clean end-of-stream. */
 export type TolerantNext<T> =
-    | { done: false; value: T }
-    | { done: true; truncated: false }
-    | { done: true; truncated: true; error: string };
+    { done: false; value: T } | { done: true; truncated: false } | { done: true; truncated: true; error: string };
 
 export interface DecodeProgress {
     startTimestamp: number;

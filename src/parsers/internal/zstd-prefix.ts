@@ -21,9 +21,7 @@
 const ZSTD_FRAME_MAGIC = [0x28, 0xb5, 0x2f, 0xfd];
 
 export type ZstdPrefixResult =
-    | { kind: "decoded"; bytes: Uint8Array; complete: boolean }
-    | { kind: "invalid" }
-    | { kind: "too-large" };
+    { kind: "decoded"; bytes: Uint8Array; complete: boolean } | { kind: "invalid" } | { kind: "too-large" };
 
 /**
  * Decompresses a zstd stream, keeping the decoded prefix of a truncated or

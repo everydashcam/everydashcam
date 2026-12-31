@@ -28,6 +28,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     {
+        id: "2026-12-31.1",
+        category: "improvement",
+        text: {
+            en: "Manually assigned GPX tracks can be replaced without reopening recordings — thanks, @glasses666!",
+            ru: "Добавленный вручную GPX-трек можно заменить без повторного открытия записей. @glasses666, спасибо за вклад!",
+            de: "Manuell zugewiesene GPX-Tracks lassen sich ersetzen, ohne Aufnahmen erneut zu öffnen – danke an @glasses666!",
+            es: "Los tracks GPX asignados manualmente se pueden reemplazar sin volver a abrir las grabaciones. ¡Gracias, @glasses666!",
+            fr: "Les traces GPX associées manuellement peuvent être remplacées sans rouvrir les enregistrements — merci à @glasses666 !",
+            pl: "Ręcznie przypisane ślady GPX można zastąpić bez ponownego otwierania nagrań — dzięki, @glasses666!",
+            pt: "Trajetos GPX vinculados manualmente podem ser substituídos sem reabrir as gravações — obrigado, @glasses666!",
+            zh: "无需重新打开录像即可替换手动关联的 GPX 轨迹，感谢 @glasses666！",
+            ja: "録画を開き直さずに手動で関連付けた GPX トラックを置き換えられます。@glasses666 さん、ありがとうございます！",
+            ko: "녹화 영상을 다시 열지 않고도 수동으로 연결한 GPX 트랙을 교체할 수 있어요. @glasses666 님, 감사합니다!",
+        },
+    },
+    {
         id: "2026-12-22.2",
         category: "improvement",
         text: {

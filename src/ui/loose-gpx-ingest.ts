@@ -6,25 +6,24 @@
 import { throwIfCancelled } from "../abort-signals.js";
 import { parseGpxTrack } from "../parsers/sidecars/gpx.js";
 import type { ClassifiedFile } from "../parsers/registry-light.js";
-import type { GpsRecord } from "../parsers/types.js";
 import { fileIdentityKey, fileIdentityOf } from "../persist/identity.js";
 import type { Trip } from "../trips.js";
 import { showGpxAssignmentModal } from "./gpx-assignment-modal.js";
-import { looseGpxTargets, planLooseGpxAssignments, recordsForLooseGpxAssignments } from "./loose-gpx-assignment.js";
+import { type LooseGpxAssignment, looseGpxTargets, planLooseGpxAssignments } from "./loose-gpx-assignment.js";
 import type { ParsedLooseGpx } from "./loose-gpx.js";
 
 interface LooseGpxCopy {
     tripLabel: (name: string) => string;
     unassigned: string;
     alreadyHasGps: string;
+    replaceManualTrack: string;
     timeMatches: string;
     timeMismatch: string;
     timeUncertain: string;
 }
 
 export interface LooseGpxResolution {
-    records: GpsRecord[];
-    assignedFiles: number;
+    assignments: LooseGpxAssignment[];
     needsTrip: boolean;
     errors: Array<{ file: string; sidecarId: string; message: string }>;
 }
@@ -69,23 +68,22 @@ export async function resolveLooseGpxFiles(
     copy: LooseGpxCopy,
     signal?: AbortSignal,
 ): Promise<LooseGpxResolution> {
-    if (files.length === 0) return { records: [], assignedFiles: 0, needsTrip: false, errors: [] };
+    if (files.length === 0) return { assignments: [], needsTrip: false, errors: [] };
 
     const parsed = await parseLooseTracks(files, signal);
     const targets = looseGpxTargets(trips, protectedGpsVideoKeys);
     if (targets.length === 0) {
-        return { records: [], assignedFiles: 0, needsTrip: true, errors: parsed.errors };
+        return { assignments: [], needsTrip: true, errors: parsed.errors };
     }
 
     const plans = planLooseGpxAssignments(parsed.tracks, targets);
     if (plans.length === 0) {
-        return { records: [], assignedFiles: 0, needsTrip: false, errors: parsed.errors };
+        return { assignments: [], needsTrip: false, errors: parsed.errors };
     }
     const assignments = await showGpxAssignmentModal(plans, copy, signal);
     throwIfCancelled(signal);
     return {
-        records: recordsForLooseGpxAssignments(assignments),
-        assignedFiles: assignments.length,
+        assignments,
         needsTrip: false,
         errors: parsed.errors,
     };

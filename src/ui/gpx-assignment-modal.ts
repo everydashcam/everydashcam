@@ -6,7 +6,7 @@ import { totalDistanceKm } from "../parser.js";
 import { formatDistanceFromKm } from "../units-pref.js";
 import { formatDuration, formatNumber } from "./format.js";
 import { GpxRoutePreview } from "./gpx-route-preview.js";
-import type { LooseGpxAssignment } from "./loose-gpx-assignment.js";
+import { canAssignLooseGpx, type LooseGpxAssignment } from "./loose-gpx-assignment.js";
 import type { LooseGpxChoice, LooseGpxPlan } from "./loose-gpx.js";
 import { activateModal, deactivateModal, wireBackdropDismiss } from "./modal-helper.js";
 import { createModalResult } from "./modal-result.js";
@@ -15,6 +15,7 @@ interface GpxAssignmentCopy {
     tripLabel: (name: string) => string;
     unassigned: string;
     alreadyHasGps: string;
+    replaceManualTrack: string;
     timeMatches: string;
     timeMismatch: string;
     timeUncertain: string;
@@ -114,47 +115,54 @@ function skipAll(): void {
     settle([]);
 }
 
-/** A trip accepts at most one GPX in one dialog. This prevents an accidental
- *  merged route while still letting the user leave any track unassigned. */
-function syncChoices(): void {
-    const selected = new Set(
-        rows
-            .map((row) =>
-                row.select.value === "" ? null : row.plan.choices[Number(row.select.value)]?.target.videoKey,
-            )
-            .filter((value): value is string => value !== null && value !== undefined),
-    );
-    for (const row of rows) {
-        const rowSelectedKey =
-            row.select.value === "" ? null : (row.plan.choices[Number(row.select.value)]?.target.videoKey ?? null);
-        for (const option of Array.from(row.select.options)) {
-            if (option.value === "") continue;
-            const choice = row.plan.choices[Number(option.value)];
-            option.disabled =
-                choice?.target.hasGps === true ||
-                (choice !== undefined &&
-                    selected.has(choice.target.videoKey) &&
-                    rowSelectedKey !== choice.target.videoKey);
-        }
-    }
-    if (elements) elements.apply.disabled = selected.size === 0;
-}
-
-function applyAssignments(): void {
+function selectedAssignments(): LooseGpxAssignment[] {
     const assignments: LooseGpxAssignment[] = [];
     for (const row of rows) {
         if (row.select.value === "") continue;
         const choice = row.plan.choices[Number(row.select.value)];
-        if (choice && !choice.target.hasGps) assignments.push({ track: row.plan.track, target: choice.target });
+        if (choice && canAssignLooseGpx(row.plan.track, choice.target)) {
+            assignments.push({ track: row.plan.track, target: choice.target });
+        }
     }
-    settle(assignments);
+    return assignments;
+}
+
+/** A trip accepts at most one GPX in one dialog. This prevents an accidental
+ *  merged route while still letting the user leave any track unassigned. */
+function syncChoices(): void {
+    const assignments = selectedAssignments();
+    const selected = new Set(assignments.map(({ target }) => target.videoKey));
+    for (const row of rows) {
+        for (const option of Array.from(row.select.options)) {
+            if (option.value === "") continue;
+            const choice = row.plan.choices[Number(option.value)];
+            option.disabled =
+                !choice ||
+                !canAssignLooseGpx(row.plan.track, choice.target) ||
+                (selected.has(choice.target.videoKey) && row.select.value !== option.value);
+        }
+    }
+    if (elements) {
+        elements.apply.disabled = selected.size === 0;
+        const key = assignments.some(({ target }) => target.replacement) ? "gpxAssign.applyChanges" : "gpxAssign.apply";
+        elements.apply.dataset.i18n = key;
+        elements.apply.textContent = t(key);
+    }
+}
+
+function applyAssignments(): void {
+    settle(selectedAssignments());
+}
+
+function timeMatchStatus(choice: LooseGpxChoice, copy: GpxAssignmentCopy): string {
+    if (choice.timeMatch === "overlap") return copy.timeMatches;
+    if (choice.timeMatch === "uncertain") return copy.timeUncertain;
+    return copy.timeMismatch;
 }
 
 function choiceStatus(choice: LooseGpxChoice, copy: GpxAssignmentCopy): string {
     if (choice.target.hasGps) return copy.alreadyHasGps;
-    if (choice.timeMatch === "overlap") return copy.timeMatches;
-    if (choice.timeMatch === "uncertain") return copy.timeUncertain;
-    return copy.timeMismatch;
+    return timeMatchStatus(choice, copy);
 }
 
 function renderRows(plans: readonly LooseGpxPlan[], copy: GpxAssignmentCopy): void {
@@ -197,8 +205,10 @@ function renderRows(plans: readonly LooseGpxPlan[], copy: GpxAssignmentCopy): vo
             const target = choice.target;
             const option = document.createElement("option");
             option.value = String(choiceIndex);
-            option.textContent = `${target.label} · ${choiceStatus(choice, copy)}`;
-            option.disabled = target.hasGps;
+            option.textContent =
+                target.replacement && canAssignLooseGpx(plan.track, target)
+                    ? `${target.label} · ${copy.replaceManualTrack} · ${timeMatchStatus(choice, copy)}`
+                    : `${target.label} · ${choiceStatus(choice, copy)}`;
             select.appendChild(option);
         }
         if (plan.recommendedVideoKey !== null) {

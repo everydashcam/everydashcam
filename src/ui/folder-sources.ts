@@ -154,9 +154,7 @@ export async function notifyFolderOpened(folder: RememberedFolder): Promise<void
 }
 
 export type NotesBackupStatus =
-    | { state: "browser" }
-    | { state: "session" }
-    | { state: "connected" | "ready" | "needsAttention"; fileName: string };
+    { state: "browser" } | { state: "session" } | { state: "connected" | "ready" | "needsAttention"; fileName: string };
 export type NotesConnectResult = "connected" | "cancelled" | "failed";
 export type NotesWriteAction = "create" | "connect" | "authorize";
 

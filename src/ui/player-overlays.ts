@@ -238,6 +238,7 @@ function attachWidgetDrag(w: PreviewWidget): void {
 let previewArgs: OverlayPipelineArgs | null = null;
 let previewMeta: { startUtc: number; endUtc: number; distanceBaseM: number } | null = null;
 let previewSig = "";
+let previewRecords: Trip["records"] | null = null;
 
 /** Placement opts of a canvas widget inside the cached args (or null when the
  *  widget is off). The args keys match the widget ids. */
@@ -270,11 +271,13 @@ function refreshPreviewArgs(): void {
         previewArgs = null;
         previewMeta = null;
         previewSig = "";
+        previewRecords = null;
         return;
     }
     const sig = previewSignature(trip);
-    if (sig !== previewSig || !previewArgs) {
+    if (sig !== previewSig || previewRecords !== trip.records || !previewArgs) {
         previewSig = sig;
+        previewRecords = trip.records;
         rebuildPreviewArgs(trip);
     } else {
         patchPreviewArgsLight();
@@ -480,6 +483,7 @@ function syncPlayerOverlays(): void {
         previewArgs = null;
         previewMeta = null;
         previewSig = "";
+        previewRecords = null;
         // Tear down the hidden MapLibre instance - it is heavy and only needed
         // while configuring the export.
         disposeMapSnapshotter();
@@ -521,6 +525,7 @@ function syncPlayerOverlays(): void {
  *  visible overlay on the old track indefinitely. */
 function resyncPlayerOverlaysForGpsSync(): void {
     previewSig = "";
+    previewRecords = null;
     disposeMapSnapshotter();
     syncPlayerOverlays();
 }

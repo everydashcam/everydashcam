@@ -15,6 +15,7 @@ export interface LooseGpxTarget {
     videoKey: string;
     label: string;
     hasGps: boolean;
+    replacement?: { trackKey: string; ownerVideoKey: string; videoKeys: readonly string[] };
     timeReliable: boolean;
     footageRanges: GpxTimeRange[];
 }

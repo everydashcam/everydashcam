@@ -48,14 +48,7 @@ export type Quality = "original" | "medium" | "low";
  * height. "custom" reads outputCustomW/outputCustomH.
  */
 export type OutputPresetId =
-    | "source"
-    | "1080_16x9"
-    | "720_16x9"
-    | "1080_9x16"
-    | "720_9x16"
-    | "1080_1x1"
-    | "1080_4x5"
-    | "custom";
+    "source" | "1080_16x9" | "720_16x9" | "1080_9x16" | "720_9x16" | "1080_1x1" | "1080_4x5" | "custom";
 
 /** Phase of the export panel: configure -> encode -> finished summary, with a
  *  terminal error branch that offers a way back to the configure view. */
