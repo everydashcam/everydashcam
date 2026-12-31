@@ -2,11 +2,11 @@
 // classifier and basename-sidecar rule. Timestamp overlap is recommendation
 // evidence only; the modal still requires the user to confirm every mapping.
 
-import { recordsHaveGps } from "../parser.js";
+import { mergeIntoGpsLog, recordsHaveGps } from "../parser.js";
 import { usableCandidateRecords } from "../stale-gps.js";
 import type { GpxTimeRange } from "../parsers/sidecars/gpx.js";
-import type { GpsRecord, VendorFile } from "../parsers/types.js";
-import { pickFrameChannel, tripAllCandidates, type Trip } from "../trips.js";
+import type { GpsRecord, ParsedLog, VendorFile } from "../parsers/types.js";
+import { pickFrameChannel, tripAllCandidates, type Trip, type VideoCandidate } from "../trips.js";
 import { vendorFileKey } from "../vendor-file-key.js";
 import { formatTripTitle } from "./format.js";
 import type { LooseGpxChoice, LooseGpxPlan, LooseGpxTarget, ParsedLooseGpx } from "./loose-gpx.js";
@@ -29,6 +29,23 @@ function tripFootageRanges(trip: Trip): GpxTimeRange[] {
     }));
 }
 
+/** Replacement is safe only on a settled trip whose raw records belong
+ *  entirely to one manual assignment at the current anchor. */
+function replaceableTrackKey(candidates: readonly VideoCandidate[], videoKey: string): string | undefined {
+    let trackKey: string | undefined;
+    for (const candidate of candidates) {
+        // Dense merges can keep earlier manual points in every time bucket.
+        // Extractor attribution still protects the parsed camera/log/sidecar.
+        if (candidate.metadataReady !== true || candidate.appliedExtractors.length > 0) return;
+        for (const record of candidate.records) {
+            if (record.externalTrack !== true || !record.externalTrackKey || record.videoKey !== videoKey) return;
+            if (trackKey !== undefined && trackKey !== record.externalTrackKey) return;
+            trackKey = record.externalTrackKey;
+        }
+    }
+    return trackKey;
+}
+
 /** One destination per derived trip, never one per clip/channel. Native logs,
  *  exact sidecars and known pending embedded streams protect the whole trip. */
 export function looseGpxTargets(
@@ -40,13 +57,16 @@ export function looseGpxTargets(
         const anchor = vendorFileForTripAnchor(trip);
         if (!anchor) continue;
         const candidates = tripAllCandidates(trip);
+        const videoKey = vendorFileKey(anchor);
+        const hasPendingGps = candidates.some((candidate) => protectedGpsVideoKeys.has(vendorFileKey(candidate)));
+        const hasUsableGps = candidates.some((candidate) => recordsHaveGps(usableCandidateRecords(candidate)));
+        const trackKey = hasUsableGps && !hasPendingGps ? replaceableTrackKey(candidates, videoKey) : undefined;
         targets.push({
             mp4Filename: anchor.file.name,
-            videoKey: vendorFileKey(anchor),
+            videoKey,
             label: formatTripTitle(trip),
-            hasGps:
-                candidates.some((candidate) => recordsHaveGps(usableCandidateRecords(candidate))) ||
-                candidates.some((candidate) => protectedGpsVideoKeys.has(vendorFileKey(candidate))),
+            hasGps: hasUsableGps || hasPendingGps,
+            ...(trackKey === undefined ? {} : { replacement: { trackKey, videoKeys: candidates.map(vendorFileKey) } }),
             // Filesystem mtime is explicitly a fallback, not recording-clock
             // evidence. One uncertain clip makes the provisional trip unsafe
             // for an automatic recommendation.
@@ -122,13 +142,38 @@ export interface LooseGpxAssignment {
     target: LooseGpxTarget;
 }
 
-/** Converts confirmed mappings to GPS records. Clones keep the parsed source
- *  immutable and stamp the exact trip anchor plus source-specific sync key. */
-export function recordsForLooseGpxAssignments(assignments: readonly LooseGpxAssignment[]): GpsRecord[] {
+/** Replacements are never suggested by the match planner. They require a
+ *  different manually chosen source with a usable fix. */
+export function canAssignLooseGpx(track: ParsedLooseGpx, target: LooseGpxTarget): boolean {
+    return (
+        !target.hasGps ||
+        (target.replacement !== undefined &&
+            target.replacement.trackKey !== track.trackKey &&
+            recordsHaveGps(track.records))
+    );
+}
+
+function isManualTrackRecord(record: GpsRecord, trackKey: string): boolean {
+    return record.externalTrack === true && record.externalTrackKey === trackKey;
+}
+
+/** Commits confirmed assignments in one merge. A replacement rebuilds the
+ *  existing indexes after removing just the old source at its exact owner. */
+export function applyLooseGpxAssignments(
+    log: ParsedLog | null,
+    assignments: readonly LooseGpxAssignment[],
+): { log: ParsedLog | null; assignedFiles: number } {
     const records: GpsRecord[] = [];
     const usedTargets = new Set<string>();
+    const replacements = new Map<string, string>();
     for (const { track, target } of assignments) {
-        if (target.hasGps || usedTargets.has(target.videoKey)) continue;
+        if (!canAssignLooseGpx(track, target) || usedTargets.has(target.videoKey)) continue;
+        if (target.replacement) {
+            const key = target.replacement.trackKey;
+            const current = log?.byVideoKey.get(target.videoKey);
+            if (!current?.length || !current.every((record) => isManualTrackRecord(record, key))) continue;
+            replacements.set(target.videoKey, key);
+        }
         usedTargets.add(target.videoKey);
         for (const record of track.records) {
             records.push({
@@ -140,5 +185,25 @@ export function recordsForLooseGpxAssignments(assignments: readonly LooseGpxAssi
             });
         }
     }
-    return records;
+
+    if (records.length === 0) return { log, assignedFiles: 0 };
+    if (log && replacements.size > 0) {
+        return {
+            log: mergeIntoGpsLog(null, {
+                ...log,
+                records: log.records
+                    .filter((record) => {
+                        const oldTrackKey =
+                            record.videoKey === undefined ? undefined : replacements.get(record.videoKey);
+                        return oldTrackKey === undefined || !isManualTrackRecord(record, oldTrackKey);
+                    })
+                    .concat(records),
+            }),
+            assignedFiles: usedTargets.size,
+        };
+    }
+    return {
+        log: mergeIntoGpsLog(log, { records, appliedExtractors: [], skipped: [] }),
+        assignedFiles: usedTargets.size,
+    };
 }

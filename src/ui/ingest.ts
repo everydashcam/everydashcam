@@ -65,6 +65,7 @@ import { cancelDeferredGpsLoad } from "./deferred-gps.js";
 import { countByExtension, countByField } from "./ingest-core.js";
 import { adoptDuplicatedDropSources, scopeIngestFiles } from "./ingest-source-key.js";
 import { reanchorRecordingCandidates } from "./ingest-regroup.js";
+import { applyLooseGpxAssignments } from "./loose-gpx-assignment.js";
 import { resolveLooseGpxFiles } from "./loose-gpx-ingest.js";
 import { findLooseGpxFiles } from "./loose-gpx.js";
 import { hideMissing70maiGpsModal, is70maiGpsLog } from "./missing-70mai-gps-modal.js";
@@ -499,6 +500,7 @@ async function ingestFilesInternal(
     const hasLooseGpx = looseGpxFiles.length > 0;
     const resolveLooseGpx = hasLooseGpx
         ? async (trips: readonly Trip[]): Promise<void> => {
+              const logAtChoice = state.gpsLog;
               const resolution = await mark("parseManualGpx", () =>
                   resolveLooseGpxFiles(
                       looseGpxFiles,
@@ -508,6 +510,7 @@ async function ingestFilesInternal(
                           tripLabel: (name) => t("gpxAssign.tripLabel", { name }),
                           unassigned: t("gpxAssign.unassigned"),
                           alreadyHasGps: t("gpxAssign.alreadyHasGps"),
+                          replaceManualTrack: t("gpxAssign.replaceManualTrack"),
                           timeMatches: t("gpxAssign.timeMatches"),
                           timeMismatch: t("gpxAssign.timeMismatch"),
                           timeUncertain: t("gpxAssign.timeUncertain"),
@@ -515,23 +518,30 @@ async function ingestFilesInternal(
                       signal,
                   ),
               );
+              throwIfCancelled(signal, "ingest aborted");
               if (resolution.errors.length > 0) {
                   sidecarResult.errors.push(...resolution.errors);
                   log.warn("loose GPX parse errors", { count: resolution.errors.length, errors: resolution.errors });
               }
               if (resolution.needsTrip) notify({ severity: "info", messageKey: "status.gpxChooseTrip" });
-              if (resolution.records.length > 0) {
-                  state.gpsLog = mergeIntoGpsLog(state.gpsLog, {
-                      records: resolution.records,
-                      appliedExtractors: [],
-                      skipped: [],
-                  });
-              }
-              if (resolution.assignedFiles > 0) {
+              // A replacement was offered against a preview. If GPS changed
+              // while the dialog was open, leave the existing track alone.
+              const assignments = resolution.assignments.filter(({ target }) => {
+                  if (!target.replacement) return true;
+                  return (
+                      state.gpsLog === logAtChoice &&
+                      !target.replacement.videoKeys.some(
+                          (key) => state.pendingHeavyEmbeddedGps.has(key) || state.inflightEmbeddedGps.has(key),
+                      )
+                  );
+              });
+              const result = applyLooseGpxAssignments(state.gpsLog, assignments);
+              state.gpsLog = result.log;
+              if (result.assignedFiles > 0) {
                   notify({
                       severity: "info",
                       messageKey: "status.gpxAttached",
-                      messageParams: { n: resolution.assignedFiles },
+                      messageParams: { n: result.assignedFiles },
                   });
               }
           }
