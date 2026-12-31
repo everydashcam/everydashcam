@@ -42,7 +42,9 @@ export async function verifyGpxReplacement(page: Page, sampleDir = SAMPLE_NOGPS)
     await expect(modal).toBeVisible();
     await select.selectOption({ index: 1 });
     await apply.click();
+    await expect(modal).toBeHidden();
     await expect.poll(tripLatitudes).toEqual(existingPoints);
+    await waitForMetadata(page);
 
     const gpsOffset = () => page.evaluate(() => window.__everydashcam.state.trips[0]!.gpsOffsetSec);
     await page.locator("#gps-sync-pill").click();
@@ -51,13 +53,14 @@ export async function verifyGpxReplacement(page: Page, sampleDir = SAMPLE_NOGPS)
     await offsetInput.press("Enter");
     await page.locator("#gps-sync-close").click();
     await expect.poll(gpsOffset).toBe(0.5);
+    await expect(page.locator("#gps-sync-pill")).toHaveClass(/is-shifted/);
 
     await input.setInputFiles(gpx("right-route.gpx", replacementPoints));
     await expect(modal).toBeVisible();
     const destination = select.locator("option").nth(1);
     await expect(destination, "a manually assigned track can be replaced").toBeEnabled();
     await expect(destination).toContainText("replace assigned GPX");
-    await expect(destination).toContainText(recordingName);
+    await expect(destination).toContainText("time uncertain");
     await expect(select).toHaveValue("");
     await expect(apply).toBeDisabled();
     await select.selectOption({ index: 1 });
@@ -114,4 +117,5 @@ export async function verifyGpxReplacement(page: Page, sampleDir = SAMPLE_NOGPS)
     await expect(apply).toBeDisabled();
     await page.locator("#gpx-assignment-skip").click();
     await expect(modal).toBeHidden();
+    await waitForMetadata(page);
 }

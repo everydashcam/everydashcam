@@ -154,11 +154,15 @@ function applyAssignments(): void {
     settle(selectedAssignments());
 }
 
-function choiceStatus(choice: LooseGpxChoice, copy: GpxAssignmentCopy): string {
-    if (choice.target.hasGps) return copy.alreadyHasGps;
+function timeMatchStatus(choice: LooseGpxChoice, copy: GpxAssignmentCopy): string {
     if (choice.timeMatch === "overlap") return copy.timeMatches;
     if (choice.timeMatch === "uncertain") return copy.timeUncertain;
     return copy.timeMismatch;
+}
+
+function choiceStatus(choice: LooseGpxChoice, copy: GpxAssignmentCopy): string {
+    if (choice.target.hasGps) return copy.alreadyHasGps;
+    return timeMatchStatus(choice, copy);
 }
 
 function renderRows(plans: readonly LooseGpxPlan[], copy: GpxAssignmentCopy): void {
@@ -203,7 +207,7 @@ function renderRows(plans: readonly LooseGpxPlan[], copy: GpxAssignmentCopy): vo
             option.value = String(choiceIndex);
             option.textContent =
                 target.replacement && canAssignLooseGpx(plan.track, target)
-                    ? `${copy.replaceManualTrack} · ${target.mp4Filename} · ${target.label}`
+                    ? `${target.label} · ${copy.replaceManualTrack} · ${timeMatchStatus(choice, copy)}`
                     : `${target.label} · ${choiceStatus(choice, copy)}`;
             select.appendChild(option);
         }
