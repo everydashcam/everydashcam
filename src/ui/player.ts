@@ -127,7 +127,12 @@ import { initAutoVolume, resetAutoVolumeForTrip, routeElementAudio } from "./aut
 import { initPlayerVolume, syncMuteButton, toggleMuted } from "./player-volume.js";
 import { holdTripPreviews, setPreviewPlaybackActive } from "./trip-preview.js";
 import { clearOpeningTrip, renderTrips, syncActiveTripHighlight, updateActiveFrameHighlight } from "./sidebar.js";
-import { exportPanelState, resetExportRangeForTrip, subscribeExportState } from "./export-state.js";
+import {
+    exportPanelState,
+    notifyExportStateChanged,
+    resetExportRangeForTrip,
+    subscribeExportState,
+} from "./export-state.js";
 import {
     activeFrame,
     activeTrip,
@@ -197,6 +202,9 @@ export function reconcileActiveTripAfterRegroup(): void {
     syncTopPanel();
     resyncMetricsForTrip();
     updatePlayerProgressUi();
+    if (state.exportModeOpen && exportPanelState.phase === "options") {
+        notifyExportStateChanged();
+    }
 
     // No blanket clear first: the scheduler replaces or drops every channel's
     // warm source itself, and progressive ingest regroups often enough that a

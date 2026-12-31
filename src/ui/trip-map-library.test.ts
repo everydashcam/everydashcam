@@ -29,7 +29,7 @@ vi.mock("./trip-map-worker-client.js", () => ({
 
 import { _resetForTests, syncTripMapLibrary, tripMapEntries } from "./trip-map-library.js";
 
-function buildTrip(name: string, fixes: readonly LocalFix[]): Trip {
+function buildTrip(name: string, fixes: readonly LocalFix[], externalTrackKey?: string): Trip {
     const records = fixes.map(
         (fix) =>
             ({
@@ -39,6 +39,7 @@ function buildTrip(name: string, fixes: readonly LocalFix[]): Trip {
                 lon: lonForEast(fix.eastM),
                 bearingDeg: 0,
                 speedMs: 12,
+                ...(externalTrackKey === undefined ? {} : { externalTrack: true, externalTrackKey }),
             }) as GpsRecord,
     );
     const candidate = { file: new File([name], name, { lastModified: 1 }), relativePath: name };
@@ -107,5 +108,22 @@ describe("trip map library", () => {
         syncTripMapLibrary([buildTrip("A.MP4", driveThrough(ROAD))]);
 
         expect(tripMapEntries()[0]!.track).toBeNull();
+    });
+
+    it("rebuilds geometry when a manual GPX is replaced by another track of the same length and span", async () => {
+        const originalFixes = driveThrough(ROAD);
+        const shiftedFixes = originalFixes.map((fix) => ({ ...fix, eastM: fix.eastM + 500 }));
+        syncTripMapLibrary([buildTrip("A.MP4", originalFixes, "wrong.gpx")]);
+        await answerNext();
+        const drawn = tripMapEntries()[0]!;
+        expect(drawn.track).not.toBeNull();
+
+        syncTripMapLibrary([buildTrip("A.MP4", shiftedFixes, "right.gpx")]);
+        expect(worker.pending, "a different external track key triggers a rebuild").toHaveLength(1);
+        await answerNext();
+        const replaced = tripMapEntries()[0]!;
+        expect(replaced.id).not.toBe(drawn.id);
+        expect(replaced.track).not.toBeNull();
+        expect(worker.released).toEqual([drawn.id]);
     });
 });

@@ -51,9 +51,15 @@ function signatureOf(trip: Trip): TripSignature {
     const tripRecords = trip.records;
     const hasFix = tripRecords.some(isValidGpsFix);
     const fileKeys = hasFix ? tripAllCandidates(trip).map(vendorFileKey).sort() : [];
+    const externalKeys = hasFix
+        ? [
+              ...new Set(tripRecords.flatMap((record) => (record.externalTrackKey ? [record.externalTrackKey] : []))),
+          ].sort()
+        : [];
     const signature = hasFix
         ? [
               fileKeys.join("\n"),
+              JSON.stringify(externalKeys),
               tripRecords.length,
               tripRecords[0]!.unixSeconds,
               tripRecords.at(-1)!.unixSeconds,
