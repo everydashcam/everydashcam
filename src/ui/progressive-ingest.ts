@@ -741,9 +741,7 @@ async function readTripsInBackground(tripIndices: number[]): Promise<void> {
 const READ_PROGRESS_THRESHOLD_MS = 250;
 
 export type TripPreparationResult =
-    | { status: "ready"; frameIdx: number; recordingKeys: string[] }
-    | { status: "cancelled" }
-    | { status: "unreadable" };
+    { status: "ready"; frameIdx: number; recordingKeys: string[] } | { status: "cancelled" } | { status: "unreadable" };
 
 /**
  * Waits for all selected-trip recording analysis, including the light embedded

@@ -891,8 +891,7 @@ const READING_SKIP_LIMIT_SEC = 30;
  * segment.
  */
 export type ReadingNeighbors =
-    | { kind: "single"; index: number }
-    | { kind: "pair"; prevIndex: number; nextIndex: number };
+    { kind: "single"; index: number } | { kind: "pair"; prevIndex: number; nextIndex: number };
 
 /** Fix nearest to target among those interpolatePosition reads, so the readout
  *  and the map marker show the same sample. The endpoint tolerance stays with
