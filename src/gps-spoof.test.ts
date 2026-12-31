@@ -299,6 +299,39 @@ describe("repair marks", () => {
         expect(spoofedClockEdges(mixedJump, CUTOFF)).toEqual({ start: SPOOF_T0, end: SPOOF_T0 - 3596 });
         expect(spoofedClockEdges(fullJump, CUTOFF)).toEqual({ start: SPOOF_T0, end: SPOOF_T0 - 3571 });
         expect(spoofedClockEdges(namelessJump, CUTOFF)).toEqual({ start: null, end: null });
+
+        // Short backward jump inside durationSec: filename disambiguates opening vs closing.
+        const shortBackJump = clip({
+            name: "SBJ.MP4",
+            startUtc: SPOOF_T0,
+            seconds: [...spoofSeconds(SPOOF_T0 + 35, 21), ...spoofSeconds(SPOOF_T0, 26)],
+        });
+        // 3 runs inside durationSec with filename matching a later run: refuse ambiguous closing run.
+        const threeRunBackJump = clip({
+            name: "TBJ.MP4",
+            startUtc: SPOOF_T0,
+            seconds: [
+                ...spoofSeconds(SPOOF_T0 + 35, 21),
+                ...spoofSeconds(SPOOF_T0, 11),
+                ...spoofSeconds(SPOOF_T0 + 15, 11),
+            ],
+        });
+        // Normal clip with real filename, 15 s cold-start silence, 24 s real GPS, and a 2-run spoofed tail.
+        const coldStartMultiTail = clip({
+            name: "CMT.MP4",
+            startUtc: REAL_T0,
+            seconds: [
+                ...realSeconds(REAL_T0 + 15, 25),
+                ...spoofSeconds(SPOOF_T0 + 40, 6),
+                ...spoofSeconds(SPOOF_T0 + 50, 10),
+            ],
+        });
+        markGpsSpoofCandidates([shortBackJump, threeRunBackJump, coldStartMultiTail], (c) =>
+            c === coldStartMultiTail ? new Date(REAL_T0 * 1000) : new Date((SPOOF_T0 + 35) * 1000),
+        );
+        expect(spoofedClockEdges(shortBackJump, CUTOFF)).toEqual({ start: SPOOF_T0 + 35, end: SPOOF_T0 + 25 });
+        expect(spoofedClockEdges(threeRunBackJump, CUTOFF)).toEqual({ start: null, end: null });
+        expect(spoofedClockEdges(coldStartMultiTail, CUTOFF)).toEqual({ start: null, end: SPOOF_T0 + 59 });
     });
 
     it("keeps spoofedStretches clamped inside the clip and tracks both positive and negative gpsOffsetSec", () => {

@@ -194,10 +194,28 @@ export async function planGpsSpoofRepair(
     for (const group of groups.values()) {
         const spoofed = group.filter((candidate) => candidate.gpsSpoof && reportedStart(candidate) > cutoffUnix);
         if (spoofed.length === 0) continue;
-        // Prefer channels that actually have stream recordings to chain so a
-        // non-stream front clip (event/parking/timelapse/failed) cannot starve rear loop clips.
+        // Prefer channels that have both spoofed and normal stream recordings so
+        // a lone spoofed or non-stream clip on a higher-priority channel cannot
+        // starve another channel that does have normal anchors.
         const streamSpoofed = spoofed.filter(isStreamRecording);
-        const channel = primaryChannel(streamSpoofed.length > 0 ? streamSpoofed : spoofed);
+        const normalChannels = new Set(
+            group
+                .filter(
+                    (candidate) =>
+                        isStreamRecording(candidate) && !(candidate.gpsSpoof && reportedStart(candidate) > cutoffUnix),
+                )
+                .map((candidate) => candidate.channel ?? "front"),
+        );
+        const anchoredStreamSpoofed = streamSpoofed.filter((candidate) =>
+            normalChannels.has(candidate.channel ?? "front"),
+        );
+        const channel = primaryChannel(
+            anchoredStreamSpoofed.length > 0
+                ? anchoredStreamSpoofed
+                : streamSpoofed.length > 0
+                  ? streamSpoofed
+                  : spoofed,
+        );
         const units = group
             .filter((candidate) => (candidate.channel ?? "front") === channel && isStreamRecording(candidate))
             .map((candidate) => toUnit(candidate, cutoffUnix));
@@ -246,12 +264,12 @@ export async function planGpsSpoofRepair(
             duration: number,
             toleranceSec = REAL_SEAM_TOLERANCE_SEC,
         ) => {
-            // Cap overlap tolerance at half the clip duration so short clips
-            // cannot slip completely inside an already occupied recording slot.
-            const maxOverlap = Math.min(toleranceSec, duration / 2);
-            return !channelSlots(ch).some(
-                (slot) => Math.min(slot.to, from + duration) - Math.max(slot.from, from) > maxOverlap,
-            );
+            // Cap overlap tolerance at half of either clip's duration so short
+            // clips cannot slip completely inside an already occupied slot.
+            return !channelSlots(ch).some((slot) => {
+                const maxOverlap = Math.min(toleranceSec, duration / 2, (slot.to - slot.from) / 2);
+                return Math.min(slot.to, from + duration) - Math.max(slot.from, from) > maxOverlap;
+            });
         };
         const hasRoom = (from: number, duration: number, toleranceSec = REAL_SEAM_TOLERANCE_SEC) =>
             hasChannelRoom(channel, from, duration, toleranceSec);
@@ -633,11 +651,12 @@ export async function planGpsSpoofRepair(
                 continue;
             }
             // Never place a loop clip onto an occupied slot or adopt a stray clip
-            // for an owner whose own twin on this channel already exists.
+            // for an owner whose own twin on this channel already exists (allow
+            // up to SIBLING_SNAP_SEC seam skew against adjacent normal clips).
             const duration = wallDuration(candidate);
             if (
                 !hasChannelRoom(candidateChannel, best.targetRealStart, duration) ||
-                !hasChannelRoom(candidateChannel, best.owner.realStart, best.owner.duration)
+                !hasChannelRoom(candidateChannel, best.owner.realStart, best.owner.duration, SIBLING_SNAP_SEC)
             ) {
                 continue;
             }

@@ -266,7 +266,9 @@ function createFrameContinuity(signal: AbortSignal): {
         if (!pending) {
             decoded = true;
             const time =
-                edge === "first" ? FIRST_FRAME_SEC : Math.max(0, candidate.durationSec - LAST_FRAME_FROM_END_SEC);
+                edge === "first"
+                    ? Math.max(0, Math.min(FIRST_FRAME_SEC, candidate.durationSec / 2))
+                    : Math.max(0, candidate.durationSec - LAST_FRAME_FROM_END_SEC);
             pending = extractFrameAt(candidate.file, time, signal).then((bitmap) => {
                 const ctx = bitmap ? ensureContext() : null;
                 if (!bitmap || !ctx) {

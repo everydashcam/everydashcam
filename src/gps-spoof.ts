@@ -226,9 +226,6 @@ function resolveEdgeRuns(
 ): { opening: SpoofRun | null; closing: SpoofRun | null } {
     if (runs.length === 0) return { opening: null, closing: null };
     if (runs.length === 1) return { opening: runs[0]!, closing: runs[0]! };
-    if (runs.at(-1)!.last - runs[0]!.first <= durationSec + 3) {
-        return { opening: runs[0]!, closing: runs.at(-1)! };
-    }
     if (runs.length === 2 && naiveSec !== null) {
         const [a, b] = [runs[0]!, runs[1]!];
         const aMatches = matchesFilenameStart(a, naiveSec, cameraTzSec);
@@ -240,6 +237,19 @@ function resolveEdgeRuns(
                 openingRunDistance(a, naiveSec, cameraTzSec) <= openingRunDistance(b, naiveSec, cameraTzSec) ? a : b;
             return { opening, closing: opening === a ? b : a };
         }
+    }
+    if (runs.at(-1)!.last - runs[0]!.first <= durationSec + 3) {
+        // When 3+ runs fit inside the clip duration yet the start filename clock
+        // contradicts runs[0] and matches a later run, timestamps jumped backwards:
+        // refuse rather than guessing which run closed the file.
+        if (
+            naiveSec !== null &&
+            !matchesFilenameStart(runs[0]!, naiveSec, cameraTzSec) &&
+            runs.slice(1).some((run) => matchesFilenameStart(run, naiveSec, cameraTzSec))
+        ) {
+            return { opening: null, closing: null };
+        }
+        return { opening: runs[0]!, closing: runs.at(-1)! };
     }
     return { opening: null, closing: null };
 }
@@ -284,18 +294,42 @@ export function spoofedClockEdges(
     const end = start + duration;
     const leadHole = real[0]!.unixSeconds - start;
     const tailHole = end - real.at(-1)!.unixSeconds;
+    const realSpan = real.at(-1)!.unixSeconds - real[0]!.unixSeconds;
     // Allow 1 s of boundary rounding: 1 Hz fixes at [0..29] span 29 s inside a 30 s hole.
     let canStart = opening !== null && leadHole > MIN_REAL_HOLE_SEC && leadHole + 1 >= opening.last - opening.first;
     let canEnd = closing !== null && tailHole > MIN_REAL_HOLE_SEC && tailHole + 1 >= closing.last - closing.first;
-    if (runs.length === 1 && canStart && canEnd) {
-        if (candidate.gpsSpoof?.spoofedNameNaiveSec !== null && candidate.gpsSpoof?.spoofedNameNaiveSec !== undefined) {
-            canEnd = false;
-        } else if (candidate.gpsSpoof?.hasRealFilenameTime && isSpoofedLocalTime(candidate.createdUtc, cutoffUnix)) {
-            canStart = false;
-        } else {
-            // One spoofed run fits both ends with no unambiguous start-vs-end clock clue: refuse rather than guess.
-            canStart = false;
-            canEnd = false;
+    if (canStart && canEnd && opening && closing) {
+        // Monotonic spoofed runs separated by less than the real-GPS span cannot
+        // straddle the real stretch, so all runs belong to one side only.
+        const singleSidedMultiRun =
+            runs.length > 1 &&
+            closing.first >= opening.last &&
+            closing.first - opening.last < realSpan &&
+            closing.last - opening.first <= duration + 3;
+        if (runs.length === 1 || singleSidedMultiRun) {
+            const totalSpoofSpan = closing.last - opening.first;
+            const fitsLead = leadHole + 1 >= totalSpoofSpan;
+            const fitsTail = tailHole + 1 >= totalSpoofSpan;
+            if (fitsLead && !fitsTail) {
+                canEnd = false;
+            } else if (fitsTail && !fitsLead) {
+                canStart = false;
+            } else if (
+                candidate.gpsSpoof?.spoofedNameNaiveSec !== null &&
+                candidate.gpsSpoof?.spoofedNameNaiveSec !== undefined
+            ) {
+                canEnd = false;
+            } else if (
+                candidate.gpsSpoof?.hasRealFilenameTime &&
+                isSpoofedLocalTime(candidate.createdUtc, cutoffUnix)
+            ) {
+                canStart = false;
+            } else {
+                // One-sided spoofed stretch fits both ends with no unambiguous
+                // start-vs-end clock clue: refuse rather than guess.
+                canStart = false;
+                canEnd = false;
+            }
         }
     }
     return { start: canStart && opening ? opening.first : null, end: canEnd && closing ? closing.last : null };

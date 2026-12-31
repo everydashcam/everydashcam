@@ -1,6 +1,8 @@
 import { bindRecordsByRecordingStart, buildVideoAssociationIndex, recordsForVideo } from "./gps-association.js";
+import { activeGpsSpoofRepair, isSpoofedRecord } from "./gps-spoof.js";
 import { mergeIntoGpsLog } from "./parser.js";
 import type { GpsRecord, ParsedLog, VendorFile } from "./parsers/types.js";
+import { usableCandidateRecords } from "./stale-gps.js";
 import type { VideoCandidate } from "./trips.js";
 import { vendorFileKey } from "./vendor-file-key.js";
 
@@ -109,11 +111,19 @@ export function bindRecordsByTimeRange(
     log: ParsedLog,
     candidates: readonly VideoCandidate[],
 ): { log: ParsedLog; boundRecords: number; boundVideos: number } {
+    if (candidates.length === 0) return { log, boundRecords: 0, boundVideos: 0 };
+    const activeSpoof = activeGpsSpoofRepair();
     const sources = new Map<string, TimeSource>();
     for (const bucket of log.pendingByFilename.values()) {
         for (const record of bucket) {
             const hint = record.timeAssociation;
-            if (!hint || record.videoKey !== undefined || record.timeUnsynced || !Number.isFinite(record.unixSeconds)) {
+            if (
+                !hint ||
+                record.videoKey !== undefined ||
+                record.timeUnsynced ||
+                !Number.isFinite(record.unixSeconds) ||
+                (activeSpoof !== null && isSpoofedRecord(record, activeSpoof.cutoffUnix))
+            ) {
                 continue;
             }
             const key = JSON.stringify([hint.sourceKey ?? null, hint.sourcePath, hint.extractorId]);
@@ -142,53 +152,62 @@ export function bindRecordsByTimeRange(
             signatures.add(pointSignature(record));
         }
     }
-    if (sources.size === 0 || candidates.length === 0) return { log, boundRecords: 0, boundVideos: 0 };
 
     const videoIndex = buildVideoAssociationIndex(candidates);
     const candidateKeys = new Set(candidates.map(vendorFileKey));
     const windowsBySource = new Map<TimeSource, RecordingWindow[]>();
-    for (const candidate of candidates) {
-        const span = candidate.wallDurationSec ?? candidate.durationSec;
-        if (
-            candidate.metadataReady === false ||
-            candidate.metadataFailed === true ||
-            candidate.startSource === "mtime" ||
-            candidate.hasUncalibratedClock === true ||
-            !Number.isFinite(candidate.startUtc) ||
-            !Number.isFinite(span) ||
-            span <= 0
-        ) {
-            continue;
-        }
-        let nearest: TimeSource[] = [];
-        let nearestDepth = -1;
-        for (const source of sources.values()) {
-            if (source.lastUtc < candidate.startUtc || source.firstUtc >= candidate.startUtc + span) continue;
-            if (![candidate, ...(candidate.recordingCopies ?? [])].some((file) => sourceContainsFile(source, file))) {
+    if (sources.size > 0) {
+        for (const candidate of candidates) {
+            const span = candidate.wallDurationSec ?? candidate.durationSec;
+            if (
+                candidate.metadataReady === false ||
+                candidate.metadataFailed === true ||
+                candidate.startSource === "mtime" ||
+                candidate.hasUncalibratedClock === true ||
+                (activeSpoof !== null &&
+                    candidate.gpsSpoof !== undefined &&
+                    candidate.startUtc > activeSpoof.cutoffUnix) ||
+                !Number.isFinite(candidate.startUtc) ||
+                !Number.isFinite(span) ||
+                span <= 0
+            ) {
                 continue;
             }
-            if (source.directory.length > nearestDepth) {
-                nearest = [source];
-                nearestDepth = source.directory.length;
-            } else if (source.directory.length === nearestDepth) {
-                nearest.push(source);
+            let nearest: TimeSource[] = [];
+            let nearestDepth = -1;
+            for (const source of sources.values()) {
+                if (source.lastUtc < candidate.startUtc || source.firstUtc >= candidate.startUtc + span) continue;
+                if (
+                    ![candidate, ...(candidate.recordingCopies ?? [])].some((file) => sourceContainsFile(source, file))
+                ) {
+                    continue;
+                }
+                if (source.directory.length > nearestDepth) {
+                    nearest = [source];
+                    nearestDepth = source.directory.length;
+                } else if (source.directory.length === nearestDepth) {
+                    nearest.push(source);
+                }
             }
-        }
-        if (nearest.length === 0) continue;
-        const window: RecordingWindow = {
-            candidate,
-            key: vendorFileKey(candidate),
-            start: candidate.startUtc,
-            end: candidate.startUtc + span,
-            hasIndependentGps:
-                candidate.records.some(independentGps) ||
-                recordsForVideo(log, candidate, videoIndex).some(independentGps),
-            sources: nearest,
-        };
-        for (const source of nearest) {
-            const windows = windowsBySource.get(source);
-            if (windows) windows.push(window);
-            else windowsBySource.set(source, [window]);
+            if (nearest.length === 0) continue;
+            const logRecords = recordsForVideo(log, candidate, videoIndex);
+            const usableLogRecords = activeSpoof
+                ? logRecords.filter((record) => !isSpoofedRecord(record, activeSpoof.cutoffUnix))
+                : logRecords;
+            const window: RecordingWindow = {
+                candidate,
+                key: vendorFileKey(candidate),
+                start: candidate.startUtc,
+                end: candidate.startUtc + span,
+                hasIndependentGps:
+                    usableCandidateRecords(candidate).some(independentGps) || usableLogRecords.some(independentGps),
+                sources: nearest,
+            };
+            for (const source of nearest) {
+                const windows = windowsBySource.get(source);
+                if (windows) windows.push(window);
+                else windowsBySource.set(source, [window]);
+            }
         }
     }
 

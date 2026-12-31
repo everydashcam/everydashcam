@@ -1085,6 +1085,65 @@ describe("planGpsSpoofRepair", () => {
         expect(plan.unplaced).toBe(2);
     });
 
+    it("places a 6-15 s skewed rear sibling next to a normal dual-channel clip", async () => {
+        const normalFront = clip({
+            name: "NF1.MP4",
+            startUtc: at(0),
+            seconds: [...realSeconds(at(0), 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+            channel: "front",
+        });
+        // Normal rear starts 8 s after front (within SIBLING_SNAP_SEC = 15, > REAL_SEAM_TOLERANCE_SEC = 5).
+        const normalRear = clip({
+            name: "NR1.MP4",
+            startUtc: at(8),
+            seconds: realSeconds(at(8)),
+            channel: "rear",
+        });
+        const spoofFront = clip({
+            name: "SF2.MP4",
+            startUtc: SPOOF_T0,
+            seconds: spoofSeconds(SPOOF_T0),
+            channel: "front",
+        });
+        const spoofRear = clip({
+            name: "SR2.MP4",
+            startUtc: SPOOF_T0 + 8,
+            seconds: spoofSeconds(SPOOF_T0 + 8),
+            channel: "rear",
+        });
+
+        const plan = await repair([normalFront, normalRear, spoofFront, spoofRear]);
+        expect(spoofFront.startUtc).toBe(at(60));
+        expect(spoofRear.startUtc, "skewed rear sibling clears adjacent normal rear").toBe(at(68));
+        expect(plan.unplaced).toBe(0);
+    });
+
+    it("does not let a lone anchorless spoofed front clip starve normal and spoofed rear loop clips", async () => {
+        const loneSpoofFront = clip({
+            name: "SF_LONE.MP4",
+            startUtc: SPOOF_T0 + 500,
+            seconds: spoofSeconds(SPOOF_T0 + 500),
+            channel: "front",
+        });
+        const normalRear = clip({
+            name: "NR1.MP4",
+            startUtc: at(0),
+            seconds: [...realSeconds(at(0), 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+            channel: "rear",
+        });
+        const spoofRear = clip({
+            name: "SR2.MP4",
+            startUtc: SPOOF_T0,
+            seconds: spoofSeconds(SPOOF_T0),
+            channel: "rear",
+        });
+
+        const plan = await repair([loneSpoofFront, normalRear, spoofRear]);
+        expect(spoofRear.startUtc, "rear channel chains against its own normal anchor").toBe(at(60));
+        expect(loneSpoofFront.startUtc, "anchorless front clip stays unplaced").toBe(SPOOF_T0 + 500);
+        expect(plan.unplaced).toBe(1);
+    });
+
     it("forgets every placement when the repair is off", async () => {
         const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
         const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
