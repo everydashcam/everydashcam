@@ -86,6 +86,7 @@ interface SidebarCallbacks {
 const tripEventCycleIdx = new Map<number, number>();
 let selectTripEvent: SidebarCallbacks["onPlayTripEvent"];
 const renderedFilterFacts = new Map<number, TripFilterFacts>();
+const renderedClockSpoofed = new Map<number, boolean>();
 
 // Lucide glyphs repeated on every card. Each is parsed once and cloned per use:
 // re-parsing the same markup for every card was a measurable share of a full
@@ -218,9 +219,11 @@ export function renderTrips(): void {
     // Build the displayed list with original indices and sort by the selected field/direction.
     // The physical order of state.trips is NOT changed - state.active.trip and state.expandedTrips indices depend on it.
     renderedFilterFacts.clear();
+    renderedClockSpoofed.clear();
     const entries = state.trips.map((trip, idx) => {
         const facts = filterFactsFor(trip, idx);
         renderedFilterFacts.set(idx, facts);
+        renderedClockSpoofed.set(idx, isTripClockSpoofed(trip));
         return { trip, idx, facts };
     });
     syncSidebarFilters(entries.map((entry) => entry.facts));
@@ -1196,10 +1199,14 @@ export function refreshTripCard(tripIdx: number): void {
     if (!trip) return;
     const before = renderedFilterFacts.get(tripIdx);
     const after = filterFactsFor(trip, tripIdx);
-    // Metadata can establish a recording mode after the card first appears.
-    // Reconcile even hidden trips so counts and membership stay current.
+    const wasClockSpoofed = renderedClockSpoofed.get(tripIdx);
+    const nowClockSpoofed = isTripClockSpoofed(trip);
+    // Metadata can establish a recording mode or spoofed-clock bucket after
+    // the card first appears. Reconcile even hidden trips so counts, sections,
+    // and membership stay current.
     if (
         !before ||
+        wasClockSpoofed !== nowClockSpoofed ||
         before.kind !== after.kind ||
         before.event !== after.event ||
         before.manual !== after.manual ||

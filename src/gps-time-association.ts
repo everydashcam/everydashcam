@@ -1,5 +1,5 @@
 import { bindRecordsByRecordingStart, buildVideoAssociationIndex, recordsForVideo } from "./gps-association.js";
-import { activeGpsSpoofRepair, isSpoofedRecord } from "./gps-spoof.js";
+import { activeGpsSpoofRepair, isSpoofedRecord, isUnplacedSpoofedClock } from "./gps-spoof.js";
 import { mergeIntoGpsLog } from "./parser.js";
 import type { GpsRecord, ParsedLog, VendorFile } from "./parsers/types.js";
 import { usableCandidateRecords } from "./stale-gps.js";
@@ -164,9 +164,7 @@ export function bindRecordsByTimeRange(
                 candidate.metadataFailed === true ||
                 candidate.startSource === "mtime" ||
                 candidate.hasUncalibratedClock === true ||
-                (activeSpoof !== null &&
-                    candidate.gpsSpoof !== undefined &&
-                    candidate.startUtc > activeSpoof.cutoffUnix) ||
+                (activeSpoof !== null && isUnplacedSpoofedClock(candidate, activeSpoof.cutoffUnix)) ||
                 !Number.isFinite(candidate.startUtc) ||
                 !Number.isFinite(span) ||
                 span <= 0

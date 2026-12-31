@@ -235,6 +235,10 @@ async function plan(): Promise<void> {
     } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
         if (planning !== run || activeGpsSpoofRepair() !== repair) return;
+        if (isIngestBusy() || gpsSpoofPlanKey(state.trips.flatMap(tripAllCandidates)) !== key) {
+            scheduleGpsSpoofCheck();
+            return;
+        }
         // Record this candidate set as attempted so unrelated list renders do
         // not spin in a retry loop; a new file, GPS read, or toggle retries.
         plannedFor = key;

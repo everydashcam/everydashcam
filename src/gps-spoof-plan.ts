@@ -20,7 +20,7 @@
 // trip.
 
 import { throwIfCancelled } from "./abort-signals.js";
-import { type SpoofPlacement, spoofedClockEdges } from "./gps-spoof.js";
+import { type SpoofPlacement, hasReportedSpoofedClock, spoofedClockEdges } from "./gps-spoof.js";
 import type { Channel } from "./parsers/types.js";
 import { CHANNEL_PRIORITY, candidateGroupingKey, type VideoCandidate } from "./trips.js";
 import { vendorFileKey } from "./vendor-file-key.js";
@@ -106,7 +106,7 @@ function isStreamRecording(candidate: VideoCandidate): boolean {
 function toUnit(candidate: VideoCandidate, cutoffUnix: number): Unit {
     const start = reportedStart(candidate);
     const duration = wallDuration(candidate);
-    const isSpoofed = candidate.gpsSpoof !== undefined && start > cutoffUnix;
+    const isSpoofed = hasReportedSpoofedClock(candidate, cutoffUnix);
     const edges = spoofedClockEdges(candidate, cutoffUnix);
     return {
         candidate,
@@ -195,7 +195,7 @@ export async function planGpsSpoofRepair(
     }
 
     for (const group of groups.values()) {
-        const spoofed = group.filter((candidate) => candidate.gpsSpoof && reportedStart(candidate) > cutoffUnix);
+        const spoofed = group.filter((candidate) => hasReportedSpoofedClock(candidate, cutoffUnix));
         if (spoofed.length === 0) continue;
         // Prefer channels that have both spoofed and normal stream recordings so
         // a lone spoofed or non-stream clip on a higher-priority channel cannot
@@ -203,10 +203,7 @@ export async function planGpsSpoofRepair(
         const streamSpoofed = spoofed.filter(isStreamRecording);
         const normalChannels = new Set(
             group
-                .filter(
-                    (candidate) =>
-                        isStreamRecording(candidate) && !(candidate.gpsSpoof && reportedStart(candidate) > cutoffUnix),
-                )
+                .filter((candidate) => isStreamRecording(candidate) && !hasReportedSpoofedClock(candidate, cutoffUnix))
                 .map((candidate) => candidate.channel ?? "front"),
         );
         const anchoredStreamSpoofed = streamSpoofed.filter((candidate) =>
@@ -256,7 +253,7 @@ export async function planGpsSpoofRepair(
         };
         for (const candidate of group) {
             if (!isStreamRecording(candidate)) continue;
-            if (candidate.gpsSpoof && reportedStart(candidate) > cutoffUnix) continue;
+            if (hasReportedSpoofedClock(candidate, cutoffUnix)) continue;
             const from = candidate.startUtc;
             channelSlots(candidate.channel ?? "front").push({ from, to: from + wallDuration(candidate) });
         }

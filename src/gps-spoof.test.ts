@@ -845,6 +845,25 @@ describe("repair marks", () => {
         expect(spoofedClockEdges(nameless, CUTOFF)).toEqual({ start: null, end: null });
         expect(spoofedClockEdges(named, CUTOFF)).toEqual({ start: null, end: SPOOF_T0 + 14 });
         expect(spoofedClockEdges(namedMisaligned, CUTOFF)).toEqual({ start: null, end: null });
+
+        // Single-sided lead/tail holes must still refuse edges that directly
+        // contradict the clip's own spoofed opening filename or finalize createdUtc.
+        const leadContradictsName = clip({
+            name: "2028_0308_140000_F.MP4",
+            startUtc: REAL_T0 + 120,
+            seconds: [...spoofSeconds(SPOOF_T0 + 3723, 10), ...realSeconds(REAL_T0 + 140, 40)],
+        });
+        const tailContradictsFinalize = clip({
+            name: "2026_1020_100300_F.MP4",
+            startUtc: REAL_T0 + 180,
+            seconds: [...realSeconds(REAL_T0 + 180, 20), ...spoofSeconds(SPOOF_T0 + 20, 15)],
+        });
+        tailContradictsFinalize.createdUtc = new Date((SPOOF_T0 + 60) * 1000);
+        markGpsSpoofCandidates([leadContradictsName, tailContradictsFinalize], (c) =>
+            c === leadContradictsName ? new Date(SPOOF_T0 * 1000) : new Date(c.startUtc * 1000),
+        );
+        expect(spoofedClockEdges(leadContradictsName, CUTOFF)).toEqual({ start: null, end: null });
+        expect(spoofedClockEdges(tailContradictsFinalize, CUTOFF)).toEqual({ start: null, end: null });
     });
 
     it("ignores a placement whose anchor is spoofed too", () => {

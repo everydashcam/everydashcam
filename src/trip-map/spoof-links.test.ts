@@ -182,35 +182,35 @@ describe("spoofLinks", () => {
         expect(spoofLinks(trips).size, "never mixes 2028 fake clocks with 2026 manual GPX").toBe(0);
     });
 
-    it("places a stationary spoofed parking stop even when bracketing drives have real fixes right to their edges", () => {
+    it("places a stationary spoofed parking stop between standard 1 Hz drives even with 80 m parking drift", () => {
+        // Standard 60 s 1 Hz drive (fixes at 0..59, endUtc = 60 -> 1 s trailing cadence).
         const first = clip({
             name: "A1.MP4",
             startUtc: REAL_T0,
-            seconds: realSeconds(REAL_T0, 61),
+            seconds: realSeconds(REAL_T0, 60),
         });
         const parked = spoofed(2, "parking");
         const secondStart = REAL_T0 + 4 * MIN;
-        // Continuous drive departing smoothly from where `first` parked (no teleport
-        // jump, so real fixes remain at exact edge timestamps and totalSec === 0).
+        // Departs smoothly 80 m east (exceeds 70 m/s * 1 s, within 100 m stationary drift).
         const second = clip({
             name: "B1.MP4",
             startUtc: secondStart,
             seconds: realSeconds(secondStart, 60),
         });
+        const parkEnd = first.records.at(-1)!;
+        const driftLon = 80 / (111_320 * Math.cos((parkEnd.lat * Math.PI) / 180));
         second.records = second.records.map((record, index) => {
-            const pos = realPosition(REAL_T0 + 60 + index);
-            return { ...record, lat: pos.lat, lon: pos.lon };
+            const pos = realPosition(REAL_T0 + 59 + index);
+            return { ...record, lat: pos.lat, lon: pos.lon + driftLon };
         });
-        const parkSpot = first.records.at(-1)!;
         const trips = repaired([first, parked, second]);
         expect(trips).toHaveLength(3);
-        expect(trips[0]!.records.at(-1)!.unixSeconds).toBe(trips[0]!.endUtc);
-        expect(trips[2]!.records[0]!.unixSeconds).toBe(trips[2]!.startUtc);
 
         const links = spoofLinks(trips);
+        expect(links.get(trips[0]!)?.after ?? null, "1 s cadence does not draw a driving leg").toBeNull();
         const stop = links.get(trips[1]!)?.stop;
         expect(stop).toBeTruthy();
-        expect(worldToLon(stop!.x)).toBeCloseTo(parkSpot.lon, 6);
+        expect(worldToLon(stop!.x)).toBeCloseTo(parkEnd.lon + driftLon / 2, 6);
     });
 
     it("finds nothing while the repair is off", () => {

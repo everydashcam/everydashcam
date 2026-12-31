@@ -89,6 +89,21 @@ export function setGpsSpoofRepair(next: GpsSpoofRepair | null): void {
     stateVersion += 1;
 }
 
+/** Whether the recording's own reported clock (before placement) was spoofed. */
+export function hasReportedSpoofedClock(candidate: Pick<VideoCandidate, "gpsSpoof">, cutoffUnix?: number): boolean {
+    const mark = candidate.gpsSpoof;
+    return mark !== undefined && mark.reportedStartUtc > (cutoffUnix ?? mark.cutoffUnix);
+}
+
+/** Whether the recording's active `startUtc` is still on a spoofed future clock (not yet placed). */
+export function isUnplacedSpoofedClock(
+    candidate: Pick<VideoCandidate, "startUtc" | "gpsSpoof">,
+    cutoffUnix?: number,
+): boolean {
+    const mark = candidate.gpsSpoof;
+    return mark !== undefined && candidate.startUtc > (cutoffUnix ?? mark.cutoffUnix);
+}
+
 /** A record whose own clock says it was written after `cutoffUnix`. Unsynced
  *  rows carry placeholder clocks and an attached track has its own, so
  *  neither is evidence. */
@@ -306,8 +321,9 @@ interface MixedEdgeContext {
     secondInternalHole: number;
     realSpan: number;
     hasSpoofedOpeningClue: boolean;
-    hasSpoofedClosingStamp: boolean;
     hasSpoofedClosingEdge: boolean;
+    startBlockedByClock: boolean;
+    endBlockedByClock: boolean;
 }
 
 /**
@@ -326,8 +342,9 @@ function resolveMixedClockEdges(ctx: MixedEdgeContext): { start: number | null; 
         secondInternalHole,
         realSpan,
         hasSpoofedOpeningClue,
-        hasSpoofedClosingStamp,
         hasSpoofedClosingEdge,
+        startBlockedByClock,
+        endBlockedByClock,
     } = ctx;
     const totalSpan = closing.last - opening.first;
     const isMonotonic = runCount === 1 || (closing.first >= opening.last && totalSpan <= durationSec + 3);
@@ -345,22 +362,22 @@ function resolveMixedClockEdges(ctx: MixedEdgeContext): { start: number | null; 
                 (fitsInternal && !hasSpoofedOpeningClue && !hasSpoofedClosingEdge)));
     if (canFitSingleHole) {
         if (fitsLead && !fitsTail && !fitsInternal) {
-            return { start: hasSpoofedClosingStamp ? null : opening.first, end: null };
+            return { start: startBlockedByClock ? null : opening.first, end: null };
         }
         if (fitsTail && !fitsLead && !fitsInternal) {
-            return { start: null, end: closing.last };
+            return { start: null, end: endBlockedByClock ? null : closing.last };
         }
-        if (fitsLead && !hasSpoofedClosingStamp && hasSpoofedOpeningClue) {
+        if (fitsLead && !startBlockedByClock && hasSpoofedOpeningClue) {
             return { start: opening.first, end: null };
         }
-        if (fitsTail && hasSpoofedClosingEdge) {
+        if (fitsTail && !endBlockedByClock && hasSpoofedClosingEdge) {
             return { start: null, end: closing.last };
         }
         return { start: null, end: null };
     }
 
-    const openingFitsLead = !hasSpoofedClosingStamp && fitsHole(leadHole, runSpan(opening));
-    const closingFitsTail = fitsHole(tailHole, runSpan(closing));
+    const openingFitsLead = !startBlockedByClock && fitsHole(leadHole, runSpan(opening));
+    const closingFitsTail = !endBlockedByClock && fitsHole(tailHole, runSpan(closing));
 
     // 2. Monotonic multi-hole placement whose gap between opening and closing
     //    is shorter than `realSpan` cannot straddle real fixes (lead + tail is
@@ -410,7 +427,7 @@ export function spoofedClockEdges(
     const spoofed = synced.filter((record) => isSpoofedRecord(record, cutoffUnix));
     const start = candidate.gpsSpoof?.reportedStartUtc ?? candidate.startUtc;
     const duration = candidate.wallDurationSec ?? candidate.durationSec;
-    const isSpoofed = candidate.gpsSpoof !== undefined && start > cutoffUnix;
+    const isSpoofed = hasReportedSpoofedClock(candidate, cutoffUnix);
     if (spoofed.length === 0) {
         // A spoofed clip with no spoofed GPS fixes (filename/container clock only)
         // still carries its fake reported span; a clip WITH spoofed fixes relies on
@@ -418,25 +435,23 @@ export function spoofedClockEdges(
         return isSpoofed ? { start, end: start + duration } : { start: null, end: null };
     }
     const runs = spoofedRuns(spoofed);
-    const { opening, closing } = resolveEdgeRuns(
-        runs,
-        duration,
-        candidate.gpsSpoof?.spoofedNameNaiveSec ?? null,
-        candidate.cameraTzSec,
-    );
+    const spoofedNameNaiveSec = candidate.gpsSpoof?.spoofedNameNaiveSec ?? null;
+    const { opening, closing } = resolveEdgeRuns(runs, duration, spoofedNameNaiveSec, candidate.cameraTzSec);
     if (!opening || !closing) return { start: null, end: null };
     const hasRealOpeningClock = candidate.gpsSpoof?.hasRealFilenameTime === true;
     const hasSpoofedOpeningClue =
-        candidate.gpsSpoof?.spoofedNameNaiveSec != null &&
-        matchesFilenameStart(opening, candidate.gpsSpoof.spoofedNameNaiveSec, candidate.cameraTzSec);
+        spoofedNameNaiveSec !== null && matchesFilenameStart(opening, spoofedNameNaiveSec, candidate.cameraTzSec);
     // A spoofed finalize-stamped container alongside a real filename proves
     // spoofing arrived after recording started (suppressing `start`); asserting
-    // `end` when spoof fixes do not span the clip also requires `closing.last`
-    // to align with that finalize stamp.
+    // `end` also requires `closing.last` to align with that finalize stamp.
     const hasSpoofedClosingStamp = hasRealOpeningClock && isSpoofedLocalTime(candidate.createdUtc, cutoffUnix);
     const hasSpoofedClosingEdge =
         hasSpoofedClosingStamp &&
         matchesClockEdge(closing.last, candidate.createdUtc!.getTime() / 1000, candidate.cameraTzSec);
+    // Never advertise an edge clock that directly contradicts the clip's own
+    // spoofed opening filename or finalize-stamped container clock.
+    const startBlockedByClock = hasSpoofedClosingStamp || (spoofedNameNaiveSec !== null && !hasSpoofedOpeningClue);
+    const endBlockedByClock = hasSpoofedClosingStamp && !hasSpoofedClosingEdge;
 
     const real = synced.filter((record) => !isSpoofedRecord(record, cutoffUnix));
     if (isSpoofed || real.length === 0) {
@@ -446,8 +461,8 @@ export function spoofedClockEdges(
             ? closing.last - opening.first + 1
             : runs.reduce((sum, run) => sum + (run.last - run.first + 1), 0);
         const spansFullClip = spanSec >= duration - MIN_REAL_HOLE_SEC;
-        const canStart = !hasSpoofedClosingStamp && (spansFullClip || hasSpoofedOpeningClue);
-        const canEnd = spansFullClip || hasSpoofedClosingEdge;
+        const canStart = !startBlockedByClock && (spansFullClip || hasSpoofedOpeningClue);
+        const canEnd = !endBlockedByClock && (spansFullClip || hasSpoofedClosingEdge);
         return { start: canStart ? opening.first : null, end: canEnd ? closing.last : null };
     }
 
@@ -474,8 +489,9 @@ export function spoofedClockEdges(
         secondInternalHole,
         realSpan: real.at(-1)!.unixSeconds - real[0]!.unixSeconds,
         hasSpoofedOpeningClue,
-        hasSpoofedClosingStamp,
         hasSpoofedClosingEdge,
+        startBlockedByClock,
+        endBlockedByClock,
     });
 }
 

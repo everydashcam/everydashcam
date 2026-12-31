@@ -413,4 +413,39 @@ describe("gps-spoof-ui lifecycle", () => {
 
         expect(mocks.notify.mock.calls.filter((call) => call[0].messageKey === "gpsSpoof.error")).toHaveLength(0);
     });
+
+    it("reschedules silently without an error toast when a plan rejects after ingest starts mid-plan", async () => {
+        const a1 = clip({ name: "A1.MP4", startUtc: REAL_T0, seconds: realSeconds(REAL_T0) });
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        candidates = [a1, s1];
+        state.trips = groupTrips(candidates);
+
+        scheduleGpsSpoofCheck();
+        vi.advanceTimersByTime(1600);
+
+        let rejectFrame: ((reason?: unknown) => void) | null = null;
+        mocks.extractFrameAt.mockImplementationOnce(
+            () =>
+                new Promise((_resolve, reject) => {
+                    rejectFrame = reject;
+                }),
+        );
+
+        mocks.toggle!.click();
+        await flushMicrotasks();
+        // Second ingest starts before the 1.5 s check timer aborts the in-flight plan.
+        state.ingestController = new AbortController();
+        rejectFrame!(new Error("stale batch decode failure"));
+        await flushMicrotasks();
+
+        expect(mocks.notify.mock.calls.filter((call) => call[0].messageKey === "gpsSpoof.error")).toHaveLength(0);
+
+        // Once the second ingest clears, the rescheduled check retries cleanly.
+        state.ingestController = null;
+        vi.advanceTimersByTime(1600);
+        await flushMicrotasks();
+        expect(mocks.notify).toHaveBeenCalledWith(
+            expect.objectContaining({ messageKey: "gpsSpoof.done", messageParams: { placed: 0, left: 1 } }),
+        );
+    });
 });

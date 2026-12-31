@@ -172,14 +172,19 @@ function linkTrips(
     links: Map<Trip, TripSpoofLink>,
 ): void {
     // Any other missing route is an ordinary gap, which the map leaves open.
-    const isSpoofed =
-        between.some(isTripFullySpoofed) ||
-        tripGpsSpoofInfo(from)?.spans.some((span) => span.kind === "end") ||
-        tripGpsSpoofInfo(to)?.spans.some((span) => span.kind === "start");
+    const fromEndSpoofed = tripGpsSpoofInfo(from)?.spans.some((span) => span.kind === "end") === true;
+    const toStartSpoofed = tripGpsSpoofInfo(to)?.spans.some((span) => span.kind === "start") === true;
+    const isSpoofed = between.some(isTripFullySpoofed) || fromEndSpoofed || toStartSpoofed;
     if (!isSpoofed) return;
     const drivingSec = (trip: Trip, start: number, end: number) => (trip.isParking ? 0 : Math.max(0, end - start));
-    const afterSec = drivingSec(from, lastFix.unixSeconds, from.endUtc);
-    const beforeSec = drivingSec(to, to.startUtc, firstFix.unixSeconds);
+    // 1 Hz dashcams stamp their last fix 1 s before clip end (or first fix 1 s
+    // after start); without an edge spoof span, <= 2 s is cadence, not driving.
+    const edgeDrivingSec = (trip: Trip, start: number, end: number, isSpoofedEdge: boolean) => {
+        const sec = drivingSec(trip, start, end);
+        return !isSpoofedEdge && sec <= 2 ? 0 : sec;
+    };
+    const afterSec = edgeDrivingSec(from, lastFix.unixSeconds, from.endUtc, fromEndSpoofed);
+    const beforeSec = edgeDrivingSec(to, to.startUtc, firstFix.unixSeconds, toStartSpoofed);
     const betweenSec = between.map((trip) => drivingSec(trip, trip.startUtc, trip.endUtc));
     const totalSec = betweenSec.reduce((sum, seconds) => sum + seconds, afterSec + beforeSec);
     const meters = haversineMeters(lastFix.lat, lastFix.lon, firstFix.lat, firstFix.lon);

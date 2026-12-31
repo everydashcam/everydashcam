@@ -4,7 +4,13 @@
 // GPS. Derived from the trip on demand; nothing here changes the trip.
 
 import { haversineMeters } from "./coordinates.js";
-import { activeGpsSpoofRepair, gpsSpoofStateVersion, spoofedStretches, type GpsSpoofRepair } from "./gps-spoof.js";
+import {
+    activeGpsSpoofRepair,
+    gpsSpoofStateVersion,
+    isUnplacedSpoofedClock,
+    spoofedStretches,
+    type GpsSpoofRepair,
+} from "./gps-spoof.js";
 import { isValidGpsFix, recordsHaveGps } from "./parser.js";
 import type { GpsRecord } from "./parsers/types.js";
 import { tripAllCandidates, type Trip } from "./trips.js";
@@ -118,11 +124,7 @@ function computeInfo(trip: Trip): TripSpoofInfo | null {
     const all = tripAllCandidates(trip);
     const marked = all.filter((candidate) => candidate.gpsSpoof !== undefined);
     if (marked.length === 0) return null;
-    const hasSpoofedClock =
-        all.length > 0 &&
-        all.every(
-            (candidate) => candidate.gpsSpoof !== undefined && candidate.startUtc > candidate.gpsSpoof.cutoffUnix,
-        );
+    const hasSpoofedClock = all.length > 0 && all.every((candidate) => isUnplacedSpoofedClock(candidate));
     const hasGps = recordsHaveGps(trip.records);
     // Without a real time axis (unplaced spoofed clock), footage intervals live
     // in the fake year and must not be mixed with real GPS fixes (e.g. manual GPX).
