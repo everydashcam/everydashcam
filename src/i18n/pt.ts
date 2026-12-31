@@ -211,7 +211,7 @@ export const ptDict = {
     "gpxAssign.tripLabel": "Viagem para {name}",
     "gpxAssign.unassigned": "Não adicionar",
     "gpxAssign.alreadyHasGps": "já tem GPS",
-    "gpxAssign.replaceManualTrack": "substituir o GPX associado",
+    "gpxAssign.replaceManualTrack": "substituir o GPX vinculado",
     "gpxAssign.timeMatches": "horário coincide",
     "gpxAssign.timeMismatch": "os intervalos não se sobrepõem",
     "gpxAssign.timeUncertain": "horário incerto",

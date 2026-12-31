@@ -221,7 +221,7 @@ export const jaDict = {
     "gpxAssign.tripLabel": "{name} の走行",
     "gpxAssign.unassigned": "追加しない",
     "gpxAssign.alreadyHasGps": "GPS あり",
-    "gpxAssign.replaceManualTrack": "割り当てた GPX を置き換える",
+    "gpxAssign.replaceManualTrack": "関連付けた GPX を置き換える",
     "gpxAssign.timeMatches": "時刻が一致",
     "gpxAssign.timeMismatch": "時刻が重ならない",
     "gpxAssign.timeUncertain": "時刻が不確か",
