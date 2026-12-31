@@ -19,9 +19,7 @@ import { findLooseGpxFiles, type ParsedLooseGpx } from "./loose-gpx.js";
 const XML_GPX = `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"></gpx>`;
 // Real DDPai NMEA log: the camera names it .gpx, but it is plain text.
-function ddpaiFixture(): Buffer<ArrayBuffer> {
-    return readFileSync(new URL("../parsers/__fixtures__/ddpai-gps/valid.gpx", import.meta.url));
-}
+const DDPAI_NMEA_GPX = readFileSync(new URL("../parsers/__fixtures__/ddpai-gps/valid.gpx", import.meta.url));
 
 function encodeUtf8(text: string): Uint8Array {
     return new TextEncoder().encode(text);
@@ -120,7 +118,7 @@ describe("findLooseGpxFiles", () => {
     it("admits only unknown .gpx files after authoritative classifier paths", async () => {
         const loose = classified("route.gpx", "unknown", XML_GPX);
         const exact = classified("clip.gpx", "sidecar", XML_GPX);
-        const modelSpecific = classified("DDPAI.gpx", "sidecar", ddpaiFixture());
+        const modelSpecific = classified("DDPAI.gpx", "sidecar", DDPAI_NMEA_GPX);
         modelSpecific.sidecarId = "ddpai-gpx";
         const notes = classified("notes.txt", "unknown", XML_GPX);
         expect(await findLooseGpxFiles([loose, exact, modelSpecific, notes])).toEqual([loose]);
@@ -128,7 +126,7 @@ describe("findLooseGpxFiles", () => {
 
     it("drops unpaired camera logs and empty files that only share the .gpx extension", async () => {
         const loose = classified("route.gpx", "unknown", XML_GPX);
-        const unpairedDdpai = classified("20261006214554_0060.gpx", "unknown", ddpaiFixture());
+        const unpairedDdpai = classified("20261006214554_0060.gpx", "unknown", DDPAI_NMEA_GPX);
         const empty = classified("empty.gpx", "unknown");
         expect(await findLooseGpxFiles([unpairedDdpai, loose, empty])).toEqual([loose]);
     });

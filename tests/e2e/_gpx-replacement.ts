@@ -67,6 +67,7 @@ export async function verifyGpxReplacement(page: Page, sampleDir = SAMPLE_NOGPS)
     await expect.poll(gpsOffset).toBe(0.5);
 
     await input.setInputFiles(gpx("no-fix.gpx", [0], 0));
+    await expect(modal).toBeVisible();
     await expect(destination).toBeDisabled();
     await expect(apply).toBeDisabled();
     await page.locator("#gpx-assignment-skip").click();
@@ -74,6 +75,7 @@ export async function verifyGpxReplacement(page: Page, sampleDir = SAMPLE_NOGPS)
     await expect.poll(tripLatitudes).toEqual(existingPoints);
 
     await input.setInputFiles(gpx("right-route.gpx", replacementPoints));
+    await expect(modal).toBeVisible();
     await select.selectOption({ index: 1 });
     await expect(apply).toHaveText("Apply changes");
     await apply.click();
@@ -81,6 +83,7 @@ export async function verifyGpxReplacement(page: Page, sampleDir = SAMPLE_NOGPS)
     await expect.poll(tripLatitudes).toEqual(replacementPoints);
     await waitForMetadata(page);
     await expect.poll(gpsOffset).toBe(0);
+    await expect(page.locator("#gps-sync-pill")).not.toHaveClass(/is-shifted/);
 
     await openExport(page);
     await page.locator('.export-panel__seg-btn[data-mode="gpx"]').click();
