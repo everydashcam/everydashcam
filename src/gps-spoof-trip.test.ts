@@ -277,6 +277,27 @@ describe("tripGpsSpoofInfo", () => {
         ]);
     });
 
+    it("keeps a spoof span on a directory-log clip whose real fixes are timeAssociation records", () => {
+        const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
+        // Real filename, first 20 s of real timeAssociation GPS from a directory log,
+        // then spoofing hits at the tail (spoofed createdUtc on close, no tail fixes bound).
+        const dirClip = clip({ name: "A2.MP4", startUtc: at(60), seconds: realSeconds(at(60), 20) });
+        for (const record of dirClip.records) {
+            record.timeAssociation = { sourcePath: "GPSData000001.txt", extractorId: "70mai-gps" };
+        }
+        dirClip.createdUtc = new Date((SPOOF_T0 + 60) * 1000);
+        const b1 = clip({ name: "A3.MP4", startUtc: at(120), seconds: realSeconds(at(120)) });
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        markGpsSpoofCandidates([a1, dirClip, b1], reportedTime);
+        placeGpsSpoofCandidates([a1, dirClip, b1]);
+        const [trip] = groupTrips([a1, dirClip, b1]);
+
+        const info = tripGpsSpoofInfo(trip!)!;
+        expect(info.spans.map((span) => [span.kind, span.startUnix, span.endUnix])).toEqual([
+            ["middle", at(79), at(120)],
+        ]);
+    });
+
     it("invalidates its cache when repair state or candidate spoof marks change in place", () => {
         const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: [] });
         const [trip] = groupTrips([s1]);

@@ -232,4 +232,68 @@ describe("trip map search", () => {
         expect(tripMapFactsFor(1).inMapArea).toBe(false);
         expect(tripMapAreaCount()).toBe(2);
     });
+
+    it("emits a search update when a regroup reorders trips without changing cached track IDs", async () => {
+        const east = buildTrip(
+            "east-reorder.mp4",
+            driveThrough([
+                [0, 0],
+                [1000, 0],
+            ]),
+        );
+        const west = buildTrip(
+            "west-reorder.mp4",
+            driveThrough([
+                [500, 50000],
+                [1500, 50000],
+            ]),
+        );
+        state.trips = [east, west];
+        syncTripMapLibrary(state.trips);
+        await settle();
+
+        setTripMapFrame(areaAround(0, 0, 2000));
+        await settle();
+        expect(tripMapFactsFor(0).inMapArea).toBe(true);
+        expect(tripMapFactsFor(1).inMapArea).toBe(false);
+
+        const notifications: number[] = [];
+        const unsubscribe = subscribeTripMapSearch(() => {
+            notifications.push(tripMapFactsFor(0).inMapArea ? 0 : 1);
+        });
+        try {
+            // Reorder the exact same Trip objects (preserving cached TripMapEntry IDs).
+            state.trips = [west, east];
+            syncTripMapLibrary(state.trips);
+            refreshTripMapSearch();
+            await settle();
+            expect(tripMapFactsFor(0).inMapArea).toBe(false);
+            expect(tripMapFactsFor(1).inMapArea).toBe(true);
+            expect(notifications).toEqual([1]);
+
+            // Same reorder check with an active place filter.
+            setTripMapFrame(null);
+            setTripMapPlace(circleAt(500, 0, 50));
+            await settle();
+            expect(tripMapFactsFor(0).passesPlace).toBe(false);
+            expect(tripMapFactsFor(1).passesPlace).toBe(true);
+            const placeNotifications: number[] = [];
+            const unsubPlace = subscribeTripMapSearch(() => {
+                placeNotifications.push(tripMapFactsFor(0).passesPlace ? 0 : 1);
+            });
+            try {
+                state.trips = [east, west];
+                syncTripMapLibrary(state.trips);
+                refreshTripMapSearch();
+                await settle();
+                expect(tripMapFactsFor(0).passesPlace).toBe(true);
+                expect(tripMapFactsFor(1).passesPlace).toBe(false);
+                expect(placeNotifications).toEqual([0]);
+            } finally {
+                unsubPlace();
+            }
+        } finally {
+            unsubscribe();
+        }
+    });
 });

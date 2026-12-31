@@ -918,11 +918,14 @@ function gapDataHasFeatures(data: GapData): boolean {
     return data.features.some((feature) => feature.geometry.coordinates.length > 0);
 }
 
-/** The dotted joins of the trips in the scope and the parking stops between them. */
-function gapData(): GapData {
+/** The dotted joins of the trips in the scope and the parking stops between them,
+ *  plus a geometry-only signature independent of place-filter emphasis splitting. */
+function gapData(): { data: GapData; geometryKey: string } {
     const entries = tripMapEntries();
     const links = spoofLinks(state.trips);
     const placeIds = tripMapPlace() ? tripMapPlaceIds() : null;
+    const allLines: LngLatLine[] = [];
+    const allStops: [number, number][] = [];
     const baseLines: LngLatLine[] = [];
     const matchedLines: LngLatLine[] = [];
     const baseStops: [number, number][] = [];
@@ -934,8 +937,13 @@ function gapData(): GapData {
         const isMatched = Boolean(placeIds && entry && placeIds.has(entry.id));
         const link = links.get(trip);
         const joins = estimatedJoins(trip, entry?.track ?? null, link);
+        allLines.push(...joins);
         (isMatched ? matchedLines : baseLines).push(...joins);
-        if (link?.stop) (isMatched ? matchedStops : baseStops).push(toLngLat(link.stop));
+        if (link?.stop) {
+            const stop = toLngLat(link.stop);
+            allStops.push(stop);
+            (isMatched ? matchedStops : baseStops).push(stop);
+        }
     }
     const features: GapData["features"] = [];
     if (baseLines.length > 0) {
@@ -966,7 +974,10 @@ function gapData(): GapData {
             geometry: { type: "MultiPoint", coordinates: matchedStops },
         });
     }
-    return { type: "FeatureCollection", features };
+    return {
+        data: { type: "FeatureCollection", features },
+        geometryKey: allLines.length > 0 || allStops.length > 0 ? JSON.stringify([allLines, allStops]) : "",
+    };
 }
 
 /** A dotted line, so an estimated join never reads as a recorded route. Both
@@ -1096,10 +1107,10 @@ function addLayers(current: TripMapView): void {
     const backdropColor = map.getLayersOrder().length > 0 ? viewerMapColors().background : null;
     const colors = themeColors();
     const initialGaps = gapData();
-    current.hasGaps = gapDataHasFeatures(initialGaps);
-    current.gapKey = current.hasGaps ? gapDataKey(initialGaps) : "";
-    current.gapGeometryKey = current.hasGaps ? gapGeometryKey(initialGaps) : "";
-    map.addSource(GAP_SOURCE_ID, { type: "geojson", data: initialGaps });
+    current.hasGaps = gapDataHasFeatures(initialGaps.data);
+    current.gapKey = current.hasGaps ? gapDataKey(initialGaps.data) : "";
+    current.gapGeometryKey = initialGaps.geometryKey;
+    map.addSource(GAP_SOURCE_ID, { type: "geojson", data: initialGaps.data });
     addDottedLayers(
         map,
         GAP_SOURCE_ID,
@@ -1240,24 +1251,19 @@ function applyEmphasis(current: TripMapView): void {
     );
 }
 
-function gapDataKey(data: ReturnType<typeof gapData>): string {
+function gapDataKey(data: GapData): string {
     return JSON.stringify(data.features.map((feature) => [feature.properties.matched, feature.geometry]));
-}
-
-function gapGeometryKey(data: ReturnType<typeof gapData>): string {
-    return JSON.stringify(data.features.map((feature) => feature.geometry));
 }
 
 function syncGapOverlay(current: TripMapView): boolean {
     if (!current.isStyleReady) return false;
-    const data = gapData();
+    const { data, geometryKey } = gapData();
     const hasGaps = gapDataHasFeatures(data);
     const nextKey = hasGaps ? gapDataKey(data) : "";
     if (nextKey === current.gapKey) return false;
-    const nextGeometryKey = hasGaps ? gapGeometryKey(data) : "";
-    const geometryChanged = nextGeometryKey !== current.gapGeometryKey;
+    const geometryChanged = geometryKey !== current.gapGeometryKey;
     current.gapKey = nextKey;
-    current.gapGeometryKey = nextGeometryKey;
+    current.gapGeometryKey = geometryKey;
     current.hasGaps = hasGaps;
     current.map.getSource<GeoJSONSource>(GAP_SOURCE_ID)?.setData(data);
     return geometryChanged;

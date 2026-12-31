@@ -331,6 +331,22 @@ describe("repair marks", () => {
         });
         rederiveStartUtcForCandidates([exhaustedHolePlus1sTails], () => new Date(SPOOF_T0 * 1000));
         expect(exhaustedHolePlus1sTails.startUtc).toBe(REAL_T0);
+
+        // Two internal holes (20 s then 5 s) with backward-ordered non-opening runs (4 s before 19 s):
+        // best-fit decreasing places both runs into internal holes instead of subtracting 19 s from leadSec.
+        const bestFitInternalHoles = clip({
+            name: "R13.MP4",
+            startUtc: SPOOF_T0,
+            seconds: [
+                ...realSeconds(REAL_T0 + 15, 5), // [15..19], followed by 20 s internal hole [20..39]
+                ...spoofSeconds(SPOOF_T0 + 400, 4), // appears first in sorted runs
+                ...realSeconds(REAL_T0 + 40, 5), // [40..44], followed by 5 s internal hole [45..49]
+                ...spoofSeconds(SPOOF_T0 + 500, 19), // appears second in sorted runs
+                ...realSeconds(REAL_T0 + 50, 10), // [50..59]
+            ],
+        });
+        rederiveStartUtcForCandidates([bestFitInternalHoles], () => new Date(SPOOF_T0 * 1000));
+        expect(bestFitInternalHoles.startUtc).toBe(REAL_T0);
     });
 
     it("detects and ignores a spoofed embeddedStartUtcHint when real filename or GPS exists", () => {

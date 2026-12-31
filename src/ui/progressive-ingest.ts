@@ -1259,17 +1259,13 @@ function refreshTripsAfterRecordingRead(tripIndices: readonly number[]): void {
  */
 function refreshRecordingTrips(tripIndices: readonly number[]): void {
     const association = recordingAssociation();
+    const anchorPool = candidatePool ?? state.trips.flatMap(tripAllCandidates);
     for (const tripIdx of tripIndices) {
         const trip = state.trips[tripIdx];
         if (!trip) continue;
         const candidates = tripAllCandidates(trip);
         if (state.gpsLog) attachRecordsToCandidates(state.gpsLog, candidates, association);
-        rederiveStartUtcForCandidates(
-            candidates,
-            classifyFilenameTime,
-            classifyFilenameClockTimelapse,
-            candidatePool ?? undefined,
-        );
+        rederiveStartUtcForCandidates(candidates, classifyFilenameTime, classifyFilenameClockTimelapse, anchorPool);
         recordingAccel.merge(candidates);
         for (const frame of trip.frames) finalizeFrameTiming(frame);
         refreshRecordingTrip(tripIdx);

@@ -133,14 +133,26 @@ function update(isFromLibrary = false): void {
     recompute();
     state.tripFilters.place = place !== null;
     state.tripFilters.mapArea = areaIds !== null;
-    const passKey = [...passesById].map(([id, passes]) => `${id}:${passes.map((pass) => pass.unixSeconds).join(",")}`);
+    const entries = tripMapEntries();
+    const passKey = place
+        ? entries.flatMap((entry, index) => {
+              const passes = entry ? passesById.get(entry.id) : undefined;
+              return passes ? [`${index}:${entry!.id}:${passes.map((pass) => pass.unixSeconds).join(",")}`] : [];
+          })
+        : [];
+    const areaKey = areaIds
+        ? entries.flatMap((entry, index) => (entry && areaIds!.has(entry.id) ? [`${index}:${entry.id}`] : []))
+        : [];
     const linkKey = areaLinkTrips
         ? state.trips.flatMap((trip, index) => (areaLinkTrips!.has(trip) ? [index] : [])).join(",")
         : "-";
-    const key = `${place ? passKey.join(";") : "-"}|${areaIds ? [...areaIds].join(",") : "-"}|${linkKey}`;
+    const key = `${place ? passKey.join(";") : "-"}|${areaIds ? areaKey.join(",") : "-"}|${linkKey}`;
     const isChanged = key !== resultKey;
     resultKey = key;
-    if (!isChanged || isEmitQueued) return;
+    // A deferred library emit means `resultKey` already moved ahead of listeners;
+    // an explicit non-library update must flush it immediately rather than skipping.
+    const hasPendingLibraryEmit = !isFromLibrary && libraryEmitTimer !== null;
+    if ((!isChanged && !hasPendingLibraryEmit) || isEmitQueued) return;
     if (!isFromLibrary) {
         if (libraryEmitTimer !== null) clearTimeout(libraryEmitTimer);
         libraryEmitTimer = null;

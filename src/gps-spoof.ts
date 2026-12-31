@@ -166,14 +166,19 @@ export function nonSpoofedLocalTime(time: Date | null, cutoffUnix: number): Date
 }
 
 /** Mirrors firstSyncedRecord: own clock-synced records regardless of position fix state. */
-function syncedOwnRecords(candidate: Pick<VideoCandidate, "records">): GpsRecord[] {
-    return candidate.records.filter(
-        (record) =>
-            !record.timeUnsynced &&
-            !record.externalTrack &&
-            !record.timeAssociation &&
-            Number.isFinite(record.unixSeconds),
+function isSyncedOwnRecord(record: GpsRecord): boolean {
+    return (
+        !record.timeUnsynced && !record.externalTrack && !record.timeAssociation && Number.isFinite(record.unixSeconds)
     );
+}
+
+function syncedOwnRecords(candidate: Pick<VideoCandidate, "records">): GpsRecord[] {
+    return candidate.records.filter(isSyncedOwnRecord);
+}
+
+/** Whether the recording carries any own clock-synced GPS records (excluding directory-log and manual tracks). */
+export function hasSyncedOwnRecords(candidate: Pick<VideoCandidate, "records">): boolean {
+    return candidate.records.some(isSyncedOwnRecord);
 }
 
 interface SpoofRun {
@@ -599,14 +604,26 @@ function recoverSpoofedStartUtc(candidate: VideoCandidate): number | null {
         const gap = real[i]!.unixSeconds - real[i - 1]!.unixSeconds;
         if (gap > MIN_REAL_HOLE_SEC) internalHoles.push(gap - 1);
     }
-    for (const run of runs) {
-        if (openingRuns.has(run)) continue;
-        const runSec = run.last - run.first + 1;
-        const holeIdx = internalHoles.findIndex((hole) => hole > 0 && hole + 1 >= runSec);
-        if (holeIdx >= 0) {
-            const remaining = internalHoles[holeIdx]! - runSec;
-            if (remaining > 0) internalHoles[holeIdx] = remaining;
-            else internalHoles.splice(holeIdx, 1);
+    // Match non-opening runs by best-fit decreasing so backward-jumped run order
+    // cannot waste a wide internal hole on a short run and starve a longer one.
+    const nonOpeningRuns = runs
+        .filter((run) => !openingRuns.has(run))
+        .map((run) => run.last - run.first + 1)
+        .sort((a, b) => b - a);
+    for (const runSec of nonOpeningRuns) {
+        let bestIdx = -1;
+        let bestHole = Number.POSITIVE_INFINITY;
+        for (let i = 0; i < internalHoles.length; i++) {
+            const hole = internalHoles[i]!;
+            if (hole > 0 && hole + 1 >= runSec && hole < bestHole) {
+                bestHole = hole;
+                bestIdx = i;
+            }
+        }
+        if (bestIdx >= 0) {
+            const remaining = internalHoles[bestIdx]! - runSec;
+            if (remaining > 0) internalHoles[bestIdx] = remaining;
+            else internalHoles.splice(bestIdx, 1);
             continue;
         }
         leadSec -= runSec;

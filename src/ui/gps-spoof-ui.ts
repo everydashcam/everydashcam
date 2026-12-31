@@ -62,11 +62,18 @@ let toggleController: AbortController | null = null;
 
 const detected = new WeakMap<
     VideoCandidate,
-    { records: GpsRecord[]; createdUtcMs: number | null; embeddedStartUtcHint: number | null; maxClockSec: number }
+    {
+        records: GpsRecord[];
+        recordCount: number;
+        createdUtcMs: number | null;
+        embeddedStartUtcHint: number | null;
+        maxClockSec: number;
+    }
 >();
 
 function isSpoofedCandidate(candidate: VideoCandidate, cutoffUnix: number): boolean {
     if (candidate.gpsSpoof) return true;
+    const recordCount = candidate.records.length;
     const createdUtcMs = candidate.createdUtc?.getTime() ?? null;
     const embeddedStartUtcHint = candidate.embeddedStartUtcHint;
     const cached = detected.get(candidate);
@@ -77,13 +84,20 @@ function isSpoofedCandidate(candidate: VideoCandidate, cutoffUnix: number): bool
     if (
         cached &&
         cached.records === candidate.records &&
+        cached.recordCount === recordCount &&
         cached.createdUtcMs === createdUtcMs &&
         cached.embeddedStartUtcHint === embeddedStartUtcHint
     ) {
         return cached.maxClockSec > cutoffUnix;
     }
     const maxClockSec = maxRecordedClockUnix(candidate, classifyFilenameTime(candidate));
-    detected.set(candidate, { records: candidate.records, createdUtcMs, embeddedStartUtcHint, maxClockSec });
+    detected.set(candidate, {
+        records: candidate.records,
+        recordCount,
+        createdUtcMs,
+        embeddedStartUtcHint,
+        maxClockSec,
+    });
     return maxClockSec > cutoffUnix;
 }
 

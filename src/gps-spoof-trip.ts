@@ -4,7 +4,13 @@
 // GPS. Derived from the trip on demand; nothing here changes the trip.
 
 import { haversineMeters } from "./coordinates.js";
-import { activeGpsSpoofRepair, gpsSpoofStateVersion, spoofedStretches, type GpsSpoofRepair } from "./gps-spoof.js";
+import {
+    activeGpsSpoofRepair,
+    gpsSpoofStateVersion,
+    hasSyncedOwnRecords,
+    spoofedStretches,
+    type GpsSpoofRepair,
+} from "./gps-spoof.js";
 import { isValidGpsFix, recordsHaveGps } from "./parser.js";
 import type { GpsRecord } from "./parsers/types.js";
 import { tripAllCandidates, type Trip, type VideoCandidate } from "./trips.js";
@@ -167,14 +173,13 @@ function spoofedIntervals(candidate: VideoCandidate, offsetSec: number): [number
     const stretches = spoofedStretches(candidate, mark.cutoffUnix, offsetSec);
     if (stretches.length > 0) return stretches;
     // No synced GPS of its own (e.g. spoofed container/filename/hint clock only,
-    // or a rear-only camera clip without GPS): the whole clip ran under spoofing.
+    // directory-log timeAssociation records only, or a rear-only camera clip):
+    // treat the clip span as potentially spoofed and let `computeInfo` carve out
+    // any real fixes present in `trip.records`.
     const duration = candidate.wallDurationSec ?? candidate.durationSec;
     if (duration <= 0) return [];
-    const hasSyncedOwnGps = candidate.records.some(
-        (record) => !record.externalTrack && !record.timeUnsynced && Number.isFinite(record.unixSeconds),
-    );
     const start = candidate.startUtc;
-    const isSpoofed = !hasSyncedOwnGps || start > mark.cutoffUnix || mark.isEstimated;
+    const isSpoofed = !hasSyncedOwnRecords(candidate) || start > mark.cutoffUnix || mark.isEstimated;
     return isSpoofed ? [[start, start + duration]] : [];
 }
 
