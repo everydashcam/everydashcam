@@ -9,7 +9,7 @@
 // place back into their trips. Turning it off restores the recordings' own
 // clocks.
 
-import { activeGpsSpoofRepair, hasSpoofedClock, setGpsSpoofRepair, spoofCutoffUnix } from "../gps-spoof.js";
+import { activeGpsSpoofRepair, maxRecordedClockUnix, setGpsSpoofRepair, spoofCutoffUnix } from "../gps-spoof.js";
 import {
     FRAME_SIGNATURE_HEIGHT,
     FRAME_SIGNATURE_WIDTH,
@@ -54,7 +54,7 @@ let plannedFor = "";
 
 const detected = new WeakMap<
     VideoCandidate,
-    { records: GpsRecord[]; createdUtcMs: number | null; cutoffUnix: number; isSpoofed: boolean }
+    { records: GpsRecord[]; createdUtcMs: number | null; maxClockSec: number }
 >();
 
 function isSpoofedCandidate(candidate: VideoCandidate, cutoffUnix: number): boolean {
@@ -62,17 +62,18 @@ function isSpoofedCandidate(candidate: VideoCandidate, cutoffUnix: number): bool
     const createdUtcMs = candidate.createdUtc?.getTime() ?? null;
     const cached = detected.get(candidate);
     // Records arrive later for deferred GPS (replacing the array) and createdUtc
-    // is populated in place once moov metadata finishes reading.
-    if (
-        cached &&
-        cached.records === candidate.records &&
-        cached.createdUtcMs === createdUtcMs &&
-        cached.cutoffUnix === cutoffUnix
-    )
-        return cached.isSpoofed;
-    const isSpoofed = hasSpoofedClock(candidate, classifyFilenameTime(candidate), cutoffUnix);
-    detected.set(candidate, { records: candidate.records, createdUtcMs, cutoffUnix, isSpoofed });
-    return isSpoofed;
+    // is populated in place once moov metadata finishes reading. Caching the
+    // highest clock reading keeps hits even as the live cutoff ticks forward.
+    if (cached && cached.records === candidate.records && cached.createdUtcMs === createdUtcMs) {
+        return cached.maxClockSec > cutoffUnix;
+    }
+    const maxClockSec = maxRecordedClockUnix(candidate, classifyFilenameTime(candidate));
+    detected.set(candidate, { records: candidate.records, createdUtcMs, maxClockSec });
+    return maxClockSec > cutoffUnix;
+}
+
+function isIngestBusy(): boolean {
+    return state.ingestController !== null || state.recordingAnalysisProgress !== null;
 }
 
 function spoofedCandidates(candidates: readonly VideoCandidate[]): VideoCandidate[] {
@@ -90,8 +91,14 @@ export function scheduleGpsSpoofCheck(): void {
 function runCheck(): void {
     checkTimer = null;
     // The prompt must not land while recordings or their moov/light GPS metadata
-    // are still being read in, and the planner would compete with that reading.
-    if (state.ingestController !== null || state.recordingAnalysisProgress !== null) {
+    // are still being read in, and any in-flight plan from an older batch must
+    // yield to the new ingest instead of committing stale placements over it.
+    if (isIngestBusy()) {
+        if (planning) {
+            planning.controller.abort();
+            planning = null;
+            syncToggle();
+        }
         scheduleGpsSpoofCheck();
         return;
     }
@@ -146,7 +153,7 @@ async function plan(): Promise<void> {
             continuity: continuitySession.continuity,
             signal: controller.signal,
         });
-        if (planning !== run || activeGpsSpoofRepair() !== repair) return;
+        if (planning !== run || activeGpsSpoofRepair() !== repair || isIngestBusy()) return;
         plannedFor = key;
         setGpsSpoofRepair({ cutoffUnix: repair.cutoffUnix, placements: result.placements });
         callbacks.rebuildTrips();
@@ -160,6 +167,9 @@ async function plan(): Promise<void> {
         });
     } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
+        // Record this candidate set as attempted so unrelated list renders do
+        // not spin in a retry loop; a new file, GPS read, or toggle retries.
+        if (planning === run) plannedFor = key;
         log.error("spoofed recordings could not be placed", error);
         notify({ severity: "error", messageKey: "gpsSpoof.error" });
     } finally {

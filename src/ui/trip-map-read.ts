@@ -68,18 +68,24 @@ function hasRoute(tripIndex: number): boolean {
     return Boolean(tripMapEntries()[tripIndex]?.track);
 }
 
+/** Whether any recording in `trip` still waits for (or is in) a heavy embedded GPS read. */
+export function hasUnreadTripGps(trip: Trip): boolean {
+    return unreadKeys(trip).length > 0 || isBeingRead(trip);
+}
+
 /** Splits the scope's trips without a route into those with an unread track and
- *  the rest. Trips the GPS spoofing repair places between their neighbours are
- *  on the map, and those it keeps off have their own note there (see
- *  syncTripMapStatus); both count as neither. */
+ *  the rest. Trips with unread heavy embedded GPS stay readable even when their
+ *  clock is spoofed (reading them may uncover real recovery fixes); settled
+ *  spoofed trips without real fixes have their own map note (syncTripMapStatus)
+ *  and trips placed between neighbours via spoofLinks already count as on-map. */
 export function untrackedTrips(): UntrackedTrips {
     const counts: UntrackedTrips = { withoutGps: 0, unread: 0 };
     const links = spoofLinks(state.trips);
     for (const index of tripMapScope()) {
         const trip = state.trips[index];
-        if (!trip || hasRoute(index) || isTripFullySpoofed(trip) || links.has(trip)) continue;
-        if (unreadKeys(trip).length > 0 || isBeingRead(trip)) counts.unread++;
-        else counts.withoutGps++;
+        if (!trip || hasRoute(index) || links.has(trip)) continue;
+        if (hasUnreadTripGps(trip)) counts.unread++;
+        else if (!isTripFullySpoofed(trip)) counts.withoutGps++;
     }
     return counts;
 }

@@ -197,7 +197,7 @@ function refreshEstimate(span: TripSpoofSpan, unixSeconds: number, cameraTzSec: 
     const ph = t("player.metrics.placeholder");
     dom.metrics.coords.textContent = ph;
     dom.metrics.distance.textContent = ph;
-    dom.metrics.time.textContent = `~${formatClock(displayClockDate(unixSeconds, cameraTzSec), { seconds: true })}`;
+    dom.metrics.time.textContent = `≈${formatClock(displayClockDate(unixSeconds, cameraTzSec), { seconds: true })}`;
 }
 
 // Last-written file name: the value changes once per clip, the caller asks at

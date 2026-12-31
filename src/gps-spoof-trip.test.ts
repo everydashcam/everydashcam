@@ -18,8 +18,8 @@ import {
     spoofCutoffUnix,
 } from "./gps-spoof.js";
 import { planGpsSpoofRepair, type FrameContinuity } from "./gps-spoof-plan.js";
-import { isTripFullySpoofed, spoofSpanAt, tripGpsSpoofInfo } from "./gps-spoof-trip.js";
-import { groupTrips, type VideoCandidate } from "./trips.js";
+import { isTripClockSpoofed, isTripFullySpoofed, spoofSpanAt, tripGpsSpoofInfo } from "./gps-spoof-trip.js";
+import { applyGpsSyncToTrip, groupTrips, type VideoCandidate } from "./trips.js";
 import { vendorFileKey } from "./vendor-file-key.js";
 
 const CUTOFF = spoofCutoffUnix(NOW_MS);
@@ -57,7 +57,14 @@ describe("tripGpsSpoofInfo", () => {
         expect(span.speedMs!).toBeCloseTo(SPEED_MS, 1);
         expect(info.continuations).toEqual([]);
         expect(spoofSpanAt(info, at(120))).toBe(span);
+        expect(spoofSpanAt(info, at(59)), "exact leading real fix stays real").toBeNull();
+        expect(spoofSpanAt(info, at(180)), "exact trailing real fix stays real").toBeNull();
         expect(spoofSpanAt(info, at(30))).toBeNull();
+
+        applyGpsSyncToTrip(trip!, 10, false);
+        const shifted = tripGpsSpoofInfo(trip!)!;
+        expect(shifted).not.toBe(info);
+        expect([shifted.spans[0]!.startUnix, shifted.spans[0]!.endUnix]).toEqual([at(69), at(190)]);
     });
 
     it("estimates across clips without any fix around the spoofed one", async () => {
@@ -134,14 +141,18 @@ describe("tripGpsSpoofInfo", () => {
         expect(info.spans.map((span) => [span.kind, span.startUnix, span.endUnix])).toEqual([[kind, at(from), at(to)]]);
     });
 
-    it("marks a trip without any real fix as fully spoofed", async () => {
+    it("distinguishes fake-dated spoofed trips from real-dated trips without real fixes", async () => {
         const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
         const s2 = clip({ name: "S2.MP4", startUtc: SPOOF_T0 + 60, seconds: spoofSeconds(SPOOF_T0 + 60) });
-        const trips = await repairedTrips([s1, s2], []);
+        const realDated = clip({ name: "D1.MP4", startUtc: at(0), seconds: spoofSeconds(SPOOF_T0 + 3600) });
+        const trips = await repairedTrips([realDated, s1, s2], []);
 
-        expect(trips).toHaveLength(1);
+        expect(trips).toHaveLength(2);
         expect(isTripFullySpoofed(trips[0]!)).toBe(true);
-        expect(trips[0]!.records).toEqual([]);
+        expect(isTripClockSpoofed(trips[0]!), "real filename keeps its date").toBe(false);
+        expect(isTripFullySpoofed(trips[1]!)).toBe(true);
+        expect(isTripClockSpoofed(trips[1]!), "unplaced spoofed clock hides fake date").toBe(true);
+        expect(trips[1]!.records).toEqual([]);
     });
 
     it("says nothing about a trip without spoofed recordings", () => {

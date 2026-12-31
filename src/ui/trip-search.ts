@@ -3,7 +3,7 @@
 // in the UI language ("31 oct", "31.10.2026", "2026-10-31", "saturday").
 
 import { getDateLocale, t } from "../i18n/index.js";
-import { isTripFullySpoofed } from "../gps-spoof-trip.js";
+import { isTripClockSpoofed } from "../gps-spoof-trip.js";
 import type { TripMetaAnnotation } from "../persist/types.js";
 import { normalizeSearchText } from "../trip-filters.js";
 import { displayClockDate, tripAllCandidates } from "../trips.js";
@@ -24,7 +24,7 @@ const SEARCH_DATE_FORMATS: readonly Intl.DateTimeFormatOptions[] = [
 /** The normalized search text for one trip (see matchesTripSearch). */
 export function tripSearchText(trip: Trip, meta?: Pick<TripMetaAnnotation, "name" | "note"> | null): string {
     const locale = getDateLocale();
-    const isLost = isTripFullySpoofed(trip);
+    const isLost = isTripClockSpoofed(trip);
     const start = displayClockDate(trip.startUtc, trip.cameraTzSec);
     const parts = [
         meta?.name,

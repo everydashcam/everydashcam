@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { NOW_MS, REAL_T0, clip, realPosition, realSeconds, spoofSeconds, SPOOF_T0 } from "../__fixtures__/gps-spoof.js";
 import { _resetForTests, markGpsSpoofCandidates, setGpsSpoofRepair, spoofCutoffUnix } from "../gps-spoof.js";
-import { groupTrips, type Trip, type VideoCandidate } from "../trips.js";
+import { applyGpsSyncToTrip, groupTrips, type Trip, type VideoCandidate } from "../trips.js";
 import { spoofLinks } from "./spoof-links.js";
 import { worldToLat, worldToLon } from "./world.js";
 
@@ -129,6 +129,11 @@ describe("spoofLinks", () => {
         trips[0] = replacement;
         const second = spoofLinks(trips);
         expect(second).not.toBe(first);
+
+        // Mutating a trip's records in place (applyGpsSyncToTrip) also invalidates the cache.
+        applyGpsSyncToTrip(trips[0]!, 30, false);
+        const third = spoofLinks(trips);
+        expect(third).not.toBe(second);
     });
 
     it("finds nothing while the repair is off", () => {

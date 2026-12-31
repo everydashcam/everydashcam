@@ -33,8 +33,10 @@ describe("trackGaps", () => {
         ]).map((fix) => ({ ...fix, unixSeconds: fix.unixSeconds - START_SEC + resumeSec }));
         const gaps = trackGaps(trackFromFixes([...first, ...second]));
         expect(gaps).toHaveLength(1);
-        expect(eastForLon(worldToLon(gaps[0]![0].x))).toBeCloseTo(1000, 1);
-        expect(eastForLon(worldToLon(gaps[0]![1].x))).toBeCloseTo(9000, 1);
+        expect(eastForLon(worldToLon(gaps[0]!.from.x))).toBeCloseTo(1000, 1);
+        expect(eastForLon(worldToLon(gaps[0]!.to.x))).toBeCloseTo(9000, 1);
+        expect(gaps[0]!.fromUnix).toBe(first.at(-1)!.unixSeconds);
+        expect(gaps[0]!.toUnix).toBe(resumeSec);
     });
 });
 

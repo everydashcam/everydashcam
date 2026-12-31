@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { attachRecordsToCandidates } from "../../../gps-association.js";
 import { _resetForTests, setGpsSpoofRepair, spoofCutoffUnix } from "../../../gps-spoof.js";
 import { planGpsSpoofRepair } from "../../../gps-spoof-plan.js";
-import { tripGpsSpoofInfo } from "../../../gps-spoof-trip.js";
+import { isTripClockSpoofed, isTripFullySpoofed, tripGpsSpoofInfo } from "../../../gps-spoof-trip.js";
 import { mergeIntoGpsLog } from "../../../parser.js";
 import { spoofLinks } from "../../../trip-map/spoof-links.js";
 import { worldToLon } from "../../../trip-map/world.js";
@@ -103,6 +103,8 @@ describe("real VIOFO drive through GPS spoofing", () => {
         const [otherDay, drive] = groupTrips(candidates);
         // Its container time is spoofed as well: only the name kept the real one.
         expect(otherDay!.startUtc).toBe(unix("2026-09-15T10:00:00"));
+        expect(isTripFullySpoofed(otherDay!)).toBe(true);
+        expect(isTripClockSpoofed(otherDay!), "real filename keeps Sep 15 in the dated list").toBe(false);
         expect([drive!.startUtc, drive!.endUtc]).toEqual([unix("2026-10-20T10:00:00"), unix("2026-10-20T10:05:00")]);
 
         const spans = tripGpsSpoofInfo(drive!)!.spans;
@@ -138,6 +140,8 @@ describe("real VIOFO parking stop inside GPS spoofing", () => {
         const { candidates, trips } = await repairedTrips();
         expect(tripNames(candidates)).toEqual([[LAST_FIX, DRIVE_END], [PARKED], [NEXT_DRIVE, FIRST_FIX]]);
         expect(trips.map((trip) => trip.isParking)).toEqual([false, true, false]);
+        expect(isTripFullySpoofed(trips[1]!)).toBe(true);
+        expect(isTripClockSpoofed(trips[1]!), "parking stop keeps its real Oct 21 clock").toBe(false);
         expect(trips.map((trip) => tripGpsSpoofInfo(trip)!.spans.map((span) => span.kind))).toEqual([
             ["end"],
             [],

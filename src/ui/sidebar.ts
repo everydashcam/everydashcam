@@ -13,7 +13,7 @@ import { subscribeClockCorrectionChange } from "../clock-correction-pref.js";
 import type { Channel } from "../parsers/types.js";
 import type { Trip, VideoCandidate } from "../trips.js";
 import { displayClockDate, frameChannels, tripAllCandidates, tripNeedsRecordingMetadata } from "../trips.js";
-import { isTripFullySpoofed } from "../gps-spoof-trip.js";
+import { isTripClockSpoofed } from "../gps-spoof-trip.js";
 import { scheduleGpsSpoofCheck } from "./gps-spoof-ui.js";
 
 import { formatDateTime, formatMonthYear, subscribeDateFormatChange } from "./date-format.js";
@@ -229,9 +229,9 @@ export function renderTrips(): void {
     const scope = entries.filter((entry) => matchesTripFilters(entry.facts, listFilters));
     setTripMapScope(scope.map((entry) => entry.idx));
     let displayed = entries.filter((entry) => matchesTripFilters(entry.facts, state.tripFilters));
-    // With the GPS spoofing repair on, a trip without any real fix has no date
-    // or place to sort it by: it gets its own section after everything else.
-    const isLostTrip = (entry: { trip: Trip }) => isTripFullySpoofed(entry.trip);
+    // With the GPS spoofing repair on, a trip whose clock is still spoofed has
+    // no real date to sort it by: it gets its own section after everything else.
+    const isLostTrip = (entry: { trip: Trip }) => isTripClockSpoofed(entry.trip);
     const lostTrips = displayed.filter(isLostTrip).sort((a, b) => a.trip.startUtc - b.trip.startUtc);
     if (displayed.length > 0) {
         dom.list.appendChild(buildSummaryItem(displayed.map((entry) => entry.trip)));
@@ -791,9 +791,9 @@ function buildTripCard(trip: Trip, tripIdx: number, dayKey: string | null): HTML
     title.className = "trip-title";
     // Custom name replaces the generated title; the generated one (date/time)
     // moves to the tooltip so it stays discoverable.
-    // A trip the GPS spoofing repair left without any real fix has only the
-    // spoofer's date; the title says so instead of showing it.
-    const isLost = isTripFullySpoofed(trip);
+    // A trip whose clock is still spoofed has only the spoofer's date; the
+    // title says so instead of showing a fake future date.
+    const isLost = isTripClockSpoofed(trip);
     const generatedTitle = isLost
         ? t("trip.gpsSpoofed.title")
         : provisional
@@ -1165,7 +1165,7 @@ function buildEstimatedClipTime(candidate: VideoCandidate, trip: Trip): HTMLElem
     });
     const estimate = textSpan(
         "file-spoof-time__estimate",
-        `~${formatDateTime(displayClockDate(candidate.startUtc, trip.cameraTzSec), { year: true })}`,
+        `≈${formatDateTime(displayClockDate(candidate.startUtc, trip.cameraTzSec), { year: true })}`,
     );
     estimate.title = t("trip.gpsSpoofed.estimatedTime");
     line.append(reported, " ", estimate);

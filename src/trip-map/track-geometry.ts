@@ -47,11 +47,22 @@ export function vertexCount(track: TripMapTrack): number {
     return track.times.length;
 }
 
-/** The ends of every gap the track leaves open, in world coordinates. */
-export function trackGaps(track: TripMapTrack): [from: { x: number; y: number }, to: { x: number; y: number }][] {
+export interface TrackGap {
+    from: { x: number; y: number };
+    to: { x: number; y: number };
+    fromUnix: number;
+    toUnix: number;
+}
+
+/** The ends and timestamps of every gap the track leaves open, in world coordinates. */
+export function trackGaps(track: TripMapTrack): TrackGap[] {
     const vertex = (index: number) => ({ x: track.points[index * 2]!, y: track.points[index * 2 + 1]! });
-    const gaps: ReturnType<typeof trackGaps> = [];
-    for (let i = 0; i < track.breaks.length; i++) if (track.breaks[i] === 1) gaps.push([vertex(i), vertex(i + 1)]);
+    const gaps: TrackGap[] = [];
+    for (let i = 0; i < track.breaks.length; i++) {
+        if (track.breaks[i] === 1) {
+            gaps.push({ from: vertex(i), to: vertex(i + 1), fromUnix: track.times[i]!, toUnix: track.times[i + 1]! });
+        }
+    }
     return gaps;
 }
 

@@ -33,18 +33,40 @@ const MAX_UNRECORDED_SEC = 10 * 60;
 /** A link that needs a faster drive than this joins the wrong trips. */
 const MAX_LINK_SPEED_MS = 70;
 
-const linksCache = new WeakMap<readonly Trip[], { snapshot: readonly Trip[]; links: Map<Trip, TripSpoofLink> }>();
+interface CachedTripSnapshot {
+    trip: Trip;
+    records: Trip["records"];
+    recordCount: number;
+    startUtc: number;
+    endUtc: number;
+    gpsOffsetSec: number;
+}
+
+const linksCache = new WeakMap<readonly Trip[], { snapshot: CachedTripSnapshot[]; links: Map<Trip, TripSpoofLink> }>();
+
+function matchesSnapshot(cached: readonly CachedTripSnapshot[], trips: readonly Trip[]): boolean {
+    if (cached.length !== trips.length) return false;
+    for (let i = 0; i < trips.length; i++) {
+        const entry = cached[i]!;
+        const trip = trips[i]!;
+        if (
+            entry.trip !== trip ||
+            entry.records !== trip.records ||
+            entry.recordCount !== (trip.records?.length ?? 0) ||
+            entry.startUtc !== trip.startUtc ||
+            entry.endUtc !== trip.endUtc ||
+            entry.gpsOffsetSec !== (trip.gpsOffsetSec ?? 0)
+        ) {
+            return false;
+        }
+    }
+    return true;
+}
 
 /** Links of every trip that has one; empty while the repair is off. */
 export function spoofLinks(trips: readonly Trip[]): ReadonlyMap<Trip, TripSpoofLink> {
     const cached = linksCache.get(trips);
-    if (
-        cached &&
-        cached.snapshot.length === trips.length &&
-        cached.snapshot.every((trip, index) => trip === trips[index])
-    ) {
-        return cached.links;
-    }
+    if (cached && matchesSnapshot(cached.snapshot, trips)) return cached.links;
     const links = new Map<Trip, TripSpoofLink>();
     if (trips.some((trip) => tripGpsSpoofInfo(trip))) {
         for (const group of tripsByCamera(trips)) {
@@ -58,7 +80,15 @@ export function spoofLinks(trips: readonly Trip[]): ReadonlyMap<Trip, TripSpoofL
             }
         }
     }
-    linksCache.set(trips, { snapshot: [...trips], links });
+    const snapshot = trips.map((trip) => ({
+        trip,
+        records: trip.records,
+        recordCount: trip.records?.length ?? 0,
+        startUtc: trip.startUtc,
+        endUtc: trip.endUtc,
+        gpsOffsetSec: trip.gpsOffsetSec ?? 0,
+    }));
+    linksCache.set(trips, { snapshot, links });
     return links;
 }
 

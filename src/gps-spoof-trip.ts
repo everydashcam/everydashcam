@@ -38,8 +38,10 @@ export interface SpoofContinuation {
 }
 
 export interface TripSpoofInfo {
-    /** No real fix anywhere in the trip: its place and date are unknown. */
+    /** No real fix anywhere in the trip: it has no route of its own on the map. */
     isFullySpoofed: boolean;
+    /** Every recording still carries a spoofed clock: its date and time are unknown too. */
+    hasSpoofedClock: boolean;
     spans: TripSpoofSpan[];
     continuations: SpoofContinuation[];
 }
@@ -55,31 +57,68 @@ const MIN_CONTINUATION_M = 200;
 const MAX_CONTINUATION_M = 2000;
 const EARTH_RADIUS_M = 6_371_000;
 
-const cache = new WeakMap<Trip, TripSpoofInfo | null>();
+interface CachedTripSpoofInfo {
+    records: Trip["records"];
+    recordCount: number;
+    gpsOffsetSec: number;
+    info: TripSpoofInfo | null;
+}
+
+const cache = new WeakMap<Trip, CachedTripSpoofInfo>();
 
 /** The repair's view of the trip; null when no recording in it is spoofed. */
 export function tripGpsSpoofInfo(trip: Trip): TripSpoofInfo | null {
-    if (cache.has(trip)) return cache.get(trip)!;
+    const gpsOffsetSec = trip.gpsOffsetSec ?? 0;
+    const recordCount = trip.records?.length ?? 0;
+    const cached = cache.get(trip);
+    if (
+        cached &&
+        cached.records === trip.records &&
+        cached.recordCount === recordCount &&
+        cached.gpsOffsetSec === gpsOffsetSec
+    ) {
+        return cached.info;
+    }
     const info = computeInfo(trip);
-    cache.set(trip, info);
+    cache.set(trip, { records: trip.records, recordCount, gpsOffsetSec, info });
     return info;
 }
 
-/** The spoofed stretch around `unixSeconds`, if any. */
+/** The spoofed stretch around `unixSeconds`, if any. Boundaries anchored by a
+ *  real fix stay exclusive so the exact fix timestamp keeps its real readout. */
 export function spoofSpanAt(info: TripSpoofInfo | null, unixSeconds: number): TripSpoofSpan | null {
     if (!info) return null;
-    return info.spans.find((span) => unixSeconds >= span.startUnix && unixSeconds <= span.endUnix) ?? null;
+    return (
+        info.spans.find(
+            (span) =>
+                (span.before ? unixSeconds > span.startUnix : unixSeconds >= span.startUnix) &&
+                (span.after ? unixSeconds < span.endUnix : unixSeconds <= span.endUnix),
+        ) ?? null
+    );
 }
 
-/** Whether the repair leaves this trip without any place or date to show. */
+/** Whether the repair leaves this trip without any real GPS fixes. */
 export function isTripFullySpoofed(trip: Trip): boolean {
     return tripGpsSpoofInfo(trip)?.isFullySpoofed === true;
 }
 
+/** Whether the repair leaves this trip with only a spoofed clock (no real date/time). */
+export function isTripClockSpoofed(trip: Trip): boolean {
+    return tripGpsSpoofInfo(trip)?.hasSpoofedClock === true;
+}
+
 function computeInfo(trip: Trip): TripSpoofInfo | null {
-    const marked = tripAllCandidates(trip).filter((candidate) => candidate.gpsSpoof !== undefined);
+    const all = tripAllCandidates(trip);
+    const marked = all.filter((candidate) => candidate.gpsSpoof !== undefined);
     if (marked.length === 0) return null;
-    if (!recordsHaveGps(trip.records)) return { isFullySpoofed: true, spans: [], continuations: [] };
+    const hasSpoofedClock =
+        all.length > 0 &&
+        all.every(
+            (candidate) => candidate.gpsSpoof !== undefined && candidate.startUtc > candidate.gpsSpoof.cutoffUnix,
+        );
+    if (!recordsHaveGps(trip.records)) {
+        return { isFullySpoofed: true, hasSpoofedClock, spans: [], continuations: [] };
+    }
     const good = trip.records.filter(isValidGpsFix);
     const offset = trip.gpsOffsetSec ?? 0;
     const intervals = mergeIntervals(marked.flatMap((candidate) => spoofedIntervals(candidate, offset)));
@@ -102,6 +141,7 @@ function computeInfo(trip: Trip): TripSpoofInfo | null {
     const merged = mergeSpans(spans);
     return {
         isFullySpoofed: false,
+        hasSpoofedClock: false,
         spans: merged,
         continuations: merged.flatMap((span) => {
             const line = continuationFor(good, span);

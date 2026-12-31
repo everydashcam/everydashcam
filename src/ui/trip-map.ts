@@ -60,6 +60,7 @@ import { subscribeThemeChange, themeColors } from "./theme.js";
 import { subscribeTripMapLibrary, syncTripMapLibrary, tripMapEntries } from "./trip-map-library.js";
 import { getTripMapPreferences, setTripMapPreferences, subscribeTripMapPreferences } from "./trip-map-pref.js";
 import {
+    hasUnreadTripGps,
     startReadingTracks,
     stopReadingTracks,
     subscribeTrackRead,
@@ -196,6 +197,7 @@ interface TripMapView {
     maplibre: MaplibreNamespace;
     map: maplibregl.Map;
     isStyleReady: boolean;
+    hasGaps: boolean;
     bundle: TripBundle | null;
     matchedBundle: TripBundle | null;
     /** The trips the drawn lines leave out as too small; the dots show them. */
@@ -316,8 +318,11 @@ export function syncTripMap(): void {
         destroyView();
         return;
     }
-    if (view) syncTripMapStatus();
-    else void createView();
+    if (view) {
+        syncTripMapStatus();
+        syncGapOverlay(view);
+        renderHighlight();
+    } else void createView();
 }
 
 /**
@@ -498,6 +503,7 @@ async function createView(): Promise<void> {
         maplibre,
         map,
         isStyleReady: false,
+        hasGaps: false,
         bundle: null,
         matchedBundle: null,
         farTrips: [],
@@ -860,11 +866,19 @@ function linesData(bundle: TripBundle | null): LinesData {
 
 type LngLatLine = [number, number][];
 
-/** Straight joins across the breaks of a trip under the GPS spoofing repair and
- *  its share of the way to the neighbouring trips; any other trip keeps its
- *  gaps open, since nothing says they are one drive. */
+/** Straight joins across the breaks of a trip caused by GPS spoofing and its
+ *  share of the way to the neighbouring trips; unrelated breaks and other trips
+ *  keep their gaps open. */
 function estimatedJoins(trip: Trip, track: TripMapTrack | null, link: TripSpoofLink | undefined): LngLatLine[] {
-    const gaps = track && tripGpsSpoofInfo(trip) ? trackGaps(track) : [];
+    const middleSpans = tripGpsSpoofInfo(trip)?.spans.filter((span) => span.kind === "middle") ?? [];
+    const gaps =
+        track && middleSpans.length > 0
+            ? trackGaps(track)
+                  .filter((gap) =>
+                      middleSpans.some((span) => gap.fromUnix < span.endUnix && gap.toUnix > span.startUnix),
+                  )
+                  .map((gap): [WorldPoint, WorldPoint] => [gap.from, gap.to])
+            : [];
     const ends = [link?.before, link?.after].filter((line) => line != null);
     return [...gaps, ...ends].map((line) => line.map(toLngLat));
 }
@@ -1032,7 +1046,11 @@ function addLayers(current: TripMapView): void {
     // An empty style shows the interface behind the canvas and has no streets to soften.
     const backdropColor = map.getLayersOrder().length > 0 ? viewerMapColors().background : null;
     const colors = themeColors();
-    map.addSource(GAP_SOURCE_ID, { type: "geojson", data: gapData() });
+    const initialGaps = gapData();
+    current.hasGaps =
+        (initialGaps.features[0]?.geometry.coordinates.length ?? 0) > 0 ||
+        (initialGaps.features[1]?.geometry.coordinates.length ?? 0) > 0;
+    map.addSource(GAP_SOURCE_ID, { type: "geojson", data: initialGaps });
     addDottedLayers(map, GAP_SOURCE_ID, [
         { id: GAP_OUTLINE_LAYER_ID, width: GAP_OUTLINE_WIDTH_PX, color: colors.trackOutline },
         { id: GAP_CORE_LAYER_ID, width: GAP_CORE_WIDTH_PX, color: colors.trackCorridor },
@@ -1162,10 +1180,21 @@ function applyEmphasis(current: TripMapView): void {
     );
 }
 
+function syncGapOverlay(current: TripMapView): void {
+    if (!current.isStyleReady) return;
+    const data = gapData();
+    const hasGaps =
+        (data.features[0]?.geometry.coordinates.length ?? 0) > 0 ||
+        (data.features[1]?.geometry.coordinates.length ?? 0) > 0;
+    if (!hasGaps && !current.hasGaps) return;
+    current.hasGaps = hasGaps;
+    current.map.getSource<GeoJSONSource>(GAP_SOURCE_ID)?.setData(data);
+}
+
 function renderLines(current: TripMapView): void {
     if (!current.isStyleReady) return;
     const { map } = current;
-    map.getSource<GeoJSONSource>(GAP_SOURCE_ID)?.setData(gapData());
+    syncGapOverlay(current);
     map.getSource<GeoJSONSource>(BASE_LAYERS.source)?.setData(linesData(current.bundle));
     map.getSource<GeoJSONSource>(MATCHED_LAYERS.source)?.setData(linesData(current.matchedBundle));
 }
@@ -1587,7 +1616,7 @@ export function syncTripMapStatus(): void {
         const trip = state.trips[index];
         const hasRoute = Boolean(entries[index]?.track) || (trip !== undefined && links.has(trip));
         if (hasRoute) onMap++;
-        else if (trip !== undefined && isTripFullySpoofed(trip)) spoofedOff++;
+        else if (trip !== undefined && !hasUnreadTripGps(trip) && isTripFullySpoofed(trip)) spoofedOff++;
         // A route can arrive from a GPS file before the video's own read ends.
         if (hasRoute || (trip && !tripNeedsRecordingMetadata(trip))) read++;
     }

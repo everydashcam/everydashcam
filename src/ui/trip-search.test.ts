@@ -32,16 +32,26 @@ describe("tripSearchText", () => {
         expect(matchesTripSearch(text, "no20261031")).toBe(true);
     });
 
-    it("indexes the title and file name of a fully spoofed trip, not its hidden fake date", () => {
+    it("indexes the title and file name of a fake-dated spoofed trip, while keeping real-dated trips searchable by date", () => {
         setGpsSpoofRepair({ cutoffUnix: spoofCutoffUnix(NOW_MS), placements: new Map() });
         try {
-            const spoofed = clip({ name: "SPOOF_CLIP.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
-            markGpsSpoofCandidates([spoofed], () => null);
-            const [lostTrip] = groupTrips([spoofed]);
+            const fakeDated = clip({ name: "SPOOF_CLIP.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+            const realDated = clip({
+                name: "2026_0915_100000_F.MP4",
+                startUtc: Date.UTC(2026, 8, 15, 10, 0, 0) / 1000,
+                seconds: spoofSeconds(SPOOF_T0),
+            });
+            markGpsSpoofCandidates([fakeDated, realDated], () => null);
+            const [datedTrip, lostTrip] = groupTrips([realDated, fakeDated]);
+
             const lostText = tripSearchText(lostTrip!);
             expect(matchesTripSearch(lostText, "incorrect gps")).toBe(true);
             expect(matchesTripSearch(lostText, "spoof_clip")).toBe(true);
             expect(matchesTripSearch(lostText, "2028")).toBe(false);
+
+            const datedText = tripSearchText(datedTrip!);
+            expect(matchesTripSearch(datedText, "2026-09-15")).toBe(true);
+            expect(matchesTripSearch(datedText, "sep 15")).toBe(true);
         } finally {
             _resetForTests();
         }
