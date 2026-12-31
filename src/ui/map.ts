@@ -21,6 +21,7 @@ import { probeWebGL } from "../capabilities.js";
 import { mercatorY, unwrapLongitude, unwrapTrackCoordinates, wrapDegrees } from "../coordinates.js";
 import { gMagnitude, hasAccelData } from "../events.js";
 import { escapeHtml } from "../escape.js";
+import { isTripClockSpoofed } from "../gps-spoof-trip.js";
 import { t } from "../i18n/index.js";
 import { createLogger } from "../log.js";
 import { emitLifecycle } from "../perf.js";
@@ -1412,10 +1413,12 @@ export function buildRecordPopupHtml(rec: GpsRecord, trip: Trip): string {
     // "rel" label is the footage-axis position (matches the scrubber/chart);
     // "abs" below stays real wall-clock.
     const relSec = wallToContentSec(trip.timeline, rec.unixSeconds);
-    // Display clock (camera clock when known) - see displayClockDate contract.
+    // Display clock (camera clock when known) - hide fake future dates when spoofed.
     const titleStr = t("popup.title", {
         rel: formatTime(relSec),
-        abs: formatDateTime(displayClockDate(rec.unixSeconds, trip.cameraTzSec), { seconds: true }),
+        abs: isTripClockSpoofed(trip)
+            ? t("trip.gpsSpoofed.title")
+            : formatDateTime(displayClockDate(rec.unixSeconds, trip.cameraTzSec), { seconds: true }),
     });
     // Show speed in the user-selected units (km/h or mph). The track color
     // gradient is still computed from km/h - we don't shift its breakpoints

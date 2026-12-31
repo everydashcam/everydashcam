@@ -9,7 +9,9 @@
 // preset, export-panel itself, range pull-tabs, watermark overlay) subscribe
 // here.
 
+import { isTripClockSpoofed } from "../gps-spoof-trip.js";
 import type { RadarTheme } from "../map-radar.js";
+import { recordsHaveGps } from "../parser.js";
 import { createSubscribers } from "../subscribers.js";
 import type { BlurStyle } from "../blur-regions.js";
 import { createLogger } from "../log.js";
@@ -406,6 +408,23 @@ export const OVERLAY_STATE_ACCESSORS: ReadonlyArray<{
     { id: "distance", state: () => exportPanelState.overlayDistance },
     { id: "graph", state: () => exportPanelState.overlayGraph },
 ];
+
+/**
+ * Whether an overlay widget can render for `trip` (defaults to the active trip).
+ * Every widget needs GPS; the burned-in clock also needs a real clock axis so a
+ * fake future year (e.g. a manual GPX synced onto an unplaced spoofed trip) is
+ * never burned onto video, shown as active, or forced into re-encoding.
+ */
+export function isOverlayWidgetAvailable(id: OverlayWidgetId, trip: Trip | null = activeTrip()): boolean {
+    if (!recordsHaveGps(trip?.records)) return false;
+    if (id === "clock" && trip && isTripClockSpoofed(trip)) return false;
+    return true;
+}
+
+/** Whether at least one enabled overlay widget can actually render for `trip`. */
+export function hasActiveOverlays(trip: Trip | null = activeTrip()): boolean {
+    return OVERLAY_STATE_ACCESSORS.some((o) => o.state().enabled && isOverlayWidgetAvailable(o.id, trip));
+}
 
 type Listener = () => void;
 const listeners = createSubscribers<Parameters<Listener>>("export-state");

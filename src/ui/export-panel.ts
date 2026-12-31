@@ -22,7 +22,9 @@ import {
     type ExportOutputKind,
     exportPanelState,
     getExportMapPreviewProvider,
+    hasActiveOverlays,
     hasCustomOverlayPreferences,
+    isOverlayWidgetAvailable,
     MAP_LABEL_SIZE_PCT_VALUES,
     type MapViewMode,
     notifyExportStateChanged,
@@ -371,45 +373,50 @@ function syncMapOverlayAvailability(): void {
  */
 function syncGpsOptionsAvailability(): void {
     const hasGps = activeTripHasGps();
-    // id -> the box's checked state when GPS is present.
-    const rows: Array<[id: string, checkedWithGps: boolean]> = [
-        ["export-panel-gpmf", exportPanelState.withGpmf],
-        ["export-panel-gpx", exportPanelState.withGpx],
-        // Every overlay-widget checkbox mirrors its enable flag with GPS.
-        ...OVERLAY_WIDGET_DEFS.map((d): [string, boolean] => [overlayCbId(d.id), d.state().enabled]),
+    // id -> [available for current trip, checked state when available].
+    const rows: Array<[id: string, available: boolean, checkedWhenAvailable: boolean]> = [
+        ["export-panel-gpmf", hasGps, exportPanelState.withGpmf],
+        ["export-panel-gpx", hasGps, exportPanelState.withGpx],
+        // Every overlay-widget checkbox mirrors its enable flag when available
+        // (all widgets require GPS; clock also requires a non-spoofed clock axis).
+        ...OVERLAY_WIDGET_DEFS.map((d): [string, boolean, boolean] => [
+            overlayCbId(d.id),
+            isOverlayWidgetAvailable(d.id),
+            d.state().enabled,
+        ]),
     ];
-    for (const [id, checkedWithGps] of rows) {
+    for (const [id, available, checkedWhenAvailable] of rows) {
         const cb = document.getElementById(id) as HTMLInputElement | null;
         if (!cb) continue;
-        cb.disabled = !hasGps;
-        const name = cb.closest(".export-panel__ov-row")?.querySelector<HTMLButtonElement>("button");
+        cb.disabled = !available;
+        const rowEl = cb.closest(".export-panel__ov-row");
+        const name = rowEl?.querySelector<HTMLButtonElement>("button");
         if (name) {
-            name.disabled = !hasGps;
-            if (!hasGps) name.setAttribute("aria-expanded", "false");
+            name.disabled = !available;
+            if (!available) name.setAttribute("aria-expanded", "false");
         }
-        // No GPS -> show every box cleared, so a stale tick carried from a
-        // previous trip never reads as "this will happen"; with GPS, mirror the
-        // live state.
-        cb.checked = hasGps && checkedWithGps;
+        if (!available) rowEl?.classList.remove("is-selected");
+        // Unavailable -> show the box cleared, so a stale tick carried from a
+        // previous trip never reads as "this will happen"; when available,
+        // mirror the live state.
+        cb.checked = available && checkedWhenAvailable;
         // The widget rows are not .export-panel__checkbox labels; toggle the
         // disabled class on whichever wrapper exists.
-        (cb.closest(".export-panel__checkbox") ?? cb.closest(".export-panel__ov-row"))?.classList.toggle(
-            "is-disabled",
-            !hasGps,
-        );
+        (cb.closest(".export-panel__checkbox") ?? rowEl)?.classList.toggle("is-disabled", !available);
     }
-    // The inspector targets one widget; on a no-GPS trip nothing renders, so
-    // hide it rather than offer placement controls for a data-less overlay. Only
-    // rebuild on a no-GPS -> GPS transition (see inspectorBuiltForGps): a rebuild
-    // on every steady-state tick would wipe a slider mid-drag.
+    // The inspector targets one widget; hide it when that widget cannot render
+    // on this trip. Only rebuild on an unavailable -> available transition (see
+    // inspectorBuiltForAvailable): rebuilding on every steady-state tick would
+    // wipe a slider mid-drag.
     if (overlayInspectorEl) {
-        if (!hasGps) {
+        const inspectorAvailable = selectedOverlayKey !== null && isOverlayWidgetAvailable(selectedOverlayKey);
+        if (!inspectorAvailable) {
             overlayInspectorEl.hidden = true;
-        } else if (inspectorBuiltForGps !== true) {
+        } else if (inspectorBuiltForAvailable !== true) {
             refreshOverlayInspector();
         }
+        inspectorBuiltForAvailable = inspectorAvailable;
     }
-    inspectorBuiltForGps = hasGps;
 }
 
 /* ----------------------------- options section ---------------------------- */
@@ -2447,15 +2454,15 @@ let overlayInspectorEl: HTMLElement | null = null;
 // map-row wrapper). Rebuilt with the widget list; refreshOverlayInspector moves
 // the single inspector element under whichever widget is expanded (accordion).
 const overlayRowAnchors = new Map<OverlayWidgetId, HTMLElement>();
-// GPS availability the inspector DOM was last (re)built for. The per-tick
+// Availability state the inspector DOM was last (re)built for. The per-tick
 // reconcile must NOT rebuild the inspector on every notify: refreshOverlayInspector
 // wipes innerHTML, and notifyExportStateChanged fires on every slider `input`
 // event - a rebuild mid-drag destroys the <input type=range> under the pointer
 // and the drag aborts on the first move. So we rebuild only on a real
-// no-GPS -> GPS transition; steady-state ticks leave the live slider DOM intact
-// (every legitimate content change - selection, preset, align - calls
+// unavailable -> available transition; steady-state ticks leave the live slider
+// DOM intact (every legitimate content change - selection, preset, align - calls
 // refreshOverlayInspector directly, not through this tick).
-let inspectorBuiltForGps: boolean | null = null;
+let inspectorBuiltForAvailable: boolean | null = null;
 
 function renderOverlaysGroup(): HTMLElement {
     const wrap = document.createElement("fieldset");
@@ -2538,7 +2545,7 @@ function syncOverlayReset(): void {
  * touched, so the picked style/accent survive a hop through a no-GPS trip.
  */
 function syncOverlayExtras(): void {
-    const show = activeTripHasGps() && OVERLAY_WIDGET_DEFS.some((d) => d.state().enabled);
+    const show = hasActiveOverlays();
     if (overlayExtrasEl) overlayExtrasEl.hidden = !show;
 }
 
@@ -2736,23 +2743,26 @@ function renderAccentRow(): HTMLElement {
 function refreshOverlayInspector(): void {
     const root = overlayInspectorEl;
     if (!root) return;
+    const id = selectedOverlayKey;
+    const def = id ? overlayDefFor(id) : undefined;
+    const expandedId = def?.state().enabled && isOverlayWidgetAvailable(def.id) ? id : null;
     // Reflect the current selection on the widget rows.
     for (const r of Array.from(document.querySelectorAll<HTMLElement>(".export-panel__ov-row"))) {
-        const expanded = r.dataset.widget === selectedOverlayKey && activeTripHasGps();
+        const expanded = expandedId !== null && r.dataset.widget === expandedId;
         r.classList.toggle("is-selected", expanded);
         r.querySelector("button")?.setAttribute("aria-expanded", String(expanded));
     }
     root.innerHTML = "";
-    const id = selectedOverlayKey;
-    const def = id ? overlayDefFor(id) : undefined;
-    if (!def?.state().enabled) {
+    if (!def || expandedId === null) {
         root.hidden = true;
+        inspectorBuiltForAvailable = false;
         return;
     }
     // Dock right under the expanded row (accordion).
     const anchor = id ? overlayRowAnchors.get(id) : undefined;
     if (anchor) anchor.after(root);
     root.hidden = false;
+    inspectorBuiltForAvailable = true;
 
     const st = def.state();
     root.appendChild(

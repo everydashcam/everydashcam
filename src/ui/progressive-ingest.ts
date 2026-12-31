@@ -354,6 +354,7 @@ export async function startProgressiveIngest(ctx: ProgressiveIngestContext): Pro
         startUtc: number;
         source: VideoCandidate["startSource"];
         hasCameraClockOnly: boolean;
+        hadSpoofedClock: boolean;
         records: VideoCandidate["records"];
         classifierFields: ReturnType<typeof filenameClassifierFields>;
     }> = [];
@@ -367,10 +368,18 @@ export async function startProgressiveIngest(ctx: ProgressiveIngestContext): Pro
         const cameraKey = candidateGroupingKey({ sourceKey: cf.file.sourceKey, fingerprint });
         const classifierFields = filenameClassifierFields(cf.file);
         const logTiming = ctx.videoTimingByFileKey.get(vendorFileKey(cf.file));
+        const rawFilenameTime = classifyFilenameTime(cf.file);
         const records = state.gpsLog ? recordsForVideo(state.gpsLog, cf.file, ctx.videoAssociation) : [];
         const usableRecords = activeSpoof
             ? records.filter((record) => !isSpoofedRecord(record, activeSpoof.cutoffUnix))
             : records;
+        const hasSpoofedLogTiming =
+            activeSpoof !== null && logTiming?.startUtc != null && logTiming.startUtc > activeSpoof.cutoffUnix;
+        const hadSpoofedClock =
+            activeSpoof !== null &&
+            ((rawFilenameTime !== null && nonSpoofedLocalTime(rawFilenameTime, activeSpoof.cutoffUnix) === null) ||
+                usableRecords.length < records.length ||
+                hasSpoofedLogTiming);
         const { startUtc, source, isCameraClockOnly } = deriveStartUtc({
             file: cf.file,
             fingerprint,
@@ -387,7 +396,7 @@ export async function startProgressiveIngest(ctx: ProgressiveIngestContext): Pro
             ),
             // A log that dates frame 0 places the clip before any metadata read,
             // so the first trip list is already grouped by real time.
-            embeddedStartUtcHint: logTiming?.startUtc ?? null,
+            embeddedStartUtcHint: hasSpoofedLogTiming ? null : (logTiming?.startUtc ?? null),
             // No moov yet (createdUtc null), so the mvhd-corroborated branches
             // the flag gates cannot fire here; the real wall span is derived in
             // the post-metadata read rederive sweep.
@@ -401,6 +410,7 @@ export async function startProgressiveIngest(ctx: ProgressiveIngestContext): Pro
             startUtc,
             source,
             hasCameraClockOnly: isCameraClockOnly === true,
+            hadSpoofedClock,
             records,
             classifierFields,
         });
@@ -408,20 +418,26 @@ export async function startProgressiveIngest(ctx: ProgressiveIngestContext): Pro
 
     // Provisional per-fingerprint duration from the inter-clip spacing of BOTH
     // new and already-present candidates (more samples per camera). groupTrips
-    // then splits on real pauses; contiguous clips stay merged.
+    // then splits on real pauses; contiguous clips stay merged. Exclude clips
+    // whose spoofed clocks fell back to file mtime (often 1-3 s apart after a
+    // bulk copy) so they cannot collapse the camera's provisional clip length.
     const spacingSamples = [
-        ...ctx.allCandidates.map((c) => ({
-            fingerprint: candidateGroupingKey(c),
-            startUtc: c.startUtc,
-            channel: c.channel,
-            sequence: c.sequence,
-        })),
-        ...derived.map((d) => ({
-            fingerprint: d.cameraKey,
-            startUtc: d.startUtc,
-            channel: d.classifierFields.channel,
-            sequence: d.classifierFields.sequence,
-        })),
+        ...ctx.allCandidates
+            .filter((c) => !(c.gpsSpoof !== undefined && c.startSource === "mtime"))
+            .map((c) => ({
+                fingerprint: candidateGroupingKey(c),
+                startUtc: c.startUtc,
+                channel: c.channel,
+                sequence: c.sequence,
+            })),
+        ...derived
+            .filter((d) => !(d.hadSpoofedClock && d.source === "mtime"))
+            .map((d) => ({
+                fingerprint: d.cameraKey,
+                startUtc: d.startUtc,
+                channel: d.classifierFields.channel,
+                sequence: d.classifierFields.sequence,
+            })),
     ];
     const provisionalDuration = estimateProvisionalDurationByFingerprint(spacingSamples);
 

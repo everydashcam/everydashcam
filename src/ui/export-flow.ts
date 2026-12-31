@@ -38,7 +38,6 @@ import {
     segmentContentSpans,
     sliceTripChannelForRange,
 } from "../export-range.js";
-import { isTripClockSpoofed } from "../gps-spoof-trip.js";
 import { recordsHaveGps } from "../parser.js";
 import { t, getCurrentLang, getDateLocale, type Lang } from "../i18n/index.js";
 import type { I18nKey } from "../i18n/keys.js";
@@ -75,7 +74,7 @@ import { isQuotaExceededError } from "./quota-error.js";
 import { isSourceReadError } from "../source-read-error.js";
 import { channelPlayers, dom } from "./dom.js";
 import { showSaveFilePicker, withFilePicker } from "./file-picker.js";
-import { exportPanelState, OVERLAY_STATE_ACCESSORS, type Quality } from "./export-state.js";
+import { exportPanelState, hasActiveOverlays, isOverlayWidgetAvailable, type Quality } from "./export-state.js";
 import { activeBlurRegions } from "./blur-regions-state.js";
 import {
     anyDetectEnabled,
@@ -95,15 +94,7 @@ import {
 import { notify } from "./notifications.js";
 import { clipBasename, formatBytes, randomFilenameSuffix } from "./format.js";
 import { pausePlayback } from "./playback-pause.js";
-import {
-    activeTrip,
-    activeTripHasGps,
-    audioChannel,
-    audioChannelAt,
-    mainChannel,
-    state,
-    visibleChannels,
-} from "./state.js";
+import { activeTrip, audioChannel, audioChannelAt, mainChannel, state, visibleChannels } from "./state.js";
 import { cameraExportAspect } from "./camera-aspect.js";
 import {
     type BeforeCommitHook,
@@ -237,7 +228,7 @@ function streamCopyEligibleConfig(): boolean {
         !visibleChannels().some((ch) => hasCameraFlip(cameraFlipForChannel(ch))) &&
         exportPanelState.letterboxFill === "black" &&
         exportPanelState.speedFactor === 1 &&
-        !anyOverlayEnabled() &&
+        !hasActiveOverlays() &&
         !anyBlurRegionInExport()
     );
 }
@@ -406,20 +397,6 @@ function probeWebCodecsDecoding(trip: Trip): Promise<UndecodableSource | null> {
     });
 }
 
-/** Every widget enable flag, so the stream-copy gate and the args builder agree
- *  on the full set. Derived from the canonical OVERLAY_STATE_ACCESSORS so the
- *  widget set stays in sync with the panel without a hand-kept parallel list. */
-function enabledOverlayFlags(): boolean[] {
-    return OVERLAY_STATE_ACCESSORS.map((o) => o.state().enabled);
-}
-
-function anyOverlayEnabled(): boolean {
-    // Overlays draw from GPS - on a trip with no fix they render nothing, so a
-    // flag left enabled on a previous (GPS-carrying) trip must not force the
-    // re-encode path here (the panel disables the matching checkboxes too).
-    return activeTripHasGps() && enabledOverlayFlags().some(Boolean);
-}
-
 /** Maps a UI text-overlay state to the worker placement opts, or null when off. */
 function textOpts(o: {
     enabled: boolean;
@@ -452,7 +429,7 @@ function buildShortMonths(localeTag: string): string[] {
  *  (preview == burned-in output). Returns null when no widget is enabled. */
 export function buildOverlayPipelineArgs(trip: Trip): OverlayPipelineArgs | null {
     if (trip.records.length === 0) return null;
-    if (!anyOverlayEnabled()) return null;
+    if (!hasActiveOverlays(trip)) return null;
     const s = exportPanelState;
 
     // Range in footage seconds -> wall-clock UTC bounds (skipping pauses), for
@@ -519,7 +496,7 @@ export function buildOverlayPipelineArgs(trip: Trip): OverlayPipelineArgs | null
                   adaptiveZoom: s.overlayMap.adaptiveZoom,
               }
             : null,
-        clock: isTripClockSpoofed(trip) ? null : textOpts(s.overlayClock),
+        clock: isOverlayWidgetAvailable("clock", trip) ? textOpts(s.overlayClock) : null,
         compass: textOpts(s.overlayCompass),
         gforce: textOpts(s.overlayGforce),
         distance: textOpts(s.overlayDistance),
@@ -971,7 +948,7 @@ async function runExportFlowInner(hooks: ExportFlowHooks): Promise<void> {
     // carried over from a previous (GPS-carrying) trip must not embed an empty
     // telemetry track or write a point-less .gpx. The panel already disables
     // these checkboxes; this is the matching pipeline-side gate. Overlays are
-    // gated the same way via anyOverlayEnabled (same recordsHaveGps predicate).
+    // gated the same way via hasActiveOverlays / isOverlayWidgetAvailable.
     const hasGps = recordsHaveGps(trip.records);
     const withGpmf = exportPanelState.withGpmf && hasGps;
     const withGpx = exportPanelState.withGpx && hasGps;

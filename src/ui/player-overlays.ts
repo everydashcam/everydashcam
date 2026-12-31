@@ -31,12 +31,14 @@ import { dom, effectiveMasterChannel, onActivePlayerEvent } from "./dom.js";
 import { createExportMapSnapshotter, type ExportMapSnapshotter } from "./export-map-snapshot.js";
 import {
     exportPanelState,
+    isOverlayWidgetAvailable,
     notifyExportStateChanged,
     overlayMapAppearance,
     overlayMapView,
     setExportMapPreviewProvider,
     subscribeExportState,
     type OverlayTextState,
+    type OverlayWidgetId,
 } from "./export-state.js";
 import { mapAppearanceKey } from "./map-appearance.js";
 import { buildOverlayPipelineArgs, resolveOutputDims } from "./export-flow.js";
@@ -153,7 +155,7 @@ const textBox =
     (s, w, h) => ({ w: w * fw * s, h: h * fh * s });
 
 interface PreviewWidget {
-    id: string;
+    id: OverlayWidgetId;
     state: () => OverlayTextState;
     size: HitSize;
     /** Existing DOM element used as the hit-box (speed/coords), else null = create. */
@@ -252,8 +254,8 @@ function previewWidgetOpts(id: string): { xPct: number; yPct: number; scalePct: 
 /** Cheap signature of the inputs that force a full args rebuild. */
 function previewSignature(trip: Trip): string {
     const flags =
-        PREVIEW_WIDGETS.map((w) => (w.state().enabled ? "1" : "0")).join("") +
-        (exportPanelState.overlayMap.enabled ? "1" : "0");
+        PREVIEW_WIDGETS.map((w) => (w.state().enabled && isOverlayWidgetAvailable(w.id, trip) ? "1" : "0")).join("") +
+        (exportPanelState.overlayMap.enabled && isOverlayWidgetAvailable("map", trip) ? "1" : "0");
     const r = exportPanelState.range
         ? `${exportPanelState.range.startTripSec}|${exportPanelState.range.endTripSec}`
         : "full";
@@ -379,14 +381,13 @@ function renderTelemetryCanvas(): void {
 function syncOverlayHitboxes(): void {
     const frame = overlayFrameEl();
     const open = state.exportModeOpen;
-    const hasGps = activeTripHasGps();
     const w = frame?.clientWidth ?? 0;
     const h = frame?.clientHeight ?? 0;
     for (const widget of PREVIEW_WIDGETS) {
         const el = hitboxFor(widget);
         if (!el) continue;
         const st = widget.state();
-        const show = open && hasGps && st.enabled && w > 0 && h > 0;
+        const show = open && isOverlayWidgetAvailable(widget.id) && st.enabled && w > 0 && h > 0;
         el.hidden = !show;
         if (!show) continue;
         const size = widget.size(Math.max(0.5, Math.min(2, st.scalePct / 100)), w, h);
