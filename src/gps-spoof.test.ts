@@ -489,6 +489,20 @@ describe("repair marks", () => {
         markGpsSpoofCandidates([shortRealSplitTail, singleRealSplitTail], (c) => new Date(c.startUtc * 1000));
         expect(spoofedClockEdges(shortRealSplitTail, CUTOFF)).toEqual({ start: null, end: SPOOF_T0 + 59 });
         expect(spoofedClockEdges(singleRealSplitTail, CUTOFF)).toEqual({ start: null, end: SPOOF_T0 + 159 });
+
+        // Internal-hole spoof run + tail spoof run on a clip with real start must keep the valid closing edge.
+        const internalPlusTail = clip({
+            name: "2026_0915_100600_F.MP4",
+            startUtc: REAL_T0 + 360,
+            seconds: [
+                ...realSeconds(REAL_T0 + 360, 11),
+                ...spoofSeconds(SPOOF_T0 + 211, 10),
+                ...realSeconds(REAL_T0 + 381, 5),
+                ...spoofSeconds(SPOOF_T0 + 226, 34),
+            ],
+        });
+        markGpsSpoofCandidates([internalPlusTail], (c) => new Date(c.startUtc * 1000));
+        expect(spoofedClockEdges(internalPlusTail, CUTOFF)).toEqual({ start: null, end: SPOOF_T0 + 259 });
     });
 
     it("keeps spoofedStretches clamped inside the clip and tracks both positive and negative gpsOffsetSec", () => {

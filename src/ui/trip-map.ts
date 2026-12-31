@@ -200,6 +200,7 @@ interface TripMapView {
     isStyleReady: boolean;
     hasGaps: boolean;
     gapKey: string;
+    gapGeometryKey: string;
     bundle: TripBundle | null;
     matchedBundle: TripBundle | null;
     /** The trips the drawn lines leave out as too small; the dots show them. */
@@ -509,6 +510,7 @@ async function createView(): Promise<void> {
         isStyleReady: false,
         hasGaps: false,
         gapKey: "",
+        gapGeometryKey: "",
         bundle: null,
         matchedBundle: null,
         farTrips: [],
@@ -1096,6 +1098,7 @@ function addLayers(current: TripMapView): void {
     const initialGaps = gapData();
     current.hasGaps = gapDataHasFeatures(initialGaps);
     current.gapKey = current.hasGaps ? gapDataKey(initialGaps) : "";
+    current.gapGeometryKey = current.hasGaps ? gapGeometryKey(initialGaps) : "";
     map.addSource(GAP_SOURCE_ID, { type: "geojson", data: initialGaps });
     addDottedLayers(
         map,
@@ -1238,6 +1241,10 @@ function applyEmphasis(current: TripMapView): void {
 }
 
 function gapDataKey(data: ReturnType<typeof gapData>): string {
+    return JSON.stringify(data.features.map((feature) => [feature.properties.matched, feature.geometry]));
+}
+
+function gapGeometryKey(data: ReturnType<typeof gapData>): string {
     return JSON.stringify(data.features.map((feature) => feature.geometry));
 }
 
@@ -1247,10 +1254,13 @@ function syncGapOverlay(current: TripMapView): boolean {
     const hasGaps = gapDataHasFeatures(data);
     const nextKey = hasGaps ? gapDataKey(data) : "";
     if (nextKey === current.gapKey) return false;
+    const nextGeometryKey = hasGaps ? gapGeometryKey(data) : "";
+    const geometryChanged = nextGeometryKey !== current.gapGeometryKey;
     current.gapKey = nextKey;
+    current.gapGeometryKey = nextGeometryKey;
     current.hasGaps = hasGaps;
     current.map.getSource<GeoJSONSource>(GAP_SOURCE_ID)?.setData(data);
-    return true;
+    return geometryChanged;
 }
 
 function renderLines(current: TripMapView): void {

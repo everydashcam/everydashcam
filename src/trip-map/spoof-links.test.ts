@@ -189,18 +189,28 @@ describe("spoofLinks", () => {
             seconds: realSeconds(REAL_T0, 61),
         });
         const parked = spoofed(2, "parking");
+        const secondStart = REAL_T0 + 4 * MIN;
+        // Continuous drive departing smoothly from where `first` parked (no teleport
+        // jump, so real fixes remain at exact edge timestamps and totalSec === 0).
         const second = clip({
             name: "B1.MP4",
-            startUtc: REAL_T0 + 4 * MIN,
-            seconds: realSeconds(REAL_T0 + 4 * MIN, 60),
+            startUtc: secondStart,
+            seconds: realSeconds(secondStart, 60),
+        });
+        second.records = second.records.map((record, index) => {
+            const pos = realPosition(REAL_T0 + 60 + index);
+            return { ...record, lat: pos.lat, lon: pos.lon };
         });
         const parkSpot = first.records.at(-1)!;
-        second.records[0] = { ...second.records[0]!, lat: parkSpot.lat, lon: parkSpot.lon };
         const trips = repaired([first, parked, second]);
         expect(trips).toHaveLength(3);
+        expect(trips[0]!.records.at(-1)!.unixSeconds).toBe(trips[0]!.endUtc);
+        expect(trips[2]!.records[0]!.unixSeconds).toBe(trips[2]!.startUtc);
 
         const links = spoofLinks(trips);
-        expect(links.get(trips[1]!)?.stop).not.toBeNull();
+        const stop = links.get(trips[1]!)?.stop;
+        expect(stop).toBeTruthy();
+        expect(worldToLon(stop!.x)).toBeCloseTo(parkSpot.lon, 6);
     });
 
     it("finds nothing while the repair is off", () => {

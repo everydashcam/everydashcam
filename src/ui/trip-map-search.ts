@@ -216,10 +216,22 @@ export function subscribeTripMapSearch(listener: () => void): () => void {
 
 function ensureFreshAreaLinks(): void {
     if (frame === null) return;
-    if (areaLinkSource !== state.trips || areaLinkMap !== spoofLinks(state.trips)) {
-        recompute();
-        state.tripFilters.mapArea = areaIds !== null;
+    const links = spoofLinks(state.trips);
+    if (areaLinkSource === state.trips && areaLinkMap === links) return;
+    areaLinkSource = state.trips;
+    areaLinkMap = links;
+    // Refresh only spoof-link membership here (never rebuild `areaIds` against
+    // pre-regroup `tripMapEntries()` / `tripMapScope()`); `refreshTripMapSearch()`
+    // runs the full recompute once `syncTripMap()` updates the library.
+    if (areaIds === null) {
+        areaLinkTrips = null;
+        return;
     }
+    const insideLinks = new Set<Trip>();
+    for (const [trip, link] of links) {
+        if (spoofLinkIntersectsArea(link, frame)) insideLinks.add(trip);
+    }
+    areaLinkTrips = insideLinks;
 }
 
 /** Facts of the trip at `tripIndex` in `state.trips`, for the list filters. */

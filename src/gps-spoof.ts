@@ -331,6 +331,10 @@ export function spoofedClockEdges(
         const fitsLead = leadHole > MIN_REAL_HOLE_SEC && leadHole + 1 >= totalSpoofSpan;
         const fitsTail = tailHole > MIN_REAL_HOLE_SEC && tailHole + 1 >= totalSpoofSpan;
         const fitsInternal = maxInternalHole > MIN_REAL_HOLE_SEC && maxInternalHole + 1 >= totalSpoofSpan;
+        const openingFitsInternal =
+            leadHole <= MIN_REAL_HOLE_SEC &&
+            maxInternalHole > MIN_REAL_HOLE_SEC &&
+            maxInternalHole + 1 >= opening.last - opening.first;
         // Single run, or monotonic multi-run stretch that either cannot straddle
         // realSpan or fits wholly inside a single hole (without an opposing
         // opening/closing clock proof): disambiguate as one-sided so a dropout
@@ -338,7 +342,7 @@ export function spoofedClockEdges(
         const singleSided =
             runs.length === 1 ||
             (monotonicSpan &&
-                (closing.first - opening.last < realSpan ||
+                ((!openingFitsInternal && closing.first - opening.last < realSpan) ||
                     (fitsLead && !hasSpoofedClosingClue) ||
                     (fitsTail && !hasSpoofedOpeningClue) ||
                     fitsInternal));
