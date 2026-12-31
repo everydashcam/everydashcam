@@ -114,8 +114,8 @@ function toUnit(candidate: VideoCandidate, cutoffUnix: number): Unit {
         start,
         duration,
         isSpoofed,
-        clockStart: edges.start ?? (isSpoofed ? start : null),
-        clockEnd: edges.end ?? (isSpoofed ? start + duration : null),
+        clockStart: edges.start,
+        clockEnd: edges.end,
         sequence: candidate.sequence,
     };
 }
@@ -560,18 +560,29 @@ export async function planGpsSpoofRepair(
         for (const candidate of spoofed) {
             const key = vendorFileKey(candidate);
             if (placements.has(key)) continue;
-            // Parking and time-lapse clips do not run alongside normal loop driving;
-            // snapping one onto a driving clip with a replayed fake clock would split the trip.
-            if (candidate.recordingMode === "parking" || candidate.isTimelapse) continue;
-            const candidateChannel = candidate.channel ?? "front";
+            // Parking, time-lapse, unread, failed, and zero-duration clips never
+            // snap onto loop drives (and a failed loop clip must never fall into
+            // the event-copy mid-clip placement path).
+            const isEventCopy = candidate.recordingMode === "event" || candidate.recordingMode === "manual";
             const isStream = isStreamRecording(candidate);
+            if (
+                candidate.metadataReady === false ||
+                candidate.metadataFailed ||
+                candidate.isTimelapse ||
+                !Number.isFinite(candidate.durationSec) ||
+                wallDuration(candidate) <= 0 ||
+                (!isStream && !isEventCopy)
+            ) {
+                continue;
+            }
+            const candidateChannel = candidate.channel ?? "front";
             const start = reportedStart(candidate);
             const candidateNameSec = candidate.gpsSpoof?.spoofedNameNaiveSec ?? null;
             const deltaOf = (owner: SiblingOwner): number | null => {
                 if (owner.candidate === candidate) return null;
                 // A loop clip only snaps to a simultaneous twin on another camera,
                 // never to another loop clip on its own channel.
-                if (isStream && (owner.candidate.channel ?? "front") === candidateChannel) return null;
+                if (!isEventCopy && (owner.candidate.channel ?? "front") === candidateChannel) return null;
                 if (candidateNameSec !== null && owner.fakeNameSec !== null)
                     return candidateNameSec - owner.fakeNameSec;
                 if (!owner.isPlacedSpoofed) return null;
@@ -594,7 +605,7 @@ export async function planGpsSpoofRepair(
             }
             // Mid-clip fallback is for event/manual copies started inside a loop file,
             // never for loop clips (whose fake clocks can collide across days).
-            if (matched.length === 0 && !isStream) {
+            if (matched.length === 0 && isEventCopy) {
                 matched = candidatesFor((owner, delta) => delta >= 0 && delta < owner.duration);
             }
             if (matched.length === 0) continue;
@@ -613,7 +624,7 @@ export async function planGpsSpoofRepair(
                 if (hitIsPrimary !== chosenIsPrimary) return hitIsPrimary ? hit : chosen;
                 return Math.abs(hit.delta) < Math.abs(chosen.delta) ? hit : chosen;
             });
-            if (!isStream) {
+            if (isEventCopy) {
                 placements.set(key, {
                     anchorKey: best.owner.anchorKey,
                     anchorEdge: best.owner.anchorEdge,

@@ -1,6 +1,6 @@
 import type { GpsRecord, VendorFile } from "./parsers/types.js";
 import type { VideoCandidate } from "./trips.js";
-import { withoutSpoofedRecords } from "./gps-spoof.js";
+import { realEmbeddedStartUtcHint, withoutSpoofedRecords } from "./gps-spoof.js";
 
 const MIN_RECORDINGS = 3;
 const CLOCK_TOLERANCE_SEC = 3;
@@ -191,7 +191,7 @@ export function analyzeStaleGpsCandidates(
             candidate.metadataFailed ||
             candidate.isTimelapse ||
             (candidate.recordingMode !== null && candidate.recordingMode !== "normal") ||
-            candidate.embeddedStartUtcHint !== null ||
+            realEmbeddedStartUtcHint(candidate) !== null ||
             !Number.isFinite(candidate.durationSec) ||
             candidate.durationSec <= 0
         )

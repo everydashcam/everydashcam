@@ -62,21 +62,28 @@ let toggleController: AbortController | null = null;
 
 const detected = new WeakMap<
     VideoCandidate,
-    { records: GpsRecord[]; createdUtcMs: number | null; maxClockSec: number }
+    { records: GpsRecord[]; createdUtcMs: number | null; embeddedStartUtcHint: number | null; maxClockSec: number }
 >();
 
 function isSpoofedCandidate(candidate: VideoCandidate, cutoffUnix: number): boolean {
     if (candidate.gpsSpoof) return true;
     const createdUtcMs = candidate.createdUtc?.getTime() ?? null;
+    const embeddedStartUtcHint = candidate.embeddedStartUtcHint;
     const cached = detected.get(candidate);
-    // Records arrive later for deferred GPS (replacing the array) and createdUtc
-    // is populated in place once moov metadata finishes reading. Caching the
-    // highest clock reading keeps hits even as the live cutoff ticks forward.
-    if (cached && cached.records === candidate.records && cached.createdUtcMs === createdUtcMs) {
+    // Records arrive later for deferred GPS (replacing the array), createdUtc is
+    // populated in place once moov metadata finishes reading, and embedded log
+    // timing can arrive asynchronously. Caching the highest clock reading keeps
+    // hits even as the live cutoff ticks forward.
+    if (
+        cached &&
+        cached.records === candidate.records &&
+        cached.createdUtcMs === createdUtcMs &&
+        cached.embeddedStartUtcHint === embeddedStartUtcHint
+    ) {
         return cached.maxClockSec > cutoffUnix;
     }
     const maxClockSec = maxRecordedClockUnix(candidate, classifyFilenameTime(candidate));
-    detected.set(candidate, { records: candidate.records, createdUtcMs, maxClockSec });
+    detected.set(candidate, { records: candidate.records, createdUtcMs, embeddedStartUtcHint, maxClockSec });
     return maxClockSec > cutoffUnix;
 }
 

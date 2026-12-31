@@ -100,7 +100,7 @@ export function isSpoofedRecord(record: GpsRecord, cutoffUnix: number): boolean 
  * the UI cache detection cleanly even as the live cutoff advances each second.
  */
 export function maxRecordedClockUnix(
-    candidate: Pick<VideoCandidate, "records" | "createdUtc">,
+    candidate: Pick<VideoCandidate, "records" | "createdUtc"> & { embeddedStartUtcHint?: number | null },
     filenameTime: Date | null,
 ): number {
     let max = Number.NEGATIVE_INFINITY;
@@ -114,6 +114,14 @@ export function maxRecordedClockUnix(
             max = record.unixSeconds;
         }
     }
+    if (
+        candidate.embeddedStartUtcHint !== undefined &&
+        candidate.embeddedStartUtcHint !== null &&
+        Number.isFinite(candidate.embeddedStartUtcHint) &&
+        candidate.embeddedStartUtcHint > max
+    ) {
+        max = candidate.embeddedStartUtcHint;
+    }
     for (const localTime of [filenameTime, candidate.createdUtc]) {
         const ms = localTime?.getTime();
         if (ms !== undefined && Number.isFinite(ms)) {
@@ -125,13 +133,14 @@ export function maxRecordedClockUnix(
 }
 
 /**
- * Whether any clock of the recording is spoofed: a GPS record, the file name
- * or the container stamp. The file name is the camera's local time and the
- * container stamp may be too, so they get a day of slack; the margin dwarfs
- * it. startUtc is not read: with the repair on it may already be an estimate.
+ * Whether any clock of the recording is spoofed: a GPS record, an embedded
+ * frame-0 UTC hint, the file name or the container stamp. The file name is
+ * the camera's local time and the container stamp may be too, so they get a
+ * day of slack; the margin dwarfs it. startUtc is not read: with the repair
+ * on it may already be an estimate.
  */
 export function hasSpoofedClock(
-    candidate: Pick<VideoCandidate, "records" | "createdUtc">,
+    candidate: Pick<VideoCandidate, "records" | "createdUtc"> & { embeddedStartUtcHint?: number | null },
     filenameTime: Date | null,
     cutoffUnix: number,
 ): boolean {
@@ -251,9 +260,15 @@ export function spoofedClockEdges(
 ): { start: number | null; end: number | null } {
     const synced = syncedOwnRecords(candidate);
     const spoofed = synced.filter((record) => isSpoofedRecord(record, cutoffUnix));
-    if (spoofed.length === 0) return { start: null, end: null };
     const start = candidate.gpsSpoof?.reportedStartUtc ?? candidate.startUtc;
     const duration = candidate.wallDurationSec ?? candidate.durationSec;
+    const isSpoofed = candidate.gpsSpoof !== undefined && start > cutoffUnix;
+    if (spoofed.length === 0) {
+        // A spoofed clip with no spoofed GPS fixes (filename/container clock only)
+        // still carries its fake reported span; a clip WITH spoofed fixes relies on
+        // resolveEdgeRuns so ambiguous jumps intentionally return null edges.
+        return isSpoofed ? { start, end: start + duration } : { start: null, end: null };
+    }
     const runs = spoofedRuns(spoofed);
     const { opening, closing } = resolveEdgeRuns(
         runs,
@@ -261,7 +276,6 @@ export function spoofedClockEdges(
         candidate.gpsSpoof?.spoofedNameNaiveSec ?? null,
         candidate.cameraTzSec,
     );
-    const isSpoofed = candidate.gpsSpoof !== undefined && start > cutoffUnix;
     const real = synced.filter((record) => !isSpoofedRecord(record, cutoffUnix));
     if (isSpoofed || real.length === 0) {
         return { start: opening?.first ?? null, end: closing?.last ?? null };
@@ -358,12 +372,14 @@ function recoverSpoofedStartUtc(candidate: VideoCandidate): number | null {
     // after it). Without tail fixes to distinguish a silent end dropout from an
     // opening dropout, all unfixed time is attributed to the lead stretch unless
     // a spoofed run in the tail bounds it below.
-    let leadSec = duration - 1 - (real.at(-1)!.unixSeconds - firstReal);
+    const realSpan = real.at(-1)!.unixSeconds - firstReal;
+    const initialLeadSec = duration - 1 - realSpan;
+    let leadSec = initialLeadSec;
     const runs = spoofedRuns(spoofed);
     const naiveSec = mark.spoofedNameNaiveSec;
-    // Any spoofed run that does not match the opening filename clock belongs
-    // to the tail (after real GPS recovered), so subtract its duration from
-    // `leadSec`; silent gaps before real GPS stay in `leadSec`.
+    // Any spoofed run that does not belong to the opening spoof stretch came
+    // from the tail (after real GPS recovered), so subtract its duration from
+    // `leadSec`; silent gaps and brief dropouts inside the opening spoof stay.
     let openingRun: SpoofRun | null = null;
     let bestScore = Number.POSITIVE_INFINITY;
     for (const run of runs) {
@@ -374,8 +390,26 @@ function recoverSpoofedStartUtc(candidate: VideoCandidate): number | null {
             openingRun = run;
         }
     }
+    const openingRuns = new Set<SpoofRun>();
+    if (openingRun) {
+        openingRuns.add(openingRun);
+        let openingEnd = openingRun.last;
+        for (const run of runs) {
+            // A subsequent run on the same fake clock separated by less than the
+            // real-GPS span cannot lie after real GPS — it continues the opening
+            // spoof stretch across a brief (>2 s) signal dropout.
+            if (
+                run.first > openingEnd &&
+                run.first - openingEnd < realSpan &&
+                run.last - openingRun.first <= initialLeadSec
+            ) {
+                openingRuns.add(run);
+                openingEnd = run.last;
+            }
+        }
+    }
     for (const run of runs) {
-        if (run !== openingRun) leadSec -= run.last - run.first + 1;
+        if (!openingRuns.has(run)) leadSec -= run.last - run.first + 1;
     }
     return leadSec > 0 ? firstReal - leadSec : null;
 }
@@ -388,6 +422,16 @@ export function realCreatedUtc(candidate: Pick<VideoCandidate, "createdUtc" | "g
     const mark = candidate.gpsSpoof;
     if (!mark || !candidate.createdUtc) return candidate.createdUtc;
     return nonSpoofedLocalTime(candidate.createdUtc, mark.cutoffUnix);
+}
+
+/** Embedded frame-0 UTC hint when it is not spoofed under the active repair. */
+export function realEmbeddedStartUtcHint(
+    candidate: Pick<VideoCandidate, "embeddedStartUtcHint" | "gpsSpoof">,
+): number | null {
+    const mark = candidate.gpsSpoof;
+    const hint = candidate.embeddedStartUtcHint;
+    if (!mark || hint === null) return hint;
+    return Number.isFinite(hint) && hint > mark.cutoffUnix ? null : hint;
 }
 
 /** Records that still count as GPS for a recording the repair marked. */

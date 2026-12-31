@@ -35,6 +35,7 @@ import {
     markGpsSpoofCandidates,
     placeGpsSpoofCandidates,
     realCreatedUtc,
+    realEmbeddedStartUtcHint,
     withoutSpoofedRecords,
 } from "./gps-spoof.js";
 import { estimateTriggerNamedStartOffsets } from "./trigger-named-start.js";
@@ -3323,7 +3324,7 @@ function applyGpsDateSlipCorrections(
         }[]
     >();
     for (const candidate of candidates) {
-        if (candidate.embeddedStartUtcHint !== null) continue;
+        if (realEmbeddedStartUtcHint(candidate) !== null) continue;
         const records = withoutSpoofedRecords(candidate)
             .filter((record) => !record.externalTrack && !record.timeAssociation && !record.timeUnsynced)
             .sort((a, b) => dateSlipRawUnix(a) - dateSlipRawUnix(b));
@@ -3552,11 +3553,16 @@ export function rederiveStartUtcForCandidates(
         const first = firstSyncedRecord(usable);
         const realCreated = realCreatedUtc(c);
         const realName = realFilenameTime(vendorFile);
+        const realEmbeddedHint = realEmbeddedStartUtcHint(c);
         // Keep spoofed clocks only when the clip has no real clock at all, so
-        // it retains its fake startUtc for the planner; any real GPS, filename
-        // or container clock hides spoofed stamps so snapTz cannot mis-anchor.
+        // it retains its fake startUtc for the planner; any real GPS, filename,
+        // container or embedded hint hides spoofed stamps so snapTz cannot mis-anchor.
         const keepSpoofedClock =
-            c.gpsSpoof !== undefined && first === null && realName === null && realCreated === null;
+            c.gpsSpoof !== undefined &&
+            first === null &&
+            realName === null &&
+            realCreated === null &&
+            realEmbeddedHint === null;
         const anchorFilenameTime = keepSpoofedClock ? memoizedFilenameTime : realFilenameTime;
         const derived = deriveStartUtc({
             file: vendorFile,
@@ -3572,7 +3578,7 @@ export function rederiveStartUtcForCandidates(
                 vendorFile,
                 anchorFilenameTime,
             ),
-            embeddedStartUtcHint: c.embeddedStartUtcHint,
+            embeddedStartUtcHint: keepSpoofedClock ? c.embeddedStartUtcHint : realEmbeddedHint,
             isTimelapse: c.isTimelapse,
             wallDurationSec: c.wallDurationSec,
             cameraTimezoneOverrideSec: timezoneOverride,

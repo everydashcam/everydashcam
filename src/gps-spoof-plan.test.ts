@@ -1027,6 +1027,64 @@ describe("planGpsSpoofRepair", () => {
         ).rejects.toMatchObject({ name: "AbortError" });
     });
 
+    it("does not place an ambiguous nameless backward-jump clip by fabricated start/end clock edges", async () => {
+        const fakeJump = SPOOF_T0 - 3600;
+        const a1 = clip({
+            name: "A1.MP4",
+            startUtc: at(0),
+            seconds: [...realSeconds(at(0), 30), ...spoofSeconds(fakeJump - 30, 30)],
+            channel: "front",
+        });
+        // Nameless spoofed clip: first 30 s at SPOOF_T0, then jumps back to fakeJump for 30 s.
+        // Sorted by GPS time, startUtc is fakeJump (matching a1's spoofed tail!), yet spoofedClockEdges
+        // returns { start: null, end: null } so toUnit must not fabricate clockStart = fakeJump.
+        const namelessJump = clip({
+            name: "NJ.MP4",
+            startUtc: fakeJump,
+            seconds: [...spoofSeconds(SPOOF_T0, 30), ...spoofSeconds(fakeJump, 30)],
+            channel: "front",
+        });
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        markGpsSpoofCandidates([a1, namelessJump], (c) => (c === a1 ? new Date(at(0) * 1000) : null));
+        placeGpsSpoofCandidates([a1, namelessJump]);
+        const plan = await planGpsSpoofRepair([a1, namelessJump], {
+            cutoffUnix: CUTOFF,
+            continuity: async () => 0.4,
+        });
+        expect(plan.placements.has(vendorFileKey(namelessJump))).toBe(false);
+        expect(plan.unplaced).toBe(1);
+    });
+
+    it("never places failed or unread normal loop clips through the event-copy mid-clip path", async () => {
+        const a1 = clip({
+            name: "A1.MP4",
+            startUtc: at(0),
+            seconds: [...realSeconds(at(0), 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+            channel: "front",
+        });
+        const f1 = clip({ name: "F1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0), channel: "front" });
+        const failedLoop = clip({
+            name: "F_BAD.MP4",
+            startUtc: SPOOF_T0 + 20,
+            seconds: spoofSeconds(SPOOF_T0 + 20),
+            channel: "front",
+        });
+        failedLoop.metadataFailed = true;
+        const unreadLoop = clip({
+            name: "F_UNREAD.MP4",
+            startUtc: SPOOF_T0 + 25,
+            seconds: spoofSeconds(SPOOF_T0 + 25),
+            channel: "front",
+        });
+        unreadLoop.metadataReady = false;
+
+        const plan = await repair([a1, f1, failedLoop, unreadLoop], async () => 0.4);
+        expect(f1.startUtc).toBe(at(60));
+        expect(plan.placements.has(vendorFileKey(failedLoop))).toBe(false);
+        expect(plan.placements.has(vendorFileKey(unreadLoop))).toBe(false);
+        expect(plan.unplaced).toBe(2);
+    });
+
     it("forgets every placement when the repair is off", async () => {
         const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
         const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });

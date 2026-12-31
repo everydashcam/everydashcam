@@ -214,6 +214,60 @@ describe("repair marks", () => {
         expect(withTwoTailRuns.startUtc).toBe(REAL_T0);
     });
 
+    it("keeps opening spoof continuation runs across >2 s dropouts without misclassifying monotonic tail runs", () => {
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        // 0..9 s opening spoof + 10..12 s signal dropout + 13..24 s opening spoof continuation + 25..59 s real GPS.
+        const withOpeningDropout = clip({
+            name: "R7.MP4",
+            startUtc: SPOOF_T0,
+            seconds: [
+                ...spoofSeconds(SPOOF_T0, 10),
+                ...spoofSeconds(SPOOF_T0 + 13, 12),
+                ...realSeconds(REAL_T0 + 25, 35),
+            ],
+        });
+        // 0..9 s opening spoof + 10..14 s short real GPS + 15..59 s monotonic tail spoof (45 s).
+        const withShortRealAndTail = clip({
+            name: "R8.MP4",
+            startUtc: SPOOF_T0,
+            seconds: [
+                ...spoofSeconds(SPOOF_T0, 10),
+                ...realSeconds(REAL_T0 + 10, 5),
+                ...spoofSeconds(SPOOF_T0 + 15, 45),
+            ],
+        });
+        rederiveStartUtcForCandidates([withOpeningDropout, withShortRealAndTail], () => new Date(SPOOF_T0 * 1000));
+        expect(withOpeningDropout.startUtc).toBe(REAL_T0);
+        expect(withShortRealAndTail.startUtc).toBe(REAL_T0);
+    });
+
+    it("detects and ignores a spoofed embeddedStartUtcHint when real filename or GPS exists", () => {
+        const spoofedHintOnly = clip({ name: "E1.MP4", startUtc: REAL_T0, seconds: [] });
+        spoofedHintOnly.embeddedStartUtcHint = SPOOF_T0;
+        expect(hasSpoofedClock(spoofedHintOnly, new Date(REAL_T0 * 1000), CUTOFF)).toBe(true);
+
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        const withRealFilename = clip({
+            name: "E2.MP4",
+            startUtc: SPOOF_T0,
+            seconds: spoofSeconds(SPOOF_T0),
+        });
+        withRealFilename.embeddedStartUtcHint = SPOOF_T0;
+        const withRealGps = clip({
+            name: "E3.MP4",
+            startUtc: SPOOF_T0,
+            seconds: realSeconds(REAL_T0),
+        });
+        withRealGps.embeddedStartUtcHint = SPOOF_T0;
+        rederiveStartUtcForCandidates([withRealFilename, withRealGps], (c) =>
+            c === withRealFilename ? new Date(REAL_T0 * 1000) : null,
+        );
+        expect(withRealFilename.startSource).toBe("name");
+        expect(withRealFilename.startUtc).toBe(REAL_T0);
+        expect(withRealGps.startSource).toBe("gps");
+        expect(withRealGps.startUtc).toBe(REAL_T0);
+    });
+
     it("resolves opening and closing edges cleanly across backward fake-clock jumps", () => {
         setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
         // Mixed clip: 25 s opening spoof at SPOOF_T0, 30 s real GPS, 5 s tail spoof at SPOOF_T0 - 3600.
