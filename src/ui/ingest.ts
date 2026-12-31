@@ -679,10 +679,14 @@ async function ingestFilesInternal(
             }
         }
         for (const c of allCandidates) {
-            const usable = usableCandidateRecords(c);
+            const rawUsable = usableCandidateRecords(c);
+            const usable = activeSpoof
+                ? rawUsable.filter((record) => !isSpoofedRecord(record, activeSpoof.cutoffUnix))
+                : rawUsable;
             const firstSynced = firstSyncedRecord(usable);
             if (firstSynced && !seen.has(c.file)) {
-                const created = realCreatedUtc(c);
+                const rawCreated = realCreatedUtc(c);
+                const created = activeSpoof ? nonSpoofedLocalTime(rawCreated, activeSpoof.cutoffUnix) : rawCreated;
                 tzSamples.push({
                     file: { file: c.file, relativePath: c.relativePath },
                     fingerprint: candidateGroupingKey(c),

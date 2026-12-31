@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { attachRecordsToCandidates } from "../gps-association.js";
+import { _resetForTests as resetGpsSpoof, setGpsSpoofRepair, spoofCutoffUnix } from "../gps-spoof.js";
 import { bindRecordsByTimeRange } from "../gps-time-association.js";
 import { mergeIntoGpsLog } from "../parser.js";
 import { csv70maiPrimitive } from "../parsers/primitives/csv-70mai.js";
@@ -83,7 +84,10 @@ beforeEach(() => {
     state.gpsLog = null;
 });
 
-afterEach(() => Object.assign(state, originalState));
+afterEach(() => {
+    resetGpsSpoof();
+    Object.assign(state, originalState);
+});
 
 describe("unmatched directory GPS notice", () => {
     it("offers sync when another permitted zone places valid fixes in the clip", async () => {
@@ -209,5 +213,39 @@ describe("unmatched directory GPS notice", () => {
         state.active = { trip: 1, frame: 0 };
         firstNotice.onAction?.();
         expect(openSync).toHaveBeenCalledOnce();
+    });
+
+    it("ignores spoofed filenames and spoofed directory-log fixes while GPS spoofing repair is on", async () => {
+        // Shift the fixture timestamps into 2028 so they are spoofed relative to 2026-11-30.
+        const spoofShiftSec = Date.UTC(2028, 9, 20, 0, 0, 0) / 1000 - Date.UTC(2026, 9, 20, 0, 0, 0) / 1000;
+        const spoofedLog = fixture
+            .split("\n")
+            .map((line) => {
+                const fields = line.split(",");
+                if (fields.length === 13 && /^\d+$/.test(fields[0]!)) {
+                    fields[0] = String(Number(fields[0]) + spoofShiftSec);
+                }
+                return fields.join(",");
+            })
+            .join("\n");
+        await loadLog(spoofedLog);
+
+        const cutoff = spoofCutoffUnix(Date.UTC(2026, 10, 30));
+        setGpsSpoofRepair({ cutoffUnix: cutoff, placements: new Map() });
+        const realClip = candidate("Cards/A/Normal/NO20261020-162549-000239F.MP4");
+        const placedSpoof = candidate("Cards/A/Normal/NO20281020-162549-000240F.MP4");
+        placedSpoof.startUtc = realClip.startUtc + 60;
+        placedSpoof.gpsSpoof = {
+            cutoffUnix: cutoff,
+            reportedStartUtc: Date.UTC(2028, 9, 20, 16, 25, 49) / 1000,
+            isEstimated: true,
+            spoofedNameNaiveSec: Date.UTC(2028, 9, 20, 16, 25, 49) / 1000,
+            hasRealFilenameTime: false,
+        };
+        const [trip] = groupTrips([realClip, placedSpoof]);
+        state.trips = [trip!];
+
+        notifyUnmatchedDirectoryGps(trip!, vi.fn());
+        expect(notify).not.toHaveBeenCalled();
     });
 });

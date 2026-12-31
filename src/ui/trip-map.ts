@@ -70,6 +70,7 @@ import {
 } from "./trip-map-read.js";
 import {
     countTripsThrough,
+    refreshTripMapSearch,
     setTripMapFrame,
     setTripMapPlace,
     subscribeTripMapScope,
@@ -322,6 +323,7 @@ export function syncTripMap(): void {
         syncTripMapStatus();
         const hadGaps = view.hasGaps;
         syncGapOverlay(view);
+        refreshTripMapSearch();
         if (view.isFollowing && view.hasGaps && (!hadGaps || !view.hasFramed)) followLibrary(view);
         renderHighlight();
     } else void createView();

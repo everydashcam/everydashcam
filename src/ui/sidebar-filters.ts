@@ -150,11 +150,19 @@ export function syncSidebarFilters(facts: readonly TripFilterFacts[]): void {
     dom.tripFilterReset.textContent = t("sidebar.filter.reset");
     dom.tripFilterReset.hidden = !hasTripFilters(state.tripFilters);
     dom.tripFilterResult.parentElement!.hidden = !hasTripFilters(state.tripFilters);
-    // Map filters drop trips without a route; say how many, so they are not lost silently.
+    // Map filters drop trips without a matching geometry; say how many, so they
+    // are not lost silently. Under a place filter, spoof-link-only trips lack a
+    // real route (cannot claim road passes) and count as untracked; under the
+    // map-area filter alone they are drawn and filtered by the frame.
     const isMapFiltered = state.tripFilters.mapArea || state.tripFilters.place;
     const listFilters = withoutTripMapFilters(state.tripFilters);
     const untracked = isMapFiltered
-        ? facts.filter((fact) => !fact.hasTrack && matchesTripFilters(fact, listFilters)).length
+        ? facts.filter(
+              (fact) =>
+                  !fact.hasTrack &&
+                  !(state.tripFilters.mapArea && !state.tripFilters.place && fact.hasMapLink) &&
+                  matchesTripFilters(fact, listFilters),
+          ).length
         : 0;
     dom.tripFilterUntracked.hidden = untracked === 0;
     if (untracked > 0) dom.tripFilterUntracked.textContent = t("sidebar.filter.untracked", { n: untracked });

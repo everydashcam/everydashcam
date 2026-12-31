@@ -1,5 +1,6 @@
 import { lowerBoundBy } from "../sorted-search.js";
 import { directoryGpsRecordsForFile, directoryGpsScopeKeysForFile } from "../camera-timezone.js";
+import { activeGpsSpoofRepair, isSpoofedRecord, nonSpoofedLocalTime } from "../gps-spoof.js";
 import { tripHasRawGps } from "../gps-sync.js";
 import { isValidGpsFix } from "../parser.js";
 import { classifyFilenameTime } from "../parsers/filename/index.js";
@@ -23,14 +24,19 @@ function validDirectoryTimes(candidate: VideoCandidate, log: ParsedLog): number[
         byScope = new Map();
         timestampsByLog.set(log, byScope);
     }
-    const key = JSON.stringify(directoryGpsScopeKeysForFile(candidate, log).sort());
+    const cutoff = activeGpsSpoofRepair()?.cutoffUnix ?? null;
+    const key = JSON.stringify([cutoff, ...directoryGpsScopeKeysForFile(candidate, log).sort()]);
     const cached = byScope.get(key);
     if (cached) return cached;
     const times = [
         ...new Set(
             directoryGpsRecordsForFile(candidate, log)
                 .filter(
-                    (record) => isValidGpsFix(record) && !record.timeUnsynced && Number.isFinite(record.unixSeconds),
+                    (record) =>
+                        isValidGpsFix(record) &&
+                        !record.timeUnsynced &&
+                        Number.isFinite(record.unixSeconds) &&
+                        (cutoff === null || !isSpoofedRecord(record, cutoff)),
                 )
                 .map((record) => record.unixSeconds),
         ),
@@ -47,19 +53,22 @@ function firstAtOrAfter(times: readonly number[], target: number): number {
  * Require two distinct valid fixes under one alternative supported zone, so a
  * no-fix log or an unrelated day's route does not imply a clock problem. */
 function hasPlausibleTimezone(trip: Trip, log: ParsedLog): boolean {
+    const activeSpoof = activeGpsSpoofRepair();
     const windows = tripAllCandidates(trip).flatMap((candidate) => {
         const span = candidate.wallDurationSec ?? candidate.durationSec;
         if (
             candidate.metadataReady === false ||
             candidate.metadataFailed ||
             candidate.startSource === "mtime" ||
+            candidate.gpsSpoof?.spoofedNameNaiveSec != null ||
             !Number.isFinite(candidate.startUtc) ||
             !Number.isFinite(span) ||
             span <= 0
         ) {
             return [];
         }
-        const clock = classifyFilenameTime(candidate);
+        const rawClock = classifyFilenameTime(candidate);
+        const clock = activeSpoof ? nonSpoofedLocalTime(rawClock, activeSpoof.cutoffUnix) : rawClock;
         if (!clock) return [];
         const naive = clock.getTime() / 1000;
         const times = validDirectoryTimes(candidate, log);

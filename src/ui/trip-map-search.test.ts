@@ -30,6 +30,7 @@ import { syncTripMapLibrary } from "./trip-map-library.js";
 import {
     _resetForTests,
     countTripsThrough,
+    refreshTripMapSearch,
     setTripMapFrame,
     setTripMapPlace,
     setTripMapScope,
@@ -199,7 +200,8 @@ describe("trip map search", () => {
         });
         expect(state.tripFilters.mapArea).toBe(true);
         const parkedFacts = tripMapFactsFor(1);
-        expect(parkedFacts.hasTrack, "bridged spoof stop is on the map").toBe(true);
+        expect(parkedFacts.hasTrack, "bridged spoof stop has no real GPS track for place passes").toBe(false);
+        expect(parkedFacts.hasMapLink, "bridged spoof stop is drawn via a spoof link").toBe(true);
         expect(parkedFacts.inMapArea, "bridged spoof stop inside viewport stays listed").toBe(true);
         expect(parkedFacts.passesPlace, "straight-line spoof link never claims road passes").toBe(false);
         expect(tripMapAreaCount()).toBe(3);
@@ -208,5 +210,20 @@ describe("trip map search", () => {
         setTripMapFrame(areaAround(500, 50000, 2000));
         expect(tripMapFactsFor(1).inMapArea).toBe(false);
         expect(tripMapAreaCount()).toBe(1);
+
+        // Turning spoof repair off removes the link; refreshTripMapSearch updates area state
+        // even when tripMapEntries() and scope indices stay unchanged.
+        setTripMapFrame({
+            minX: worldX(mid.lon - pad),
+            maxX: worldX(mid.lon + pad),
+            minY: worldY(mid.lat + pad),
+            maxY: worldY(mid.lat - pad),
+        });
+        expect(tripMapAreaCount()).toBe(3);
+        setGpsSpoofRepair(null);
+        refreshTripMapSearch();
+        expect(Boolean(tripMapFactsFor(1).hasMapLink)).toBe(false);
+        expect(tripMapFactsFor(1).inMapArea).toBe(false);
+        expect(tripMapAreaCount()).toBe(2);
     });
 });

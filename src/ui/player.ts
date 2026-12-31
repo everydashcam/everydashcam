@@ -27,6 +27,7 @@ import { syncCameraFlips } from "./player-camera-flip.js";
 //     (Play, Mute, Speed, Loop, Fullscreen, Capture, Export, plus the
 //     progress UI used by chart/sidebar lifecycle)
 
+import { isTripClockSpoofed } from "../gps-spoof-trip.js";
 import { t } from "../i18n/index.js";
 import { createLogger } from "../log.js";
 import { emitLifecycle } from "../perf.js";
@@ -2081,8 +2082,9 @@ function chronologicalNextTripIndex(curTripIdx: number): number {
     // still counts as "after", so two cameras sharing an identical startUtc
     // (fingerprint-partitioned trips or provisional filename dates) are reachable
     // instead of being skipped by a strict > comparison.
+    const curSpoofed = isTripClockSpoofed(cur);
     state.trips.forEach((other, i) => {
-        if (i === curTripIdx) return;
+        if (i === curTripIdx || isTripClockSpoofed(other) !== curSpoofed) return;
         const isAfter = other.startUtc > cur.startUtc || (other.startUtc === cur.startUtc && i > curTripIdx);
         if (!isAfter) return;
         if (bestIdx === -1 || other.startUtc < bestStart || (other.startUtc === bestStart && i < bestIdx)) {

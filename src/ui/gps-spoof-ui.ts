@@ -99,6 +99,8 @@ function spoofedCandidates(candidates: readonly VideoCandidate[]): VideoCandidat
 /** Asks for a check after the trip list changed; cheap to call on every render. */
 export function scheduleGpsSpoofCheck(): void {
     if (!callbacks) return;
+    // Keep the toggle tooltip localized immediately on language-switch re-renders.
+    syncToggle();
     if (checkTimer !== null) clearTimeout(checkTimer);
     checkTimer = setTimeout(runCheck, CHECK_DELAY_MS);
 }

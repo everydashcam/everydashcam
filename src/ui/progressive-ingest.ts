@@ -15,6 +15,7 @@ import {
 } from "../gps-association.js";
 import { bindRecordingLogs } from "../gps-time-association.js";
 import { activeGpsSpoofRepair, isSpoofedRecord, nonSpoofedLocalTime } from "../gps-spoof.js";
+import { isTripClockSpoofed } from "../gps-spoof-trip.js";
 import { applyStoredCameraTimezones } from "../camera-timezone.js";
 import { createLogger } from "../log.js";
 import { createSubscribers } from "../subscribers.js";
@@ -1330,14 +1331,17 @@ function startBackgroundFill(): void {
     // in the default view and the footage users most often want immediately;
     // direct clicks can still preempt this order.
     const pickFillIndices = (): number[] => {
-        const available: Array<{ index: number; startUtc: number; files: number }> = [];
+        const available: Array<{ index: number; startUtc: number; files: number; isClockSpoofed: boolean }> = [];
         for (let i = 0; i < state.trips.length; i++) {
             if (sessions.has(i)) continue;
             const trip = state.trips[i]!;
             const files = tripAllCandidates(trip).filter(needsRecordingMetadata).length;
-            if (files > 0) available.push({ index: i, startUtc: trip.startUtc, files });
+            if (files > 0) {
+                available.push({ index: i, startUtc: trip.startUtc, files, isClockSpoofed: isTripClockSpoofed(trip) });
+            }
         }
-        available.sort((a, b) => b.startUtc - a.startUtc);
+        // Dated trips sit at the top of the sidebar ahead of unplaced spoofed-clock trips.
+        available.sort((a, b) => Number(a.isClockSpoofed) - Number(b.isClockSpoofed) || b.startUtc - a.startUtc);
 
         const selected: number[] = [];
         let files = 0;
