@@ -279,6 +279,24 @@ describe("repair marks", () => {
         expect(withInternalSpoof.startUtc).toBe(REAL_T0);
         expect(silentOpeningInternalSpoof.startUtc).toBe(REAL_T0);
         expect(internalAndTailSpoof.startUtc).toBe(REAL_T0);
+
+        // Once an internal hole is exhausted, subsequent 1-second tail spoof fixes must still be subtracted.
+        const exhaustedHolePlus1sTails = clip({
+            name: "R12.MP4",
+            startUtc: SPOOF_T0,
+            seconds: [
+                ...realSeconds(REAL_T0 + 15, 15),
+                ...spoofSeconds(SPOOF_T0 + 500, 10),
+                ...realSeconds(REAL_T0 + 40, 15),
+                ...spoofSeconds(SPOOF_T0 + 800, 1),
+                ...spoofSeconds(SPOOF_T0 + 810, 1),
+                ...spoofSeconds(SPOOF_T0 + 820, 1),
+                ...spoofSeconds(SPOOF_T0 + 830, 1),
+                ...spoofSeconds(SPOOF_T0 + 840, 1),
+            ],
+        });
+        rederiveStartUtcForCandidates([exhaustedHolePlus1sTails], () => new Date(SPOOF_T0 * 1000));
+        expect(exhaustedHolePlus1sTails.startUtc).toBe(REAL_T0);
     });
 
     it("detects and ignores a spoofed embeddedStartUtcHint when real filename or GPS exists", () => {
@@ -696,17 +714,27 @@ describe("repair marks", () => {
             seconds: [...realSeconds(REAL_T0 + 20, 20), ...spoofSeconds(SPOOF_T0, 15)],
         });
         nameless.createdUtc = new Date((SPOOF_T0 + 60) * 1000);
-        // Same layout WITH a real filename date confirming start was real -> trailing edge.
+        // Same layout WITH a real filename date and finalize-stamped createdUtc aligned
+        // with the trailing spoof run -> trailing edge; misaligned finalize stamp -> refuse.
         const named = clip({
             name: "2026_1020_100000_F.MP4",
             startUtc: REAL_T0,
             seconds: [...realSeconds(REAL_T0 + 20, 20), ...spoofSeconds(SPOOF_T0, 15)],
         });
-        named.createdUtc = new Date((SPOOF_T0 + 60) * 1000);
+        named.createdUtc = new Date((SPOOF_T0 + 15) * 1000);
+        const namedMisaligned = clip({
+            name: "2026_1020_100100_F.MP4",
+            startUtc: REAL_T0 + 60,
+            seconds: [...realSeconds(REAL_T0 + 80, 20), ...spoofSeconds(SPOOF_T0, 15)],
+        });
+        namedMisaligned.createdUtc = new Date((SPOOF_T0 + 60) * 1000);
 
-        markGpsSpoofCandidates([nameless, named], (c) => (c === named ? new Date(REAL_T0 * 1000) : null));
+        markGpsSpoofCandidates([nameless, named, namedMisaligned], (c) =>
+            c === nameless ? null : new Date(c.startUtc * 1000),
+        );
         expect(spoofedClockEdges(nameless, CUTOFF)).toEqual({ start: null, end: null });
         expect(spoofedClockEdges(named, CUTOFF)).toEqual({ start: null, end: SPOOF_T0 + 14 });
+        expect(spoofedClockEdges(namedMisaligned, CUTOFF)).toEqual({ start: null, end: null });
     });
 
     it("ignores a placement whose anchor is spoofed too", () => {

@@ -200,15 +200,20 @@ function openingRunDistance(run: SpoofRun, naiveSec: number, cameraTzSec: number
 /** Tolerance between a clip's opening filename clock and its opening spoofed GPS fix. */
 const FILENAME_START_TOLERANCE_SEC = 15;
 
-/** Whether `run` plausibly starts at `naiveSec` under a valid camera timezone offset (or UTC). */
-function matchesFilenameStart(run: SpoofRun, naiveSec: number, cameraTzSec: number | null): boolean {
-    const delta = naiveSec - run.first;
+/** Whether `utcSec` plausibly matches local/UTC `naiveSec` under a valid camera timezone offset. */
+function matchesClockEdge(utcSec: number, naiveSec: number, cameraTzSec: number | null): boolean {
+    const delta = naiveSec - utcSec;
     if (Math.abs(delta) <= FILENAME_START_TOLERANCE_SEC) return true;
     if (cameraTzSec !== null) return Math.abs(delta - cameraTzSec) <= FILENAME_START_TOLERANCE_SEC;
     return (
         Math.abs(delta) <= 14 * 3600 + FILENAME_START_TOLERANCE_SEC &&
         Math.abs(delta - Math.round(delta / 900) * 900) <= FILENAME_START_TOLERANCE_SEC
     );
+}
+
+/** Whether `run` plausibly starts at `naiveSec` under a valid camera timezone offset (or UTC). */
+function matchesFilenameStart(run: SpoofRun, naiveSec: number, cameraTzSec: number | null): boolean {
+    return matchesClockEdge(run.first, naiveSec, cameraTzSec);
 }
 
 /**
@@ -291,7 +296,15 @@ export function spoofedClockEdges(
         opening !== null &&
         candidate.gpsSpoof?.spoofedNameNaiveSec != null &&
         matchesFilenameStart(opening, candidate.gpsSpoof.spoofedNameNaiveSec, candidate.cameraTzSec);
-    const hasSpoofedClosingClue = hasRealOpeningClock && isSpoofedLocalTime(candidate.createdUtc, cutoffUnix);
+    // A spoofed finalize-stamped container alongside a real filename proves
+    // spoofing arrived after recording started (suppressing `start`); asserting
+    // `end` when spoof fixes do not span the clip also requires `closing.last`
+    // to align with that finalize stamp.
+    const hasSpoofedClosingStamp = hasRealOpeningClock && isSpoofedLocalTime(candidate.createdUtc, cutoffUnix);
+    const hasSpoofedClosingEdge =
+        hasSpoofedClosingStamp &&
+        closing !== null &&
+        matchesClockEdge(closing.last, candidate.createdUtc!.getTime() / 1000, candidate.cameraTzSec);
 
     const real = synced.filter((record) => !isSpoofedRecord(record, cutoffUnix));
     if (isSpoofed || real.length === 0) {
@@ -302,10 +315,8 @@ export function spoofedClockEdges(
             ? closing.last - opening.first + 1
             : runs.reduce((sum, run) => sum + (run.last - run.first + 1), 0);
         const spansFullClip = spanSec >= duration - MIN_REAL_HOLE_SEC;
-        // A spoofed finalize-stamped container alongside a real filename proves
-        // spoofing arrived after recording started, so never advertise `start`.
-        const canStart = !hasSpoofedClosingClue && (spansFullClip || hasSpoofedOpeningClue);
-        const canEnd = spansFullClip || hasSpoofedClosingClue;
+        const canStart = !hasSpoofedClosingStamp && (spansFullClip || hasSpoofedOpeningClue);
+        const canEnd = spansFullClip || hasSpoofedClosingEdge;
         return { start: canStart ? opening.first : null, end: canEnd ? closing.last : null };
     }
 
@@ -320,7 +331,7 @@ export function spoofedClockEdges(
     }
     // Allow 1 s of boundary rounding: 1 Hz fixes at [0..29] span 29 s inside a 30 s hole.
     let canStart =
-        !hasSpoofedClosingClue &&
+        !hasSpoofedClosingStamp &&
         opening !== null &&
         leadHole > MIN_REAL_HOLE_SEC &&
         leadHole + 1 >= opening.last - opening.first;
@@ -343,7 +354,7 @@ export function spoofedClockEdges(
             runs.length === 1 ||
             (monotonicSpan &&
                 ((!openingFitsInternal && closing.first - opening.last < realSpan) ||
-                    (fitsLead && !hasSpoofedClosingClue) ||
+                    (fitsLead && !hasSpoofedClosingStamp) ||
                     (fitsTail && !hasSpoofedOpeningClue) ||
                     fitsInternal));
         if (singleSided) {
@@ -351,15 +362,15 @@ export function spoofedClockEdges(
                 canStart = false;
                 canEnd = false;
             } else if (fitsLead && !fitsTail && !fitsInternal) {
-                canStart = !hasSpoofedClosingClue;
+                canStart = !hasSpoofedClosingStamp;
                 canEnd = false;
             } else if (fitsTail && !fitsLead && !fitsInternal) {
                 canStart = false;
                 canEnd = true;
-            } else if (fitsLead && !hasSpoofedClosingClue && hasSpoofedOpeningClue) {
+            } else if (fitsLead && !hasSpoofedClosingStamp && hasSpoofedOpeningClue) {
                 canStart = true;
                 canEnd = false;
-            } else if (fitsTail && hasSpoofedClosingClue) {
+            } else if (fitsTail && hasSpoofedClosingEdge) {
                 canStart = false;
                 canEnd = true;
             } else {
@@ -493,9 +504,11 @@ function recoverSpoofedStartUtc(candidate: VideoCandidate): number | null {
     for (const run of runs) {
         if (openingRuns.has(run)) continue;
         const runSec = run.last - run.first + 1;
-        const holeIdx = internalHoles.findIndex((hole) => hole + 1 >= runSec);
+        const holeIdx = internalHoles.findIndex((hole) => hole > 0 && hole + 1 >= runSec);
         if (holeIdx >= 0) {
-            internalHoles[holeIdx] = Math.max(0, internalHoles[holeIdx]! - runSec);
+            const remaining = internalHoles[holeIdx]! - runSec;
+            if (remaining > 0) internalHoles[holeIdx] = remaining;
+            else internalHoles.splice(holeIdx, 1);
             continue;
         }
         leadSec -= runSec;

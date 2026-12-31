@@ -146,9 +146,12 @@ async function scoreAll(
 
 /** The one option the picture clearly prefers: it looks like the same stream
  *  and beats the runner-up. When breaking a tie among explicit clock/sequence
- *  rivals, every rival must be readable so an undecodable clip cannot forfeit. */
-function clearWinner(scored: readonly Scored[], requireAllReadable = false): Unit | null {
-    if (requireAllReadable && scored.some((entry) => entry.score === null)) return null;
+ *  rivals, those rivals must be readable so an undecodable linked clip cannot forfeit. */
+function clearWinner(scored: readonly Scored[], mustRead: boolean | ReadonlySet<Unit> = false): Unit | null {
+    if (mustRead === true && scored.some((entry) => entry.score === null)) return null;
+    if (mustRead instanceof Set && scored.some((entry) => entry.score === null && mustRead.has(entry.unit))) {
+        return null;
+    }
     const readable = scored
         .filter((entry): entry is { unit: Unit; score: number } => entry.score !== null)
         .sort((a, b) => b.score - a.score);
@@ -302,13 +305,13 @@ export async function planGpsSpoofRepair(
                 ...[...pool].filter((other) => other !== unit),
             ].filter((other) => other !== previous && (!isLinked || continuesStream(other, unit)));
             if (rivals.length === 0) return true;
-            const hasLinkedRival = isLinked || rivals.some((other) => continuesStream(other, unit));
+            const linked = new Set([previous, ...rivals].filter((other) => continuesStream(other, unit)));
             const scored = await scoreAll(
                 [previous, ...rivals],
                 (other) => continuity(other.candidate, unit.candidate),
                 signal,
             );
-            return clearWinner(scored, hasLinkedRival) === previous;
+            return clearWinner(scored, linked) === previous;
         };
         /** Whether `previous` is the best predecessor for returning to normal `head`. */
         const isBestReturn = async (
@@ -340,13 +343,13 @@ export async function planGpsSpoofRepair(
                 ...[...pool].filter(fitsBeforeHead),
             ].filter((other) => other !== previous && (!isLinked || continuesStream(other, head)));
             if (rivals.length === 0) return true;
-            const hasLinkedRival = isLinked || rivals.some((other) => continuesStream(other, head));
+            const linked = new Set([previous, ...rivals].filter((other) => continuesStream(other, head)));
             const scored = await scoreAll(
                 [previous, ...rivals],
                 (other) => continuity(other.candidate, head.candidate),
                 signal,
             );
-            return clearWinner(scored, hasLinkedRival) === previous;
+            return clearWinner(scored, linked) === previous;
         };
         /** Whether `unit` leads into `next` rather than another recording it could precede. */
         const isBestNext = async (unit: Unit, next: Unit, chainHead: Unit): Promise<boolean> => {
@@ -361,13 +364,13 @@ export async function planGpsSpoofRepair(
                 ...[...pool].filter((other) => other !== unit),
             ].filter((other) => other !== next && (!isLinked || continuesStream(unit, other)));
             if (rivals.length === 0) return true;
-            const hasLinkedRival = isLinked || rivals.some((other) => continuesStream(unit, other));
+            const linked = new Set([next, ...rivals].filter((other) => continuesStream(unit, other)));
             const scored = await scoreAll(
                 [next, ...rivals],
                 (other) => continuity(unit.candidate, other.candidate),
                 signal,
             );
-            return clearWinner(scored, hasLinkedRival) === next;
+            return clearWinner(scored, linked) === next;
         };
 
         // Forward from every stretch end: spoofing in the middle or at the end.
