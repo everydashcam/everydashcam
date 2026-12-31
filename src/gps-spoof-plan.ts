@@ -389,16 +389,13 @@ export async function planGpsSpoofRepair(
                     ? [...heads].filter(
                           (head) =>
                               head !== tail &&
-                              !rejected.has(head) &&
                               head.start >= realEnd - seamTolerance &&
                               head.start <= realEnd + MAX_PICTURE_RETURN_SEC &&
                               hasClearPath(realEnd, head.start, seamTolerance),
                       )
                     : [];
                 const from = current;
-                const fitting = [...pool].filter(
-                    (unit) => !rejected.has(unit) && hasRoom(realEnd, unit.duration, seamTolerance),
-                );
+                const fitting = [...pool].filter((unit) => hasRoom(realEnd, unit.duration, seamTolerance));
                 const maxClockReturn = realEnd + seamTolerance + chain.length * MAX_ESTIMATED_SEAM_SEC;
                 const byClock = [
                     ...fitting.filter((unit) => continuesStream(from, unit)),
@@ -408,24 +405,29 @@ export async function planGpsSpoofRepair(
                             (continuesStream(from, head) || Math.abs(head.start - realEnd) <= seamTolerance),
                     ),
                 ];
-                // Skip the picture check only when a single clock/sequence link exists
-                // with no prior rejection on this step (a rejected rival means a tie existed).
-                let next: Unit | null = byClock.length === 1 && rejected.size === 0 ? byClock[0]! : null;
+                // Skip the picture check only when a single clock/sequence link
+                // exists on the first try. After any rejection, expand to the
+                // full pool while keeping rejected clips as scored runner-ups so
+                // a strictly worse match can never win uncontested.
+                const usedFastPath = byClock.length === 1 && rejected.size === 0;
+                const usedFullChoices = !usedFastPath && (rejected.size > 0 || byClock.length === 0);
+                let next: Unit | null = usedFastPath ? byClock[0]! : null;
                 if (!next) {
-                    const choices = byClock.length > 0 ? byClock : [...fitting, ...returning];
+                    const choices = usedFullChoices ? [...fitting, ...returning] : byClock;
                     const scored = await scoreAll(
                         choices,
                         (unit) => continuity(from.candidate, unit.candidate),
                         signal,
                     );
-                    next = clearWinner(scored, byClock.length > 1);
+                    next = clearWinner(scored, new Set(byClock));
                 }
-                if (!next) break;
+                if (!next || rejected.has(next)) break;
                 if (!next.isSpoofed) {
                     // Only a run that already holds spoofed footage may return,
                     // and only when nothing else clearly precedes `next`.
                     if (!isChained) break;
                     if (!(await isBestReturn(from, next, tail, realEnd, seamTolerance))) {
+                        if (usedFullChoices) break;
                         rejected.add(next);
                         continue;
                     }
@@ -433,6 +435,7 @@ export async function planGpsSpoofRepair(
                     break;
                 }
                 if (!(await isBestPrevious(from, next, tail))) {
+                    if (usedFullChoices) break;
                     rejected.add(next);
                     continue;
                 }
@@ -482,21 +485,24 @@ export async function planGpsSpoofRepair(
                 throwIfCancelled(signal);
                 const following = current;
                 const seamTolerance = REAL_SEAM_TOLERANCE_SEC + chain.length * REAL_SEAM_TOLERANCE_PER_FILE_SEC;
-                const fitting = [...pool].filter(
-                    (unit) => !rejected.has(unit) && hasRoom(realStart - unit.duration, unit.duration, seamTolerance),
+                const fitting = [...pool].filter((unit) =>
+                    hasRoom(realStart - unit.duration, unit.duration, seamTolerance),
                 );
                 const byClock = fitting.filter((unit) => continuesStream(unit, following));
-                let previous: Unit | null = byClock.length === 1 && rejected.size === 0 ? byClock[0]! : null;
+                const usedFastPath = byClock.length === 1 && rejected.size === 0;
+                const usedFullChoices = !usedFastPath && (rejected.size > 0 || byClock.length === 0);
+                let previous: Unit | null = usedFastPath ? byClock[0]! : null;
                 if (!previous) {
                     const scored = await scoreAll(
-                        byClock.length > 0 ? byClock : fitting,
+                        usedFullChoices ? fitting : byClock,
                         (unit) => continuity(unit.candidate, following.candidate),
                         signal,
                     );
-                    previous = clearWinner(scored, byClock.length > 1);
+                    previous = clearWinner(scored, new Set(byClock));
                 }
-                if (!previous) break;
+                if (!previous || rejected.has(previous)) break;
                 if (!(await isBestNext(previous, following, head))) {
+                    if (usedFullChoices) break;
                     rejected.add(previous);
                     continue;
                 }

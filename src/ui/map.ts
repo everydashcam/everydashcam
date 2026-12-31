@@ -956,6 +956,7 @@ export function refreshMap(trip: Trip | null, preserveCamera = false): void {
             sourceId: SPOOF_CONTINUATION_SOURCE_ID,
             width: trackWidth,
             beforeId,
+            anchorCoords: { start: coords[0], end: coords.at(-1) },
         });
     }
     // Trail overlay: same geometry, line-gradient is a 4-stop transparent ->

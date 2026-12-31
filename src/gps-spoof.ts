@@ -16,6 +16,7 @@
 // The trip-level view of the result (estimated speed, route continuation) is
 // in gps-spoof-trip.ts.
 
+import { isValidGpsFix } from "./parser.js";
 import type { GpsRecord } from "./parsers/types.js";
 import type { VideoCandidate } from "./trips.js";
 import { vendorFileKey } from "./vendor-file-key.js";
@@ -188,6 +189,11 @@ function syncedOwnRecords(candidate: Pick<VideoCandidate, "records">): GpsRecord
             !record.timeAssociation &&
             Number.isFinite(record.unixSeconds),
     );
+}
+
+/** Valid real position fixes among a recording's own synced records (excluding V-status / accel-only rows). */
+function realOwnFixRecords(synced: readonly GpsRecord[], cutoffUnix: number): GpsRecord[] {
+    return synced.filter((record) => !isSpoofedRecord(record, cutoffUnix) && isValidGpsFix(record));
 }
 
 interface SpoofRun {
@@ -402,10 +408,13 @@ function resolveMixedClockEdges(ctx: MixedEdgeContext): { start: number | null; 
     }
 
     // 3. Straddling monotonic runs (gap >= realSpan) or a resolved clock jump:
-    //    each edge run independently claims its outer hole when it fits.
+    //    an edge run claims its outer hole only if it does not also fit an
+    //    internal real-GPS hole without an opening/closing clock proof.
+    const openingClearOfInternal = hasSpoofedOpeningClue || !fitsHole(maxInternalHole, runSpan(opening));
+    const closingClearOfInternal = hasSpoofedClosingEdge || !fitsHole(maxInternalHole, runSpan(closing));
     return {
-        start: openingFitsLead ? opening.first : null,
-        end: closingFitsTail ? closing.last : null,
+        start: openingFitsLead && openingClearOfInternal ? opening.first : null,
+        end: closingFitsTail && closingClearOfInternal ? closing.last : null,
     };
 }
 
@@ -453,7 +462,7 @@ export function spoofedClockEdges(
     const startBlockedByClock = hasSpoofedClosingStamp || (spoofedNameNaiveSec !== null && !hasSpoofedOpeningClue);
     const endBlockedByClock = hasSpoofedClosingStamp && !hasSpoofedClosingEdge;
 
-    const real = synced.filter((record) => !isSpoofedRecord(record, cutoffUnix));
+    const real = realOwnFixRecords(synced, cutoffUnix);
     if (isSpoofed || real.length === 0) {
         const isMonotonic =
             runs.length === 1 || (closing.first >= opening.last && closing.last - opening.first <= duration + 3);
@@ -514,7 +523,7 @@ export function spoofedStretches(
     const synced = syncedOwnRecords(candidate);
     const spoofed = synced.filter((record) => isSpoofedRecord(record, cutoffUnix));
     if (spoofed.length === 0 && !candidate.gpsSpoof) return [];
-    const real = synced.filter((record) => !isSpoofedRecord(record, cutoffUnix));
+    const real = realOwnFixRecords(synced, cutoffUnix);
     const clipStart = candidate.startUtc;
     const clipEnd = clipStart + (candidate.wallDurationSec ?? candidate.durationSec);
     if (clipEnd <= clipStart) return [];

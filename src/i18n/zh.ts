@@ -563,7 +563,7 @@ export const zhDict = {
     "speed.estimated": "估算速度",
     "gpsSpoof.prompt": "部分录像的 GPS 数据似乎有误。要忽略这些 GPS 数据并尝试重新拼接行程吗？",
     "gpsSpoof.prompt.action": "修复行程",
-    "gpsSpoof.done": "{placed, plural, =0 {没有片段能放回原行程。} other {已将 # 个片段放回原行程。}}{left, plural, =0 {} other {另有 # 个 GPS 有误的片段仍单独保留。}}",
+    "gpsSpoof.done": "{placed, plural, =0 {没有片段能放回原行程。} other {已将 # 个片段放回原行程。}}{left, plural, =0 {} other {仍有 # 个 GPS 有误的片段单独保留。}}",
     "gpsSpoof.error": "无法检查 GPS 有误的片段。其 GPS 数据仍被忽略。",
     "gpsSpoof.toggle": "忽略有误的 GPS",
     "gpsSpoof.toggle.busy": "正在检查 GPS 有误的片段…",

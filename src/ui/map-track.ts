@@ -1,7 +1,7 @@
 import type { ExpressionSpecification, Map as MapLibreMap } from "maplibre-gl";
 import type { RadarSpec } from "../map-radar.js";
 import type { MiniMapData } from "./state.js";
-import { unwrapTrackCoordinates } from "../coordinates.js";
+import { unwrapLongitude, unwrapTrackCoordinates } from "../coordinates.js";
 import type { SpoofContinuation } from "../gps-spoof-trip.js";
 import { themeColors, withAlpha } from "./theme.js";
 
@@ -112,21 +112,32 @@ export function addSpeedTrack(
 export function addSpoofContinuations(
     map: MapLibreMap,
     lines: readonly SpoofContinuation[],
-    options: { sourceId: string; width: number; beforeId?: string },
+    options: {
+        sourceId: string;
+        width: number;
+        beforeId?: string;
+        anchorCoords?: { start?: [number, number]; end?: [number, number] };
+    },
 ): void {
     if (lines.length === 0) return;
-    const { sourceId, width } = options;
+    const { sourceId, width, anchorCoords } = options;
     map.addSource(sourceId, {
         type: "geojson",
         lineMetrics: true,
         data: {
             type: "FeatureCollection",
-            features: lines.map((line) => ({
-                type: "Feature",
-                properties: {},
-                // From the real fix outwards, so line-progress 0 is the opaque end.
-                geometry: { type: "LineString", coordinates: unwrapTrackCoordinates([line.from, line.to]) },
-            })),
+            features: lines.map((line) => {
+                const anchor = line.edge === "start" ? anchorCoords?.start : anchorCoords?.end;
+                const from: [number, number] = anchor
+                    ? [unwrapLongitude(line.from[0], anchor[0]), line.from[1]]
+                    : line.from;
+                return {
+                    type: "Feature",
+                    properties: {},
+                    // From the real fix outwards, so line-progress 0 is the opaque end.
+                    geometry: { type: "LineString", coordinates: unwrapTrackCoordinates([from, line.to]) },
+                };
+            }),
         },
     });
     const color = themeColors().chartSpeed;

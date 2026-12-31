@@ -334,6 +334,36 @@ describe("tripGpsSpoofInfo", () => {
         ]);
     });
 
+    it("keeps spoof spans and route continuations when invalid V-status or accel-only rows fill the spoofed tail", () => {
+        const mixed = clip({
+            name: "2026_1020_100000_F.MP4",
+            startUtc: at(0),
+            seconds: [...realSeconds(at(0), 30), ...spoofSeconds(SPOOF_T0 + 30, 30)],
+        });
+        const accelOnlyTail = Array.from({ length: 30 }, (_, i) => ({
+            unixSeconds: at(30 + i),
+            active: false,
+            lat: 0,
+            lon: 0,
+            speedMs: Number.NaN,
+            bearingDeg: Number.NaN,
+            accelXg: 0,
+            accelYg: 0,
+            accelZg: 1,
+            mp4Filename: mixed.file.name,
+        }));
+        mixed.records = [...mixed.records.slice(0, 30), ...accelOnlyTail, ...mixed.records.slice(30)];
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        markGpsSpoofCandidates([mixed], () => new Date(at(0) * 1000));
+        placeGpsSpoofCandidates([mixed]);
+        const [trip] = groupTrips([mixed]);
+
+        const info = tripGpsSpoofInfo(trip!)!;
+        expect(info.spans.map((span) => [span.kind, span.startUnix, span.endUnix])).toEqual([["end", at(29), at(60)]]);
+        expect(info.continuations).toHaveLength(1);
+        expect(info.continuations[0]!.edge).toBe("end");
+    });
+
     it("invalidates its cache when repair state or candidate spoof marks change in place", () => {
         const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: [] });
         const [trip] = groupTrips([s1]);

@@ -1185,6 +1185,59 @@ describe("planGpsSpoofRepair", () => {
         expect(plan.placements.has(vendorFileKey(rival))).toBe(false);
     });
 
+    it("never lets a strictly worse clip win uncontested after a contested winner is rejected (forward and backward)", async () => {
+        // Forward case: Day 1 and Day 2 tails end on the same replayed fake clock.
+        // tail1->s1 (0.96) beats tail1->s2 (0.89), but tail2->s1 (0.95) contests s1.
+        // Rejecting s1 must NOT drop s1 from choices and let tail1 steal s2 (0.89) and swap both days.
+        const day2Offset = 86_400;
+        const tail1 = clip({
+            name: "T1.MP4",
+            startUtc: at(0),
+            seconds: [...realSeconds(at(0), 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+        });
+        const tail2 = clip({
+            name: "T2.MP4",
+            startUtc: at(day2Offset),
+            seconds: [...realSeconds(at(day2Offset), 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+        });
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        const s2 = clip({ name: "S2.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+
+        const forwardPlan = await repair([tail1, tail2, s1, s2], async (previous, next) => {
+            if (previous === tail1 && next === s1) return 0.96;
+            if (previous === tail1 && next === s2) return 0.89;
+            if (previous === tail2 && next === s1) return 0.95;
+            if (previous === tail2 && next === s2) return 0.82;
+            return 0.4;
+        });
+        expect(forwardPlan.placements.size, "neither day steals the other's clip").toBe(0);
+        expect(forwardPlan.unplaced).toBe(2);
+
+        // Symmetric backward case: Day 1 and Day 2 heads open on the same replayed fake clock.
+        const head1 = clip({
+            name: "H1.MP4",
+            startUtc: at(60),
+            seconds: [...spoofSeconds(SPOOF_T0 + 60, 30), ...realSeconds(at(90), 30)],
+        });
+        const head2 = clip({
+            name: "H2.MP4",
+            startUtc: at(day2Offset + 60),
+            seconds: [...spoofSeconds(SPOOF_T0 + 60, 30), ...realSeconds(at(day2Offset + 90), 30)],
+        });
+        const b1 = clip({ name: "B1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        const b2 = clip({ name: "B2.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+
+        const backwardPlan = await repair([head1, head2, b1, b2], async (previous, next) => {
+            if (previous === b1 && next === head1) return 0.96;
+            if (previous === b2 && next === head1) return 0.89;
+            if (previous === b1 && next === head2) return 0.95;
+            if (previous === b2 && next === head2) return 0.82;
+            return 0.4;
+        });
+        expect(backwardPlan.placements.size, "backward pass does not swap contested clips either").toBe(0);
+        expect(backwardPlan.unplaced).toBe(2);
+    });
+
     it("forgets every placement when the repair is off", async () => {
         const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
         const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });

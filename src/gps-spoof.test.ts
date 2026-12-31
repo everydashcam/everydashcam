@@ -864,6 +864,73 @@ describe("repair marks", () => {
         );
         expect(spoofedClockEdges(leadContradictsName, CUTOFF)).toEqual({ start: null, end: null });
         expect(spoofedClockEdges(tailContradictsFinalize, CUTOFF)).toEqual({ start: null, end: null });
+
+        // Step 3 (resolved jump & wide-hole monotonic): a closing run that also fits
+        // an internal hole without a finalize clock proof must not claim the tail edge.
+        const jumpedInternalWithSilentTail = clip({
+            name: "2028_0308_140500_F.MP4",
+            startUtc: REAL_T0 + 240,
+            seconds: [
+                ...spoofSeconds(SPOOF_T0 + 300, 10), // matches spoofed filename
+                ...realSeconds(REAL_T0 + 250, 10),
+                ...spoofSeconds(SPOOF_T0, 10), // backward jump inside 20 s internal hole
+                ...realSeconds(REAL_T0 + 280, 10), // leaves 10 s silent tail [290..299]
+            ],
+        });
+        jumpedInternalWithSilentTail.cameraTzSec = 0;
+        const monotonicInternalWithSilentTail = clip({
+            name: "2028_0308_140000_F.MP4",
+            startUtc: REAL_T0 + 300,
+            seconds: [
+                ...spoofSeconds(SPOOF_T0, 6), // 5 s span in 20 s leadHole
+                ...realSeconds(REAL_T0 + 320, 6), // [320..325]
+                ...spoofSeconds(SPOOF_T0 + 26, 9), // 8 s span in 10 s internal hole; 26 - 5 = 21 >= realSpan(20)
+                ...realSeconds(REAL_T0 + 335, 6), // [335..340], leaves 20 s silent tail
+            ],
+        });
+        monotonicInternalWithSilentTail.cameraTzSec = 0;
+        markGpsSpoofCandidates([jumpedInternalWithSilentTail, monotonicInternalWithSilentTail], (c) =>
+            c === jumpedInternalWithSilentTail ? new Date((SPOOF_T0 + 300) * 1000) : new Date(SPOOF_T0 * 1000),
+        );
+        expect(spoofedClockEdges(jumpedInternalWithSilentTail, CUTOFF)).toEqual({
+            start: SPOOF_T0 + 300,
+            end: null,
+        });
+        expect(spoofedClockEdges(monotonicInternalWithSilentTail, CUTOFF)).toEqual({
+            start: SPOOF_T0,
+            end: null,
+        });
+    });
+
+    it("ignores invalid V-status and accel-only (0, 0) rows when finding spoof holes and clock edges", () => {
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        const withAccelTail = clip({
+            name: "2026_1020_100000_F.MP4",
+            startUtc: REAL_T0,
+            seconds: [...realSeconds(REAL_T0, 30), ...spoofSeconds(SPOOF_T0 + 30, 30)],
+        });
+        // Add 1 Hz invalid/accel-only rows on the real clock during the spoofed tail [30..59].
+        const accelOnlyTail = Array.from({ length: 30 }, (_, i) => ({
+            unixSeconds: REAL_T0 + 30 + i,
+            active: false,
+            lat: 0,
+            lon: 0,
+            speedMs: Number.NaN,
+            bearingDeg: Number.NaN,
+            accelXg: 0.1,
+            accelYg: 0,
+            accelZg: 1,
+            mp4Filename: withAccelTail.file.name,
+        }));
+        withAccelTail.records = [
+            ...withAccelTail.records.slice(0, 30),
+            ...accelOnlyTail,
+            ...withAccelTail.records.slice(30),
+        ];
+        markGpsSpoofCandidates([withAccelTail], () => new Date(REAL_T0 * 1000));
+
+        expect(spoofedStretches(withAccelTail, CUTOFF)).toEqual([[REAL_T0 + 29, REAL_T0 + 60]]);
+        expect(spoofedClockEdges(withAccelTail, CUTOFF)).toEqual({ start: null, end: SPOOF_T0 + 59 });
     });
 
     it("ignores a placement whose anchor is spoofed too", () => {
