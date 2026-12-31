@@ -357,6 +357,53 @@ describe("repair marks", () => {
         expect(spoofedClockEdges(mismatchedTailRun, CUTOFF)).toEqual({ start: null, end: null });
     });
 
+    it("refuses unproven edges on normal clips with zero real fixes or internal holes", () => {
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        // Normal clip with real filename, 0 real fixes, partial 40 s spoofed burst:
+        // spoofed finalize-stamped createdUtc proves only the closing edge, never start.
+        const zeroRealWithSpoofedClose = clip({
+            name: "2026_0915_100000_F.MP4",
+            startUtc: REAL_T0,
+            seconds: spoofSeconds(SPOOF_T0, 40),
+        });
+        zeroRealWithSpoofedClose.createdUtc = new Date((SPOOF_T0 + 40) * 1000);
+        // Same partial 40 s spoofed burst with a real createdUtc proves neither edge.
+        const zeroRealWithRealClose = clip({
+            name: "2026_0915_100100_F.MP4",
+            startUtc: REAL_T0 + 60,
+            seconds: spoofSeconds(SPOOF_T0 + 60, 40),
+        });
+        zeroRealWithRealClose.createdUtc = new Date((REAL_T0 + 60) * 1000);
+        // Scenario A: real filename + 20 s cold start + real [20..29] + 15 s mid-clip spoof + real [45..59].
+        const coldStartMidSpoof = clip({
+            name: "2026_0915_100200_F.MP4",
+            startUtc: REAL_T0 + 120,
+            seconds: [
+                ...realSeconds(REAL_T0 + 140, 10),
+                ...spoofSeconds(SPOOF_T0 + 120, 15),
+                ...realSeconds(REAL_T0 + 165, 15),
+            ],
+        });
+        // Scenario B: real [0..14] + 15 s mid-clip spoof + real [30..39] + 20 s tail dropout, real createdUtc.
+        const midSpoofTailDropout = clip({
+            name: "2026_0915_100300_F.MP4",
+            startUtc: REAL_T0 + 180,
+            seconds: [
+                ...realSeconds(REAL_T0 + 180, 15),
+                ...spoofSeconds(SPOOF_T0 + 180, 15),
+                ...realSeconds(REAL_T0 + 210, 10),
+            ],
+        });
+        midSpoofTailDropout.createdUtc = new Date((REAL_T0 + 180) * 1000);
+
+        const all = [zeroRealWithSpoofedClose, zeroRealWithRealClose, coldStartMidSpoof, midSpoofTailDropout];
+        markGpsSpoofCandidates(all, (c) => new Date(c.startUtc * 1000));
+        expect(spoofedClockEdges(zeroRealWithSpoofedClose, CUTOFF)).toEqual({ start: null, end: SPOOF_T0 + 39 });
+        expect(spoofedClockEdges(zeroRealWithRealClose, CUTOFF)).toEqual({ start: null, end: null });
+        expect(spoofedClockEdges(coldStartMidSpoof, CUTOFF)).toEqual({ start: null, end: null });
+        expect(spoofedClockEdges(midSpoofTailDropout, CUTOFF)).toEqual({ start: null, end: null });
+    });
+
     it("keeps spoofedStretches clamped inside the clip and tracks both positive and negative gpsOffsetSec", () => {
         // 30 s real GPS at [REAL_T0..REAL_T0+29], 30 s spoofed at the tail.
         const mixed = clip({

@@ -286,53 +286,72 @@ export function spoofedClockEdges(
         candidate.gpsSpoof?.spoofedNameNaiveSec ?? null,
         candidate.cameraTzSec,
     );
+    const hasRealOpeningClock = candidate.gpsSpoof?.hasRealFilenameTime === true;
+    const hasSpoofedOpeningClue =
+        opening !== null &&
+        candidate.gpsSpoof?.spoofedNameNaiveSec != null &&
+        matchesFilenameStart(opening, candidate.gpsSpoof.spoofedNameNaiveSec, candidate.cameraTzSec);
+    const hasSpoofedClosingClue = hasRealOpeningClock && isSpoofedLocalTime(candidate.createdUtc, cutoffUnix);
+
     const real = synced.filter((record) => !isSpoofedRecord(record, cutoffUnix));
-    if (isSpoofed || real.length === 0) {
+    if (isSpoofed) {
         return { start: opening?.first ?? null, end: closing?.last ?? null };
+    }
+    if (real.length === 0) {
+        if (!opening || !closing) return { start: null, end: null };
+        const spansFullClip = closing.last - opening.first + 1 >= duration - MIN_REAL_HOLE_SEC;
+        // A spoofed finalize-stamped container alongside a real filename proves
+        // spoofing arrived after recording started, so never advertise `start`.
+        const canStart = !hasSpoofedClosingClue && (spansFullClip || hasSpoofedOpeningClue);
+        const canEnd = spansFullClip || hasSpoofedClosingClue;
+        return { start: canStart ? opening.first : null, end: canEnd ? closing.last : null };
     }
 
     const end = start + duration;
     const leadHole = real[0]!.unixSeconds - start;
     const tailHole = end - real.at(-1)!.unixSeconds;
     const realSpan = real.at(-1)!.unixSeconds - real[0]!.unixSeconds;
+    let maxInternalHole = 0;
+    for (let i = 1; i < real.length; i++) {
+        const gap = real[i]!.unixSeconds - real[i - 1]!.unixSeconds;
+        if (gap > maxInternalHole) maxInternalHole = gap;
+    }
     // Allow 1 s of boundary rounding: 1 Hz fixes at [0..29] span 29 s inside a 30 s hole.
     let canStart = opening !== null && leadHole > MIN_REAL_HOLE_SEC && leadHole + 1 >= opening.last - opening.first;
     let canEnd = closing !== null && tailHole > MIN_REAL_HOLE_SEC && tailHole + 1 >= closing.last - closing.first;
-    if (canStart && canEnd && opening && closing) {
-        // Monotonic spoofed runs separated by less than the real-GPS span cannot
-        // straddle the real stretch, so all runs belong to one side only.
-        const singleSidedMultiRun =
-            runs.length > 1 &&
+    const singleSided =
+        runs.length === 1 ||
+        (runs.length > 1 &&
+            opening !== null &&
+            closing !== null &&
             closing.first >= opening.last &&
             closing.first - opening.last < realSpan &&
-            closing.last - opening.first <= duration + 3;
-        if (runs.length === 1 || singleSidedMultiRun) {
-            const totalSpoofSpan = closing.last - opening.first;
-            const fitsLead = leadHole + 1 >= totalSpoofSpan;
-            const fitsTail = tailHole + 1 >= totalSpoofSpan;
-            if (!fitsLead && !fitsTail) {
-                canStart = false;
-                canEnd = false;
-            } else if (fitsLead && !fitsTail) {
-                canEnd = false;
-            } else if (fitsTail && !fitsLead) {
-                canStart = false;
-            } else if (
-                candidate.gpsSpoof?.spoofedNameNaiveSec != null &&
-                matchesFilenameStart(opening, candidate.gpsSpoof.spoofedNameNaiveSec, candidate.cameraTzSec)
-            ) {
-                canEnd = false;
-            } else if (
-                candidate.gpsSpoof?.hasRealFilenameTime &&
-                isSpoofedLocalTime(candidate.createdUtc, cutoffUnix)
-            ) {
-                canStart = false;
-            } else {
-                // One-sided spoofed stretch fits both ends with no unambiguous
-                // start-vs-end clock clue: refuse rather than guess.
-                canStart = false;
-                canEnd = false;
-            }
+            closing.last - opening.first <= duration + 3);
+    if (singleSided && opening && closing) {
+        const totalSpoofSpan = closing.last - opening.first;
+        const fitsLead = leadHole > MIN_REAL_HOLE_SEC && leadHole + 1 >= totalSpoofSpan;
+        const fitsTail = tailHole > MIN_REAL_HOLE_SEC && tailHole + 1 >= totalSpoofSpan;
+        const fitsInternal = maxInternalHole > MIN_REAL_HOLE_SEC && maxInternalHole + 1 >= totalSpoofSpan;
+        if (!fitsLead && !fitsTail) {
+            canStart = false;
+            canEnd = false;
+        } else if (fitsLead && !fitsTail && !fitsInternal) {
+            canStart = true;
+            canEnd = false;
+        } else if (fitsTail && !fitsLead && !fitsInternal) {
+            canStart = false;
+            canEnd = true;
+        } else if (fitsLead && hasSpoofedOpeningClue) {
+            canStart = true;
+            canEnd = false;
+        } else if (fitsTail && hasSpoofedClosingClue) {
+            canStart = false;
+            canEnd = true;
+        } else {
+            // One-sided spoofed stretch fits more than one hole (both edges, or
+            // an edge and an internal gap) with no unambiguous edge clock clue.
+            canStart = false;
+            canEnd = false;
         }
     }
     return { start: canStart && opening ? opening.first : null, end: canEnd && closing ? closing.last : null };

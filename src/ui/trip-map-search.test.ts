@@ -2,14 +2,21 @@
 // passes, and the routes in the map's frame. The list's chips need both facts
 // for every trip, while the map's own counts stay within the listed scope.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { NOW_MS, REAL_T0, SPOOF_T0, clip, realPosition, realSeconds, spoofSeconds } from "../__fixtures__/gps-spoof.js";
+import {
+    _resetForTests as resetGpsSpoof,
+    markGpsSpoofCandidates,
+    setGpsSpoofRepair,
+    spoofCutoffUnix,
+} from "../gps-spoof.js";
 import { driveThrough, latForNorth, lonForEast, START_SEC, type LocalFix } from "../trip-map/__fixtures__/tracks.js";
 import { buildTripMapTrack } from "../trip-map/track-geometry.js";
 import type { PackedTripTrack } from "../trip-map/track-input.js";
 import { worldX, worldY, type WorldBounds } from "../trip-map/world.js";
 import type { GpsRecord } from "../parsers/types.js";
-import type { Trip } from "../trips.js";
+import { groupTrips, type Trip } from "../trips.js";
 
 // The worker is a browser API; the same simplification runs here in-process.
 vi.mock("./trip-map-worker-client.js", () => ({
@@ -44,7 +51,11 @@ function buildTrip(name: string, fixes: readonly LocalFix[]): Trip {
                 speedMs: 12,
             }) as GpsRecord,
     );
-    const candidate = { file: new File([name], name, { lastModified: 1 }), relativePath: name };
+    const candidate = {
+        file: new File([name], name, { lastModified: 1 }),
+        relativePath: name,
+        fingerprint: "test-camera",
+    };
     return { records, frames: [{ channels: { front: candidate } }] } as unknown as Trip;
 }
 
@@ -99,10 +110,13 @@ async function settle(): Promise<void> {
 describe("trip map search", () => {
     beforeEach(async () => {
         _resetForTests();
+        resetGpsSpoof();
         state.tripFilters.place = false;
         state.tripFilters.mapArea = false;
         await loadLibrary();
     });
+
+    afterEach(() => resetGpsSpoof());
 
     it("finds the trips through a place with their pass times", async () => {
         let notifications = 0;
@@ -151,5 +165,48 @@ describe("trip map search", () => {
 
         setTripMapFrame(null);
         expect(state.tripFilters.mapArea).toBe(false);
+    });
+
+    it("includes spoof-link-only trips in map-area filtering without claiming place passes", async () => {
+        const a1 = clip({ name: "A1.MP4", startUtc: REAL_T0, seconds: realSeconds(REAL_T0, 60) });
+        const spoofDrive = clip({ name: "S1.MP4", startUtc: REAL_T0 + 60, seconds: spoofSeconds(SPOOF_T0) });
+        const parked = clip({ name: "P1.MP4", startUtc: REAL_T0 + 120, seconds: spoofSeconds(SPOOF_T0 + 60) });
+        parked.recordingMode = "parking";
+        const b1 = clip({ name: "B1.MP4", startUtc: REAL_T0 + 180, seconds: realSeconds(REAL_T0 + 180, 60) });
+        for (const c of [a1, spoofDrive, b1]) c.recordingMode = "normal";
+        setGpsSpoofRepair({ cutoffUnix: spoofCutoffUnix(NOW_MS), placements: new Map() });
+        markGpsSpoofCandidates([a1, spoofDrive, parked, b1], (c) => new Date(c.startUtc * 1000));
+        const farDrive = buildTrip(
+            "far.mp4",
+            driveThrough([
+                [0, 50000],
+                [1000, 50000],
+            ]),
+        );
+        state.trips = [...groupTrips([a1, spoofDrive, parked, b1]), farDrive];
+        expect(state.trips).toHaveLength(4);
+        syncTripMapLibrary(state.trips);
+        await settle();
+
+        // Viewport covers the spoof-linked drives and parking stop, excluding farDrive.
+        const mid = realPosition(REAL_T0 + 120);
+        const pad = 0.05;
+        setTripMapFrame({
+            minX: worldX(mid.lon - pad),
+            maxX: worldX(mid.lon + pad),
+            minY: worldY(mid.lat + pad),
+            maxY: worldY(mid.lat - pad),
+        });
+        expect(state.tripFilters.mapArea).toBe(true);
+        const parkedFacts = tripMapFactsFor(1);
+        expect(parkedFacts.hasTrack, "bridged spoof stop is on the map").toBe(true);
+        expect(parkedFacts.inMapArea, "bridged spoof stop inside viewport stays listed").toBe(true);
+        expect(parkedFacts.passesPlace, "straight-line spoof link never claims road passes").toBe(false);
+        expect(tripMapAreaCount()).toBe(3);
+
+        // Panning to farDrive hides the spoof stop cleanly instead of reporting it as untracked.
+        setTripMapFrame(areaAround(500, 50000, 2000));
+        expect(tripMapFactsFor(1).inMapArea).toBe(false);
+        expect(tripMapAreaCount()).toBe(1);
     });
 });
