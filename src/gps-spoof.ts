@@ -294,12 +294,14 @@ export function spoofedClockEdges(
     const hasSpoofedClosingClue = hasRealOpeningClock && isSpoofedLocalTime(candidate.createdUtc, cutoffUnix);
 
     const real = synced.filter((record) => !isSpoofedRecord(record, cutoffUnix));
-    if (isSpoofed) {
-        return { start: opening?.first ?? null, end: closing?.last ?? null };
-    }
-    if (real.length === 0) {
+    if (isSpoofed || real.length === 0) {
         if (!opening || !closing) return { start: null, end: null };
-        const spansFullClip = closing.last - opening.first + 1 >= duration - MIN_REAL_HOLE_SEC;
+        const isMonotonic =
+            runs.length === 1 || (closing.first >= opening.last && closing.last - opening.first <= duration + 3);
+        const spanSec = isMonotonic
+            ? closing.last - opening.first + 1
+            : runs.reduce((sum, run) => sum + (run.last - run.first + 1), 0);
+        const spansFullClip = spanSec >= duration - MIN_REAL_HOLE_SEC;
         // A spoofed finalize-stamped container alongside a real filename proves
         // spoofing arrived after recording started, so never advertise `start`.
         const canStart = !hasSpoofedClosingClue && (spansFullClip || hasSpoofedOpeningClue);

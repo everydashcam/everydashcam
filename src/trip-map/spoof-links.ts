@@ -6,6 +6,7 @@
 // parked, so a parking trip is one point on it.
 
 import { haversineMeters, unwrapLongitude } from "../coordinates.js";
+import { activeGpsSpoofRepair, type GpsSpoofRepair } from "../gps-spoof.js";
 import { isTripClockSpoofed, isTripFullySpoofed, tripGpsSpoofInfo } from "../gps-spoof-trip.js";
 import { isValidGpsFix } from "../parser.js";
 import type { GpsRecord } from "../parsers/types.js";
@@ -44,7 +45,12 @@ interface CachedTripSnapshot {
     gpsOffsetSec: number;
 }
 
-const linksCache = new WeakMap<readonly Trip[], { snapshot: CachedTripSnapshot[]; links: Map<Trip, TripSpoofLink> }>();
+const EMPTY_LINKS: ReadonlyMap<Trip, TripSpoofLink> = new Map();
+
+const linksCache = new WeakMap<
+    readonly Trip[],
+    { repair: GpsSpoofRepair; snapshot: CachedTripSnapshot[]; links: Map<Trip, TripSpoofLink> }
+>();
 
 function matchesSnapshot(cached: readonly CachedTripSnapshot[], trips: readonly Trip[]): boolean {
     if (cached.length !== trips.length) return false;
@@ -67,8 +73,10 @@ function matchesSnapshot(cached: readonly CachedTripSnapshot[], trips: readonly 
 
 /** Links of every trip that has one; empty while the repair is off. */
 export function spoofLinks(trips: readonly Trip[]): ReadonlyMap<Trip, TripSpoofLink> {
+    const repair = activeGpsSpoofRepair();
+    if (!repair) return EMPTY_LINKS;
     const cached = linksCache.get(trips);
-    if (cached && matchesSnapshot(cached.snapshot, trips)) return cached.links;
+    if (cached && cached.repair === repair && matchesSnapshot(cached.snapshot, trips)) return cached.links;
     const links = new Map<Trip, TripSpoofLink>();
     if (trips.some((trip) => tripGpsSpoofInfo(trip))) {
         for (const group of tripsByCamera(trips)) {
@@ -90,7 +98,7 @@ export function spoofLinks(trips: readonly Trip[]): ReadonlyMap<Trip, TripSpoofL
         endUtc: trip.endUtc,
         gpsOffsetSec: trip.gpsOffsetSec ?? 0,
     }));
-    linksCache.set(trips, { snapshot, links });
+    linksCache.set(trips, { repair, snapshot, links });
     return links;
 }
 

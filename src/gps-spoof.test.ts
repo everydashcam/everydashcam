@@ -304,7 +304,7 @@ describe("repair marks", () => {
         const shortBackJump = clip({
             name: "SBJ.MP4",
             startUtc: SPOOF_T0,
-            seconds: [...spoofSeconds(SPOOF_T0 + 35, 21), ...spoofSeconds(SPOOF_T0, 26)],
+            seconds: [...spoofSeconds(SPOOF_T0 + 35, 26), ...spoofSeconds(SPOOF_T0, 32)],
         });
         // 3 runs inside durationSec with filename matching a later run: refuse ambiguous closing run.
         const threeRunBackJump = clip({
@@ -329,7 +329,7 @@ describe("repair marks", () => {
         markGpsSpoofCandidates([shortBackJump, threeRunBackJump, coldStartMultiTail], (c) =>
             c === coldStartMultiTail ? new Date(REAL_T0 * 1000) : new Date((SPOOF_T0 + 35) * 1000),
         );
-        expect(spoofedClockEdges(shortBackJump, CUTOFF)).toEqual({ start: SPOOF_T0 + 35, end: SPOOF_T0 + 25 });
+        expect(spoofedClockEdges(shortBackJump, CUTOFF)).toEqual({ start: SPOOF_T0 + 35, end: SPOOF_T0 + 31 });
         expect(spoofedClockEdges(threeRunBackJump, CUTOFF)).toEqual({ start: null, end: null });
         expect(spoofedClockEdges(coldStartMultiTail, CUTOFF)).toEqual({ start: null, end: SPOOF_T0 + 59 });
 
@@ -402,6 +402,29 @@ describe("repair marks", () => {
         expect(spoofedClockEdges(zeroRealWithRealClose, CUTOFF)).toEqual({ start: null, end: null });
         expect(spoofedClockEdges(coldStartMidSpoof, CUTOFF)).toEqual({ start: null, end: null });
         expect(spoofedClockEdges(midSpoofTailDropout, CUTOFF)).toEqual({ start: null, end: null });
+
+        // Spoofed-clock clips with missing-signal dropouts must not advertise interior fixes as clip edges.
+        const spoofedTailLoss = clip({
+            name: "STL.MP4",
+            startUtc: SPOOF_T0,
+            seconds: spoofSeconds(SPOOF_T0, 30),
+        });
+        const spoofedInteriorNamed = clip({
+            name: "SIN.MP4",
+            startUtc: SPOOF_T0,
+            seconds: spoofSeconds(SPOOF_T0 + 20, 25),
+        });
+        const spoofedInteriorNameless = clip({
+            name: "SIU.MP4",
+            startUtc: SPOOF_T0 + 20,
+            seconds: spoofSeconds(SPOOF_T0 + 20, 15),
+        });
+        markGpsSpoofCandidates([spoofedTailLoss, spoofedInteriorNamed, spoofedInteriorNameless], (c) =>
+            c === spoofedInteriorNameless ? null : new Date(SPOOF_T0 * 1000),
+        );
+        expect(spoofedClockEdges(spoofedTailLoss, CUTOFF)).toEqual({ start: SPOOF_T0, end: null });
+        expect(spoofedClockEdges(spoofedInteriorNamed, CUTOFF)).toEqual({ start: null, end: null });
+        expect(spoofedClockEdges(spoofedInteriorNameless, CUTOFF)).toEqual({ start: null, end: null });
     });
 
     it("keeps spoofedStretches clamped inside the clip and tracks both positive and negative gpsOffsetSec", () => {
