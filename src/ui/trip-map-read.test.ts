@@ -10,7 +10,7 @@ import {
     setGpsSpoofRepair,
     spoofCutoffUnix,
 } from "../gps-spoof.js";
-import { NOW_MS, SPOOF_T0, clip, spoofSeconds } from "../__fixtures__/gps-spoof.js";
+import { NOW_MS, REAL_T0, SPOOF_T0, clip, realSeconds, spoofSeconds } from "../__fixtures__/gps-spoof.js";
 import type { ClassifiedFile } from "../parsers/registry.js";
 import { groupTrips, type Trip, type VideoCandidate } from "../trips.js";
 import { vendorFileKey } from "../vendor-file-key.js";
@@ -262,6 +262,24 @@ describe("trip map reading", () => {
         markGpsSpoofCandidates([unreadSpoofed, settledSpoofed], (c) => new Date(c.startUtc * 1000));
         state.trips = groupTrips([unreadSpoofed, settledSpoofed]);
         markUnread(unreadSpoofed);
+
+        expect(untrackedTrips()).toEqual({ withoutGps: 0, unread: 1 });
+    });
+
+    it("keeps an unread spoofed trip readable even when spoofLinks bridges it between neighbours", () => {
+        setGpsSpoofRepair({ cutoffUnix: spoofCutoffUnix(NOW_MS), placements: new Map() });
+        const before = clip({ name: "A.MP4", startUtc: REAL_T0, seconds: realSeconds(REAL_T0, 40) });
+        const unreadMiddle = clip({
+            name: "P.MP4",
+            startUtc: REAL_T0 + 60,
+            seconds: [],
+        });
+        unreadMiddle.recordingMode = "parking";
+        unreadMiddle.createdUtc = new Date(SPOOF_T0 * 1000);
+        const after = clip({ name: "B.MP4", startUtc: REAL_T0 + 120, seconds: realSeconds(REAL_T0 + 140, 40) });
+        markGpsSpoofCandidates([before, unreadMiddle, after], (c) => new Date(c.startUtc * 1000));
+        state.trips = groupTrips([before, unreadMiddle, after]);
+        markUnread(unreadMiddle);
 
         expect(untrackedTrips()).toEqual({ withoutGps: 0, unread: 1 });
     });

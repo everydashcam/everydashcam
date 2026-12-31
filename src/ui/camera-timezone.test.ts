@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { NOW_MS, REAL_T0, SPOOF_T0, clip, realSeconds, spoofSeconds } from "../__fixtures__/gps-spoof.js";
+import { _resetForTests as resetGpsSpoof, setGpsSpoofRepair, spoofCutoffUnix } from "../gps-spoof.js";
 import { classifyFilenameTime } from "../parsers/filename/index.js";
 import {
     groupTrips,
@@ -54,6 +56,7 @@ describe("getTripCameraTimezoneState DST agreement with trips", () => {
     const originalTz = process.env.TZ;
 
     afterEach(() => {
+        resetGpsSpoof();
         if (originalTz === undefined) {
             delete process.env.TZ;
         } else {
@@ -87,5 +90,32 @@ describe("getTripCameraTimezoneState DST agreement with trips", () => {
         expect(trip.startUtc).toBe(expectedUtc);
         expect(state!.utcUnix).toBe(trip.startUtc);
         expect(state!.cameraUnix - state!.effectiveSec).toBe(state!.utcUnix);
+    });
+
+    it("skips spoofed-filename clips when reading camera timezone state", () => {
+        setGpsSpoofRepair({ cutoffUnix: spoofCutoffUnix(NOW_MS), placements: new Map() });
+        const spoofedOnly = clip({
+            name: "2028_0308_140000_F.MP4",
+            startUtc: SPOOF_T0,
+            seconds: spoofSeconds(SPOOF_T0),
+        });
+        rederiveStartUtcForCandidates([spoofedOnly], classifyFilenameTime);
+        expect(getTripCameraTimezoneState(groupTrips([spoofedOnly])[0]!)).toBeNull();
+
+        const spoofedLead = clip({
+            name: "2028_0308_140000_F.MP4",
+            startUtc: REAL_T0,
+            seconds: [...spoofSeconds(SPOOF_T0, 30), ...realSeconds(REAL_T0 + 30, 30)],
+        });
+        const realSecond = clip({
+            name: "2026_1020_100100_F.MP4",
+            startUtc: REAL_T0 + 60,
+            seconds: realSeconds(REAL_T0 + 60),
+        });
+        rederiveStartUtcForCandidates([spoofedLead, realSecond], classifyFilenameTime);
+        const [trip] = groupTrips([spoofedLead, realSecond]);
+        const tzState = getTripCameraTimezoneState(trip!);
+        expect(tzState).not.toBeNull();
+        expect(tzState!.cameraUnix).toBe(Date.UTC(2026, 9, 20, 10, 1, 0) / 1000);
     });
 });

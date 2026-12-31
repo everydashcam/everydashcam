@@ -1,0 +1,297 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { NOW_MS, REAL_T0, SPOOF_T0, clip, realSeconds, spoofSeconds } from "../__fixtures__/gps-spoof.js";
+import {
+    _resetForTests as resetGpsSpoof,
+    activeGpsSpoofRepair,
+    markGpsSpoofCandidates,
+    placeGpsSpoofCandidates,
+} from "../gps-spoof.js";
+import { groupTrips, type VideoCandidate } from "../trips.js";
+
+interface FakeToggle {
+    hidden: boolean;
+    title: string;
+    attributes: Record<string, string>;
+    classes: Set<string>;
+    listeners: Array<{ fn: () => void; signal?: AbortSignal }>;
+    addEventListener(name: string, listener: () => void, options?: { signal?: AbortSignal }): void;
+    setAttribute(name: string, value: string): void;
+    classList: { toggle(name: string, force?: boolean): boolean };
+    click(): void;
+}
+
+function makeToggle(): FakeToggle {
+    const classes = new Set<string>();
+    const listeners: Array<{ fn: () => void; signal?: AbortSignal }> = [];
+    return {
+        hidden: true,
+        title: "",
+        attributes: {},
+        classes,
+        listeners,
+        addEventListener(_name, listener, options) {
+            listeners.push({ fn: listener, signal: options?.signal });
+        },
+        setAttribute(name, value) {
+            this.attributes[name] = value;
+        },
+        classList: {
+            toggle(name, force) {
+                const next = force ?? !classes.has(name);
+                if (next) classes.add(name);
+                else classes.delete(name);
+                return next;
+            },
+        },
+        click() {
+            for (const entry of [...listeners]) {
+                if (!entry.signal?.aborted) entry.fn();
+            }
+        },
+    };
+}
+
+const mocks = vi.hoisted(() => ({
+    toggle: null as FakeToggle | null,
+    notify: vi.fn(),
+    extractFrameAt: vi.fn<(...args: unknown[]) => Promise<null>>(async () => null),
+    disposeAllFrameDecoders: vi.fn(),
+}));
+
+vi.mock("../i18n/index.js", () => ({ t: (key: string) => key }));
+vi.mock("./dom.js", () => ({
+    dom: new Proxy(
+        {},
+        {
+            get(_target, prop) {
+                if (prop === "gpsSpoofToggle") return mocks.toggle;
+                return undefined;
+            },
+        },
+    ),
+}));
+vi.mock("./notifications.js", () => ({ notify: mocks.notify }));
+vi.mock("./frame-extract.js", () => ({
+    extractFrameAt: mocks.extractFrameAt,
+    disposeAllFrameDecoders: mocks.disposeAllFrameDecoders,
+}));
+
+import { _resetGpsSpoofUiForTests, initGpsSpoofUi, scheduleGpsSpoofCheck } from "./gps-spoof-ui.js";
+import { state } from "./state.js";
+
+async function flushMicrotasks(): Promise<void> {
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+}
+
+describe("gps-spoof-ui lifecycle", () => {
+    let candidates: VideoCandidate[];
+    let rebuildCalls: number;
+
+    const rebuildTrips = () => {
+        rebuildCalls++;
+        for (const candidate of candidates) {
+            if (candidate.gpsSpoof) candidate.startUtc = candidate.gpsSpoof.reportedStartUtc;
+        }
+        markGpsSpoofCandidates(candidates, (c) => new Date(c.startUtc * 1000));
+        placeGpsSpoofCandidates(candidates);
+        state.trips = groupTrips(candidates);
+    };
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(NOW_MS);
+        vi.clearAllMocks();
+        mocks.toggle = makeToggle();
+        mocks.extractFrameAt.mockResolvedValue(null);
+        resetGpsSpoof();
+        _resetGpsSpoofUiForTests();
+        state.trips = [];
+        state.active = null;
+        state.ingestController = null;
+        state.recordingAnalysisProgress = null;
+        candidates = [];
+        rebuildCalls = 0;
+        initGpsSpoofUi({ rebuildTrips });
+    });
+
+    afterEach(() => {
+        _resetGpsSpoofUiForTests();
+        resetGpsSpoof();
+        state.trips = [];
+        state.ingestController = null;
+        state.recordingAnalysisProgress = null;
+        vi.useRealTimers();
+    });
+
+    it("waits until ingest finishes before prompting and toggles repair on and off", async () => {
+        const a1 = clip({
+            name: "A1.MP4",
+            startUtc: REAL_T0,
+            seconds: [...realSeconds(REAL_T0, 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+        });
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        candidates = [a1, s1];
+        state.trips = groupTrips(candidates);
+        state.ingestController = new AbortController();
+
+        scheduleGpsSpoofCheck();
+        vi.advanceTimersByTime(1600);
+        expect(mocks.notify).not.toHaveBeenCalled();
+        expect(mocks.toggle!.hidden).toBe(true);
+
+        state.ingestController = null;
+        vi.advanceTimersByTime(1600);
+        expect(mocks.notify).toHaveBeenCalledWith(expect.objectContaining({ messageKey: "gpsSpoof.prompt" }));
+        expect(mocks.toggle!.hidden).toBe(false);
+        expect(mocks.toggle!.attributes["aria-pressed"]).toBe("false");
+
+        // Trigger the prompt action: enables repair, runs planner, merges trips.
+        const onAction = mocks.notify.mock.calls[0]![0].onAction as () => void;
+        onAction();
+        await flushMicrotasks();
+
+        expect(activeGpsSpoofRepair()).not.toBeNull();
+        expect(mocks.toggle!.attributes["aria-pressed"]).toBe("true");
+        expect(mocks.toggle!.classes.has("is-busy")).toBe(false);
+        expect(state.trips).toHaveLength(1);
+        expect(rebuildCalls).toBe(2);
+        expect(mocks.notify).toHaveBeenCalledWith(
+            expect.objectContaining({ messageKey: "gpsSpoof.done", messageParams: { placed: 1, left: 0 } }),
+        );
+
+        // Clicking the toggle turns repair off and restores separate trips.
+        mocks.toggle!.click();
+        expect(activeGpsSpoofRepair()).toBeNull();
+        expect(state.trips).toHaveLength(2);
+        expect(mocks.toggle!.attributes["aria-pressed"]).toBe("false");
+    });
+
+    it("defers planning when enabled during active ingest and runs once ingest settles", async () => {
+        const a1 = clip({
+            name: "A1.MP4",
+            startUtc: REAL_T0,
+            seconds: [...realSeconds(REAL_T0, 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+        });
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        candidates = [a1, s1];
+        state.trips = groupTrips(candidates);
+
+        scheduleGpsSpoofCheck();
+        vi.advanceTimersByTime(1600);
+        expect(mocks.toggle!.hidden).toBe(false);
+
+        // Start a second ingest before enabling repair.
+        state.ingestController = new AbortController();
+        mocks.toggle!.click();
+        await flushMicrotasks();
+
+        expect(activeGpsSpoofRepair()?.placements.size).toBe(0);
+        expect(rebuildCalls, "only immediate GPS-drop rebuild ran").toBe(1);
+
+        // Finish ingest: scheduled check runs the deferred plan.
+        state.ingestController = null;
+        vi.advanceTimersByTime(1600);
+        await flushMicrotasks();
+
+        expect(activeGpsSpoofRepair()?.placements.size).toBe(1);
+        expect(state.trips).toHaveLength(1);
+    });
+
+    it("skips redundant rebuilds and duplicate done toasts when deferred GPS changes nothing", async () => {
+        const a1 = clip({
+            name: "A1.MP4",
+            startUtc: REAL_T0,
+            seconds: [...realSeconds(REAL_T0, 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+        });
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        const unrelated = clip({ name: "U1.MP4", startUtc: REAL_T0 + 7200, seconds: [] });
+        candidates = [a1, s1, unrelated];
+        state.trips = groupTrips(candidates);
+
+        scheduleGpsSpoofCheck();
+        vi.advanceTimersByTime(1600);
+        mocks.toggle!.click();
+        await flushMicrotasks();
+
+        const rebuildsAfterFirstPlan = rebuildCalls;
+        const doneToastsAfterFirstPlan = mocks.notify.mock.calls.filter(
+            (call) => call[0].messageKey === "gpsSpoof.done",
+        ).length;
+        expect(doneToastsAfterFirstPlan).toBe(1);
+
+        // Deferred GPS arrives on an unrelated trip: plan key changes, placements stay identical.
+        unrelated.records = clip({
+            name: "U1.MP4",
+            startUtc: REAL_T0 + 7200,
+            seconds: realSeconds(REAL_T0 + 7200),
+        }).records;
+        scheduleGpsSpoofCheck();
+        vi.advanceTimersByTime(1600);
+        await flushMicrotasks();
+
+        expect(rebuildCalls, "no redundant rebuild when placements are unchanged").toBe(rebuildsAfterFirstPlan);
+        const doneToastsAfterReplan = mocks.notify.mock.calls.filter(
+            (call) => call[0].messageKey === "gpsSpoof.done",
+        ).length;
+        expect(doneToastsAfterReplan, "no duplicate completion toast").toBe(1);
+    });
+
+    it("reschedules when a second ingest starts mid-plan and is cancelled", async () => {
+        const a1 = clip({ name: "A1.MP4", startUtc: REAL_T0, seconds: realSeconds(REAL_T0) });
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        candidates = [a1, s1];
+        state.trips = groupTrips(candidates);
+
+        scheduleGpsSpoofCheck();
+        vi.advanceTimersByTime(1600);
+
+        let releaseFrame: (() => void) | null = null;
+        mocks.extractFrameAt.mockImplementationOnce(
+            () =>
+                new Promise((resolve) => {
+                    releaseFrame = () => resolve(null);
+                }),
+        );
+        mocks.toggle!.click();
+        await flushMicrotasks();
+
+        // A second ingest starts while plan() is awaiting frames, then plan() resolves.
+        state.ingestController = new AbortController();
+        releaseFrame!();
+        await flushMicrotasks();
+        expect(mocks.notify.mock.calls.filter((call) => call[0].messageKey === "gpsSpoof.done")).toHaveLength(0);
+
+        // User cancels the second ingest without changing trips; the rescheduled check finishes the plan.
+        state.ingestController = null;
+        vi.advanceTimersByTime(1600);
+        await flushMicrotasks();
+        expect(mocks.notify).toHaveBeenCalledWith(
+            expect.objectContaining({ messageKey: "gpsSpoof.done", messageParams: { placed: 0, left: 1 } }),
+        );
+    });
+
+    it("does not loop retries or error toasts after a planner failure", async () => {
+        const a1 = clip({ name: "A1.MP4", startUtc: REAL_T0, seconds: realSeconds(REAL_T0) });
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        candidates = [a1, s1];
+        state.trips = groupTrips(candidates);
+
+        scheduleGpsSpoofCheck();
+        vi.advanceTimersByTime(1600);
+
+        // First run fails in frame extraction: notifies once and does not loop on subsequent checks.
+        mocks.extractFrameAt.mockRejectedValueOnce(new Error("decoder boom"));
+        mocks.toggle!.click();
+        await flushMicrotasks();
+
+        expect(mocks.notify).toHaveBeenCalledWith(expect.objectContaining({ messageKey: "gpsSpoof.error" }));
+        expect(mocks.notify.mock.calls.filter((call) => call[0].messageKey === "gpsSpoof.error")).toHaveLength(1);
+
+        scheduleGpsSpoofCheck();
+        vi.advanceTimersByTime(1600);
+        await flushMicrotasks();
+        expect(mocks.notify.mock.calls.filter((call) => call[0].messageKey === "gpsSpoof.error")).toHaveLength(1);
+        expect(mocks.extractFrameAt).toHaveBeenCalledTimes(2);
+    });
+});

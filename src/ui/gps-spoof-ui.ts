@@ -9,7 +9,13 @@
 // place back into their trips. Turning it off restores the recordings' own
 // clocks.
 
-import { activeGpsSpoofRepair, maxRecordedClockUnix, setGpsSpoofRepair, spoofCutoffUnix } from "../gps-spoof.js";
+import {
+    activeGpsSpoofRepair,
+    maxRecordedClockUnix,
+    type SpoofPlacement,
+    setGpsSpoofRepair,
+    spoofCutoffUnix,
+} from "../gps-spoof.js";
 import {
     FRAME_SIGNATURE_HEIGHT,
     FRAME_SIGNATURE_WIDTH,
@@ -48,9 +54,11 @@ let callbacks: GpsSpoofUiCallbacks | null = null;
 let checkTimer: ReturnType<typeof setTimeout> | null = null;
 let isPrompted = false;
 let hasSpoofed = false;
+let hasNotifiedResult = false;
 let planning: { controller: AbortController; key: string } | null = null;
 /** What the current placements were planned for (see gpsSpoofPlanKey). */
 let plannedFor = "";
+let toggleController: AbortController | null = null;
 
 const detected = new WeakMap<
     VideoCandidate,
@@ -126,14 +134,33 @@ function runCheck(): void {
     syncToggle();
 }
 
+function placementsEqual(a: ReadonlyMap<string, SpoofPlacement>, b: ReadonlyMap<string, SpoofPlacement>): boolean {
+    if (a.size !== b.size) return false;
+    for (const [key, left] of a) {
+        const right = b.get(key);
+        if (
+            !right ||
+            left.anchorKey !== right.anchorKey ||
+            left.anchorEdge !== right.anchorEdge ||
+            left.offsetSec !== right.offsetSec
+        ) {
+            return false;
+        }
+    }
+    return true;
+}
+
 function setRepairEnabled(isEnabled: boolean): void {
     planning?.controller.abort();
     planning = null;
     plannedFor = "";
+    hasNotifiedResult = false;
     setGpsSpoofRepair(isEnabled ? { cutoffUnix: spoofCutoffUnix(), placements: new Map() } : null);
     callbacks?.rebuildTrips();
     syncToggle();
-    if (isEnabled) void plan();
+    if (!isEnabled) return;
+    if (isIngestBusy()) scheduleGpsSpoofCheck();
+    else void plan();
 }
 
 async function plan(): Promise<void> {
@@ -153,13 +180,23 @@ async function plan(): Promise<void> {
             continuity: continuitySession.continuity,
             signal: controller.signal,
         });
-        if (planning !== run || activeGpsSpoofRepair() !== repair || isIngestBusy()) return;
+        if (planning !== run || activeGpsSpoofRepair() !== repair) return;
+        if (isIngestBusy()) {
+            scheduleGpsSpoofCheck();
+            return;
+        }
         plannedFor = key;
-        setGpsSpoofRepair({ cutoffUnix: repair.cutoffUnix, placements: result.placements });
-        callbacks.rebuildTrips();
-        log.info("spoofed recordings placed", { placed: result.placements.size, unplaced: result.unplaced });
+        const changed = !placementsEqual(repair.placements, result.placements);
+        if (changed) {
+            setGpsSpoofRepair({ cutoffUnix: repair.cutoffUnix, placements: result.placements });
+            callbacks.rebuildTrips();
+        }
+        log.info("spoofed recordings placed", { placed: result.placements.size, unplaced: result.unplaced, changed });
         // File names kept the real time, so the first rebuild already put every clip in its trip.
         if (result.placements.size === 0 && result.unplaced === 0) return;
+        // Skip repeat completion toasts when deferred GPS triggers a re-plan with unchanged placements.
+        if (!changed && hasNotifiedResult) return;
+        hasNotifiedResult = true;
         notify({
             severity: "info",
             messageKey: "gpsSpoof.done",
@@ -205,10 +242,15 @@ function createFrameContinuity(signal: AbortSignal): {
 } {
     const signatures = new Map<string, Promise<Float32Array | null>>();
     let decoded = false;
-    const canvas = document.createElement("canvas");
-    canvas.width = FRAME_SIGNATURE_WIDTH;
-    canvas.height = FRAME_SIGNATURE_HEIGHT;
-    const context = canvas.getContext("2d", { willReadFrequently: true });
+    let context: CanvasRenderingContext2D | null | undefined;
+    const ensureContext = (): CanvasRenderingContext2D | null => {
+        if (context !== undefined) return context;
+        const canvas = document.createElement("canvas");
+        canvas.width = FRAME_SIGNATURE_WIDTH;
+        canvas.height = FRAME_SIGNATURE_HEIGHT;
+        context = canvas.getContext("2d", { willReadFrequently: true });
+        return context;
+    };
     const signatureOf = (candidate: VideoCandidate, edge: "first" | "last"): Promise<Float32Array | null> => {
         const key = `${edge}\u0000${vendorFileKey(candidate)}`;
         let pending = signatures.get(key);
@@ -217,13 +259,14 @@ function createFrameContinuity(signal: AbortSignal): {
             const time =
                 edge === "first" ? FIRST_FRAME_SEC : Math.max(0, candidate.durationSec - LAST_FRAME_FROM_END_SEC);
             pending = extractFrameAt(candidate.file, time, signal).then((bitmap) => {
-                if (!bitmap || !context) {
+                const ctx = bitmap ? ensureContext() : null;
+                if (!bitmap || !ctx) {
                     bitmap?.close();
                     return null;
                 }
                 try {
-                    context.drawImage(bitmap, 0, 0, FRAME_SIGNATURE_WIDTH, FRAME_SIGNATURE_HEIGHT);
-                    const pixels = context.getImageData(0, 0, FRAME_SIGNATURE_WIDTH, FRAME_SIGNATURE_HEIGHT);
+                    ctx.drawImage(bitmap, 0, 0, FRAME_SIGNATURE_WIDTH, FRAME_SIGNATURE_HEIGHT);
+                    const pixels = ctx.getImageData(0, 0, FRAME_SIGNATURE_WIDTH, FRAME_SIGNATURE_HEIGHT);
                     return frameSignatureFromRgba(pixels.data, FRAME_SIGNATURE_WIDTH, FRAME_SIGNATURE_HEIGHT);
                 } finally {
                     bitmap.close();
@@ -244,6 +287,24 @@ function createFrameContinuity(signal: AbortSignal): {
 
 export function initGpsSpoofUi(next: GpsSpoofUiCallbacks): void {
     callbacks = next;
-    dom.gpsSpoofToggle.addEventListener("click", () => setRepairEnabled(activeGpsSpoofRepair() === null));
+    toggleController?.abort();
+    toggleController = new AbortController();
+    dom.gpsSpoofToggle.addEventListener("click", () => setRepairEnabled(activeGpsSpoofRepair() === null), {
+        signal: toggleController.signal,
+    });
     syncToggle();
+}
+
+export function _resetGpsSpoofUiForTests(): void {
+    if (checkTimer !== null) clearTimeout(checkTimer);
+    checkTimer = null;
+    planning?.controller.abort();
+    planning = null;
+    toggleController?.abort();
+    toggleController = null;
+    callbacks = null;
+    isPrompted = false;
+    hasSpoofed = false;
+    hasNotifiedResult = false;
+    plannedFor = "";
 }

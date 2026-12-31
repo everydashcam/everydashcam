@@ -75,17 +75,17 @@ export function hasUnreadTripGps(trip: Trip): boolean {
 
 /** Splits the scope's trips without a route into those with an unread track and
  *  the rest. Trips with unread heavy embedded GPS stay readable even when their
- *  clock is spoofed (reading them may uncover real recovery fixes); settled
- *  spoofed trips without real fixes have their own map note (syncTripMapStatus)
- *  and trips placed between neighbours via spoofLinks already count as on-map. */
+ *  clock is spoofed or bridged via spoofLinks (reading them may uncover real
+ *  GPS fixes); settled spoofed trips without real fixes have their own map note
+ *  (syncTripMapStatus) and settled linked trips count as on-map. */
 export function untrackedTrips(): UntrackedTrips {
     const counts: UntrackedTrips = { withoutGps: 0, unread: 0 };
     const links = spoofLinks(state.trips);
     for (const index of tripMapScope()) {
         const trip = state.trips[index];
-        if (!trip || hasRoute(index) || links.has(trip)) continue;
+        if (!trip || hasRoute(index)) continue;
         if (hasUnreadTripGps(trip)) counts.unread++;
-        else if (!isTripFullySpoofed(trip)) counts.withoutGps++;
+        else if (!links.has(trip) && !isTripFullySpoofed(trip)) counts.withoutGps++;
     }
     return counts;
 }
