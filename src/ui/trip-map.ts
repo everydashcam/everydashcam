@@ -199,6 +199,7 @@ interface TripMapView {
     map: maplibregl.Map;
     isStyleReady: boolean;
     hasGaps: boolean;
+    gapKey: string;
     bundle: TripBundle | null;
     matchedBundle: TripBundle | null;
     /** The trips the drawn lines leave out as too small; the dots show them. */
@@ -321,10 +322,9 @@ export function syncTripMap(): void {
     }
     if (view) {
         syncTripMapStatus();
-        const hadGaps = view.hasGaps;
-        syncGapOverlay(view);
+        const gapsChanged = syncGapOverlay(view);
         refreshTripMapSearch();
-        if (view.isFollowing && view.hasGaps && (!hadGaps || !view.hasFramed)) followLibrary(view);
+        if (view.isFollowing && view.hasGaps && (gapsChanged || !view.hasFramed)) followLibrary(view);
         renderHighlight();
     } else void createView();
 }
@@ -508,6 +508,7 @@ async function createView(): Promise<void> {
         map,
         isStyleReady: false,
         hasGaps: false,
+        gapKey: "",
         bundle: null,
         matchedBundle: null,
         farTrips: [],
@@ -1094,6 +1095,7 @@ function addLayers(current: TripMapView): void {
     const colors = themeColors();
     const initialGaps = gapData();
     current.hasGaps = gapDataHasFeatures(initialGaps);
+    current.gapKey = current.hasGaps ? gapDataKey(initialGaps) : "";
     map.addSource(GAP_SOURCE_ID, { type: "geojson", data: initialGaps });
     addDottedLayers(
         map,
@@ -1235,13 +1237,20 @@ function applyEmphasis(current: TripMapView): void {
     );
 }
 
-function syncGapOverlay(current: TripMapView): void {
-    if (!current.isStyleReady) return;
+function gapDataKey(data: ReturnType<typeof gapData>): string {
+    return JSON.stringify(data.features.map((feature) => feature.geometry));
+}
+
+function syncGapOverlay(current: TripMapView): boolean {
+    if (!current.isStyleReady) return false;
     const data = gapData();
     const hasGaps = gapDataHasFeatures(data);
-    if (!hasGaps && !current.hasGaps) return;
+    const nextKey = hasGaps ? gapDataKey(data) : "";
+    if (nextKey === current.gapKey) return false;
+    current.gapKey = nextKey;
     current.hasGaps = hasGaps;
     current.map.getSource<GeoJSONSource>(GAP_SOURCE_ID)?.setData(data);
+    return true;
 }
 
 function renderLines(current: TripMapView): void {

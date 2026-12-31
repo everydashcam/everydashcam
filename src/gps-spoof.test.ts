@@ -239,6 +239,46 @@ describe("repair marks", () => {
         rederiveStartUtcForCandidates([withOpeningDropout, withShortRealAndTail], () => new Date(SPOOF_T0 * 1000));
         expect(withOpeningDropout.startUtc).toBe(REAL_T0);
         expect(withShortRealAndTail.startUtc).toBe(REAL_T0);
+
+        // Internal spoofed stretches sandwiched between real fixes are already counted
+        // inside realSpan and must not be subtracted a second time from leadSec.
+        const withInternalSpoof = clip({
+            name: "R9.MP4",
+            startUtc: SPOOF_T0,
+            seconds: [
+                ...spoofSeconds(SPOOF_T0, 20),
+                ...realSeconds(REAL_T0 + 20, 15),
+                ...spoofSeconds(SPOOF_T0 + 35, 10),
+                ...realSeconds(REAL_T0 + 45, 15),
+            ],
+        });
+        const silentOpeningInternalSpoof = clip({
+            name: "R10.MP4",
+            startUtc: SPOOF_T0,
+            seconds: [
+                ...realSeconds(REAL_T0 + 15, 15),
+                ...spoofSeconds(SPOOF_T0 + 500, 10),
+                ...realSeconds(REAL_T0 + 40, 20),
+            ],
+        });
+        const internalAndTailSpoof = clip({
+            name: "R11.MP4",
+            startUtc: SPOOF_T0,
+            seconds: [
+                ...spoofSeconds(SPOOF_T0, 10),
+                ...realSeconds(REAL_T0 + 10, 15),
+                ...spoofSeconds(SPOOF_T0 + 25, 10),
+                ...realSeconds(REAL_T0 + 35, 15),
+                ...spoofSeconds(SPOOF_T0 + 50, 10),
+            ],
+        });
+        rederiveStartUtcForCandidates(
+            [withInternalSpoof, silentOpeningInternalSpoof, internalAndTailSpoof],
+            () => new Date(SPOOF_T0 * 1000),
+        );
+        expect(withInternalSpoof.startUtc).toBe(REAL_T0);
+        expect(silentOpeningInternalSpoof.startUtc).toBe(REAL_T0);
+        expect(internalAndTailSpoof.startUtc).toBe(REAL_T0);
     });
 
     it("detects and ignores a spoofed embeddedStartUtcHint when real filename or GPS exists", () => {

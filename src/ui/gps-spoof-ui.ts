@@ -54,7 +54,7 @@ let callbacks: GpsSpoofUiCallbacks | null = null;
 let checkTimer: ReturnType<typeof setTimeout> | null = null;
 let isPrompted = false;
 let hasSpoofed = false;
-let hasNotifiedResult = false;
+let lastNotifiedResult: { placed: number; unplaced: number } | null = null;
 let planning: { controller: AbortController; key: string } | null = null;
 /** What the current placements were planned for (see gpsSpoofPlanKey). */
 let plannedFor = "";
@@ -163,7 +163,7 @@ function setRepairEnabled(isEnabled: boolean): void {
     planning?.controller.abort();
     planning = null;
     plannedFor = "";
-    hasNotifiedResult = false;
+    lastNotifiedResult = null;
     setGpsSpoofRepair(isEnabled ? { cutoffUnix: spoofCutoffUnix(), placements: new Map() } : null);
     callbacks?.rebuildTrips();
     syncToggle();
@@ -203,9 +203,16 @@ async function plan(): Promise<void> {
         log.info("spoofed recordings placed", { placed: result.placements.size, unplaced: result.unplaced, changed });
         // File names kept the real time, so the first rebuild already put every clip in its trip.
         if (result.placements.size === 0 && result.unplaced === 0) return;
-        // Skip repeat completion toasts when deferred GPS triggers a re-plan with unchanged placements.
-        if (!changed && hasNotifiedResult) return;
-        hasNotifiedResult = true;
+        // Skip repeat completion toasts when deferred GPS triggers a re-plan with unchanged counts.
+        if (
+            !changed &&
+            lastNotifiedResult !== null &&
+            lastNotifiedResult.placed === result.placements.size &&
+            lastNotifiedResult.unplaced === result.unplaced
+        ) {
+            return;
+        }
+        lastNotifiedResult = { placed: result.placements.size, unplaced: result.unplaced };
         notify({
             severity: "info",
             messageKey: "gpsSpoof.done",
@@ -318,6 +325,6 @@ export function _resetGpsSpoofUiForTests(): void {
     callbacks = null;
     isPrompted = false;
     hasSpoofed = false;
-    hasNotifiedResult = false;
+    lastNotifiedResult = null;
     plannedFor = "";
 }

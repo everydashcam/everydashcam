@@ -211,8 +211,8 @@ describe("trip map search", () => {
         expect(tripMapFactsFor(1).inMapArea).toBe(false);
         expect(tripMapAreaCount()).toBe(1);
 
-        // Turning spoof repair off removes the link; refreshTripMapSearch updates area state
-        // even when tripMapEntries() and scope indices stay unchanged.
+        // A regroup allocating fresh Trip instances at the same indices must keep
+        // spoof-linked trips visible in the viewport immediately without a stale frame.
         setTripMapFrame({
             minX: worldX(mid.lon - pad),
             maxX: worldX(mid.lon + pad),
@@ -220,6 +220,12 @@ describe("trip map search", () => {
             maxY: worldY(mid.lat - pad),
         });
         expect(tripMapAreaCount()).toBe(3);
+        state.trips = [...groupTrips([a1, spoofDrive, parked, b1]), farDrive];
+        expect(tripMapFactsFor(1).inMapArea, "fresh regrouped Trip keeps mapArea membership immediately").toBe(true);
+        expect(tripMapAreaCount()).toBe(3);
+
+        // Turning spoof repair off removes the link; refreshTripMapSearch updates area state
+        // even when tripMapEntries() and scope indices stay unchanged.
         setGpsSpoofRepair(null);
         refreshTripMapSearch();
         expect(Boolean(tripMapFactsFor(1).hasMapLink)).toBe(false);

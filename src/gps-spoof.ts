@@ -459,6 +459,7 @@ function recoverSpoofedStartUtc(candidate: VideoCandidate): number | null {
         }
     }
     const openingRuns = new Set<SpoofRun>();
+    let minOpeningSec = 0;
     if (openingRun) {
         openingRuns.add(openingRun);
         let openingEnd = openingRun.last;
@@ -475,10 +476,27 @@ function recoverSpoofedStartUtc(candidate: VideoCandidate): number | null {
                 openingEnd = run.last;
             }
         }
+        minOpeningSec = openingEnd - openingRun.first + 1;
+    }
+    // Missing-fix holes inside `real` are already counted inside `realSpan`,
+    // so non-opening spoof runs that fit inside those internal holes must not
+    // be subtracted a second time from `leadSec`.
+    const internalHoles: number[] = [];
+    for (let i = 1; i < real.length; i++) {
+        const gap = real[i]!.unixSeconds - real[i - 1]!.unixSeconds;
+        if (gap > MIN_REAL_HOLE_SEC) internalHoles.push(gap - 1);
     }
     for (const run of runs) {
-        if (!openingRuns.has(run)) leadSec -= run.last - run.first + 1;
+        if (openingRuns.has(run)) continue;
+        const runSec = run.last - run.first + 1;
+        const holeIdx = internalHoles.findIndex((hole) => hole + 1 >= runSec);
+        if (holeIdx >= 0) {
+            internalHoles[holeIdx] = Math.max(0, internalHoles[holeIdx]! - runSec);
+            continue;
+        }
+        leadSec -= runSec;
     }
+    leadSec = Math.max(minOpeningSec, leadSec);
     return leadSec > 0 ? firstReal - leadSec : null;
 }
 

@@ -14,7 +14,7 @@ import {
     type PlaceCircle,
     type TripPass,
 } from "../trip-map/queries.js";
-import { spoofLinks } from "../trip-map/spoof-links.js";
+import { spoofLinks, type TripSpoofLink } from "../trip-map/spoof-links.js";
 import type { TripMapTrack } from "../trip-map/track-geometry.js";
 import type { WorldBounds } from "../trip-map/world.js";
 import type { Trip } from "../trips.js";
@@ -32,6 +32,11 @@ let areaIds: Set<number> | null = null;
 /** Trips whose spoof-repair link crosses the frame (keyed by Trip identity so
  *  regroups never alias old positional indices), or null while the frame cuts nothing. */
 let areaLinkTrips: Set<Trip> | null = null;
+/** Snapshot of `state.trips` and `spoofLinks(state.trips)` that `areaLinkTrips`
+ *  was computed against; checked lazily before reads so a regroup replacing
+ *  `state.trips` with fresh `Trip` objects never renders a stale empty frame. */
+let areaLinkSource: readonly Trip[] | null = null;
+let areaLinkMap: ReadonlyMap<Trip, TripSpoofLink> | null = null;
 let resultKey = "";
 let isEmitQueued = false;
 let isLibrarySubscribed = false;
@@ -83,10 +88,13 @@ function recompute(): void {
     }
     areaIds = null;
     areaLinkTrips = null;
+    areaLinkSource = state.trips;
+    areaLinkMap = null;
     if (frame) {
         const inside = new Set<number>();
         for (const [id, track] of tracks) if (trackIntersectsArea(track, frame)) inside.add(id);
         const links = spoofLinks(state.trips);
+        areaLinkMap = links;
         const insideLinks = new Set<Trip>();
         for (const [trip, link] of links) {
             if (spoofLinkIntersectsArea(link, frame)) insideLinks.add(trip);
@@ -206,8 +214,17 @@ export function subscribeTripMapSearch(listener: () => void): () => void {
     return listeners.subscribe(listener);
 }
 
+function ensureFreshAreaLinks(): void {
+    if (frame === null) return;
+    if (areaLinkSource !== state.trips || areaLinkMap !== spoofLinks(state.trips)) {
+        recompute();
+        state.tripFilters.mapArea = areaIds !== null;
+    }
+}
+
 /** Facts of the trip at `tripIndex` in `state.trips`, for the list filters. */
 export function tripMapFactsFor(tripIndex: number): TripMapFacts {
+    ensureFreshAreaLinks();
     const entry = tripMapEntries()[tripIndex];
     const trip = state.trips[tripIndex];
     const hasTrack = Boolean(entry?.track);
@@ -231,6 +248,7 @@ export function tripMapPassesFor(tripIndex: number): readonly TripPass[] {
 
 /** How many trips in the scope cross the map's frame while the frame filters the list; null otherwise. */
 export function tripMapAreaCount(): number | null {
+    ensureFreshAreaLinks();
     if (!areaIds) return null;
     const entries = tripMapEntries();
     const links = spoofLinks(state.trips);
@@ -264,6 +282,8 @@ export function _resetForTests(): void {
     frame = null;
     areaIds = null;
     areaLinkTrips = null;
+    areaLinkSource = null;
+    areaLinkMap = null;
     resultKey = "";
     isEmitQueued = false;
     if (libraryEmitTimer !== null) clearTimeout(libraryEmitTimer);
