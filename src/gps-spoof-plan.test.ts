@@ -298,6 +298,10 @@ describe("planGpsSpoofRepair", () => {
 
         s1.records = clip({ name: "S1.MP4", startUtc: 0, seconds: realSeconds(at(0)) }).records;
         expect(gpsSpoofPlanKey([a1, s1]), "changes when deferred GPS arrives").not.toBe(afterMetadata);
+
+        const beforeTz = gpsSpoofPlanKey([a1, s1]);
+        s1.cameraTzSec = 3 * 3600;
+        expect(gpsSpoofPlanKey([a1, s1]), "changes when cameraTzSec updates").not.toBe(beforeTz);
     });
 
     it("moves another camera's clip with the front clip it was recorded alongside", async () => {

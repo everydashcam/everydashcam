@@ -21,7 +21,7 @@ import { probeWebGL } from "../capabilities.js";
 import { mercatorY, unwrapLongitude, unwrapTrackCoordinates, wrapDegrees } from "../coordinates.js";
 import { gMagnitude, hasAccelData } from "../events.js";
 import { escapeHtml } from "../escape.js";
-import { isTripClockSpoofed } from "../gps-spoof-trip.js";
+import { isTripClockSpoofed, tripGpsSpoofInfo } from "../gps-spoof-trip.js";
 import { t } from "../i18n/index.js";
 import { createLogger } from "../log.js";
 import { emitLifecycle } from "../perf.js";
@@ -98,7 +98,6 @@ import {
     removeSpoofContinuations,
     speedTrackOuterWidth,
 } from "./map-track.js";
-import { tripGpsSpoofInfo } from "../gps-spoof-trip.js";
 import { buildLucideIcon } from "./icons.js";
 import { mapPositionAt } from "./map-position.js";
 import {

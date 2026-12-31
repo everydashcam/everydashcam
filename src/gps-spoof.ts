@@ -310,13 +310,16 @@ export function spoofedClockEdges(
             const totalSpoofSpan = closing.last - opening.first;
             const fitsLead = leadHole + 1 >= totalSpoofSpan;
             const fitsTail = tailHole + 1 >= totalSpoofSpan;
-            if (fitsLead && !fitsTail) {
+            if (!fitsLead && !fitsTail) {
+                canStart = false;
+                canEnd = false;
+            } else if (fitsLead && !fitsTail) {
                 canEnd = false;
             } else if (fitsTail && !fitsLead) {
                 canStart = false;
             } else if (
-                candidate.gpsSpoof?.spoofedNameNaiveSec !== null &&
-                candidate.gpsSpoof?.spoofedNameNaiveSec !== undefined
+                candidate.gpsSpoof?.spoofedNameNaiveSec != null &&
+                matchesFilenameStart(opening, candidate.gpsSpoof.spoofedNameNaiveSec, candidate.cameraTzSec)
             ) {
                 canEnd = false;
             } else if (

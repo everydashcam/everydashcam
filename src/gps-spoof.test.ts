@@ -332,6 +332,29 @@ describe("repair marks", () => {
         expect(spoofedClockEdges(shortBackJump, CUTOFF)).toEqual({ start: SPOOF_T0 + 35, end: SPOOF_T0 + 25 });
         expect(spoofedClockEdges(threeRunBackJump, CUTOFF)).toEqual({ start: null, end: null });
         expect(spoofedClockEdges(coldStartMultiTail, CUTOFF)).toEqual({ start: null, end: SPOOF_T0 + 59 });
+
+        // Two close runs whose combined span exceeds both holes (!fitsLead && !fitsTail) must refuse both edges.
+        const exceedsBothHoles = clip({
+            name: "EBH.MP4",
+            startUtc: REAL_T0,
+            seconds: [
+                ...realSeconds(REAL_T0 + 18, 25),
+                ...spoofSeconds(SPOOF_T0, 11),
+                ...spoofSeconds(SPOOF_T0 + 15, 11),
+            ],
+        });
+        exceedsBothHoles.createdUtc = new Date((SPOOF_T0 + 60) * 1000);
+        // Silent opening (spoofed filename at SPOOF_T0) + real GPS in middle + mismatched tail run fitting both holes.
+        const mismatchedTailRun = clip({
+            name: "MTR.MP4",
+            startUtc: REAL_T0,
+            seconds: [...realSeconds(REAL_T0 + 20, 20), ...spoofSeconds(SPOOF_T0 + 3723, 20)],
+        });
+        markGpsSpoofCandidates([exceedsBothHoles, mismatchedTailRun], (c) =>
+            c === exceedsBothHoles ? new Date(REAL_T0 * 1000) : new Date(SPOOF_T0 * 1000),
+        );
+        expect(spoofedClockEdges(exceedsBothHoles, CUTOFF)).toEqual({ start: null, end: null });
+        expect(spoofedClockEdges(mismatchedTailRun, CUTOFF)).toEqual({ start: null, end: null });
     });
 
     it("keeps spoofedStretches clamped inside the clip and tracks both positive and negative gpsOffsetSec", () => {
@@ -397,6 +420,29 @@ describe("repair marks", () => {
             frozenSpoofed.every((c) => !c.hasStaleGps),
             "frozen spoofed fixes do not trigger stale-GPS verdicts",
         ).toBe(true);
+    });
+
+    it("ignores a spoofed createdUtc when detecting stale GPS carryover on a real-named clip", () => {
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        const prev = clip({ name: "P1.MP4", startUtc: REAL_T0, seconds: realSeconds(REAL_T0) });
+        prev.createdUtc = new Date(REAL_T0 * 1000);
+        prev.recordingMode = "normal";
+        const carryover = clip({
+            name: "P2.MP4",
+            startUtc: REAL_T0 + 120,
+            seconds: [...Array.from({ length: 10 }, () => ({ real: REAL_T0 + 59 })), ...spoofSeconds(SPOOF_T0, 10)],
+        });
+        carryover.createdUtc = new Date((SPOOF_T0 + 60) * 1000);
+        carryover.recordingMode = "normal";
+        const names = new Map<File, number>([
+            [prev.file, REAL_T0],
+            [carryover.file, REAL_T0 + 120],
+        ]);
+        rederiveStartUtcForCandidates([prev, carryover], (file) => new Date(names.get(file.file)! * 1000));
+
+        expect(carryover.hasStaleGps, "spoofed createdUtc does not mask stale carryover").toBe(true);
+        expect(usableCandidateRecords(carryover)).toEqual([]);
+        expect(carryover.startUtc).toBe(REAL_T0 + 120);
     });
 
     it("keeps spoofed filename and container clocks out of timezone calibration", () => {

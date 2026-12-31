@@ -740,9 +740,9 @@ export async function planGpsSpoofRepair(
 
 /**
  * What a plan depends on: the loaded recordings, their reported clocks, GPS
- * counts and metadata readiness. New normal anchor clips, finished metadata or
- * GPS read later can add a link or a real start, changing the key so the plan
- * runs again.
+ * counts, metadata readiness and camera timezone. New normal anchor clips,
+ * finished metadata, GPS read later or a camera-timezone change can add a link,
+ * real start or edge disambiguation, changing the key so the plan runs again.
  */
 export function gpsSpoofPlanKey(candidates: readonly VideoCandidate[]): string {
     return candidates
@@ -752,6 +752,7 @@ export function gpsSpoofPlanKey(candidates: readonly VideoCandidate[]): string {
                 Math.round(reportedStart(candidate)),
                 candidate.records.length,
                 candidate.metadataReady !== false,
+                candidate.cameraTzSec ?? null,
             ]),
         )
         .sort()

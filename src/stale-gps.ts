@@ -1,6 +1,6 @@
 import type { GpsRecord, VendorFile } from "./parsers/types.js";
 import type { VideoCandidate } from "./trips.js";
-import { realEmbeddedStartUtcHint, withoutSpoofedRecords } from "./gps-spoof.js";
+import { realCreatedUtc, realEmbeddedStartUtcHint, withoutSpoofedRecords } from "./gps-spoof.js";
 
 const MIN_RECORDINGS = 3;
 const CLOCK_TOLERANCE_SEC = 3;
@@ -202,8 +202,9 @@ export function analyzeStaleGpsCandidates(
         if (nameMs === undefined || !Number.isFinite(nameMs)) continue;
         const nameTime = nameMs / 1000;
         let containerOffset: number | null = null;
-        if (candidate.createdUtc !== null) {
-            const created = candidate.createdUtc.getTime() / 1000;
+        const createdUtc = realCreatedUtc(candidate);
+        if (createdUtc !== null) {
+            const created = createdUtc.getTime() / 1000;
             if (Number.isFinite(created)) containerOffset = created - nameTime;
         }
         const entry: ChannelEntry = {
