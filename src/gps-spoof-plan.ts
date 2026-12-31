@@ -261,19 +261,20 @@ export async function planGpsSpoofRepair(
             channelSlots(candidate.channel ?? "front").push({ from, to: from + wallDuration(candidate) });
         }
         const taken = channelSlots(channel);
-        const hasChannelRoom = (
-            ch: Channel,
+        const overlapsSlot = (
+            slotFrom: number,
+            slotTo: number,
             from: number,
             duration: number,
-            toleranceSec = REAL_SEAM_TOLERANCE_SEC,
+            toleranceSec: number,
         ) => {
-            // Cap overlap tolerance at half of either clip's duration so short
-            // clips cannot slip completely inside an already occupied slot.
-            return !channelSlots(ch).some((slot) => {
-                const maxOverlap = Math.min(toleranceSec, duration / 2, (slot.to - slot.from) / 2);
-                return Math.min(slot.to, from + duration) - Math.max(slot.from, from) > maxOverlap;
-            });
+            // Cap overlap tolerance at half of either interval's duration so a
+            // short clip or chain cannot be swallowed by a longer neighbour.
+            const maxOverlap = Math.min(toleranceSec, duration / 2, Math.max(0, (slotTo - slotFrom) / 2));
+            return Math.min(slotTo, from + duration) - Math.max(slotFrom, from) > maxOverlap;
         };
+        const hasChannelRoom = (ch: Channel, from: number, duration: number, toleranceSec = REAL_SEAM_TOLERANCE_SEC) =>
+            !channelSlots(ch).some((slot) => overlapsSlot(slot.from, slot.to, from, duration, toleranceSec));
         const hasRoom = (from: number, duration: number, toleranceSec = REAL_SEAM_TOLERANCE_SEC) =>
             hasChannelRoom(channel, from, duration, toleranceSec);
         const hasClearPath = (from: number, to: number, toleranceSec: number) =>
@@ -325,10 +326,11 @@ export async function planGpsSpoofRepair(
             const chainStart = end(chainTail);
             const fitsBeforeHead = (other: Unit) => {
                 const from = head.start - other.duration;
-                if (!hasRoom(from, other.duration, seamTolerance)) return false;
                 // Exclude space already occupied by the active uncommitted chain.
-                const maxOverlap = Math.min(seamTolerance, other.duration / 2);
-                return Math.min(chainEnd, from + other.duration) - Math.max(chainStart, from) <= maxOverlap;
+                return (
+                    hasRoom(from, other.duration, seamTolerance) &&
+                    !overlapsSlot(chainStart, chainEnd, from, other.duration, seamTolerance)
+                );
             };
             const rivals = [
                 ...openTails

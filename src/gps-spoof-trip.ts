@@ -4,7 +4,7 @@
 // GPS. Derived from the trip on demand; nothing here changes the trip.
 
 import { haversineMeters } from "./coordinates.js";
-import { spoofedStretches } from "./gps-spoof.js";
+import { activeGpsSpoofRepair, gpsSpoofStateVersion, spoofedStretches, type GpsSpoofRepair } from "./gps-spoof.js";
 import { isValidGpsFix, recordsHaveGps } from "./parser.js";
 import type { GpsRecord } from "./parsers/types.js";
 import { tripAllCandidates, type Trip, type VideoCandidate } from "./trips.js";
@@ -61,6 +61,8 @@ interface CachedTripSpoofInfo {
     records: Trip["records"];
     recordCount: number;
     gpsOffsetSec: number;
+    repair: GpsSpoofRepair | null;
+    stateVersion: number;
     info: TripSpoofInfo | null;
 }
 
@@ -70,17 +72,21 @@ const cache = new WeakMap<Trip, CachedTripSpoofInfo>();
 export function tripGpsSpoofInfo(trip: Trip): TripSpoofInfo | null {
     const gpsOffsetSec = trip.gpsOffsetSec ?? 0;
     const recordCount = trip.records?.length ?? 0;
+    const repair = activeGpsSpoofRepair();
+    const stateVersion = gpsSpoofStateVersion();
     const cached = cache.get(trip);
     if (
         cached &&
         cached.records === trip.records &&
         cached.recordCount === recordCount &&
-        cached.gpsOffsetSec === gpsOffsetSec
+        cached.gpsOffsetSec === gpsOffsetSec &&
+        cached.repair === repair &&
+        cached.stateVersion === stateVersion
     ) {
         return cached.info;
     }
     const info = computeInfo(trip);
-    cache.set(trip, { records: trip.records, recordCount, gpsOffsetSec, info });
+    cache.set(trip, { records: trip.records, recordCount, gpsOffsetSec, repair, stateVersion, info });
     return info;
 }
 

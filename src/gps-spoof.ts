@@ -69,16 +69,24 @@ export interface GpsSpoofRepair {
 }
 
 let repair: GpsSpoofRepair | null = null;
+/** Monotonic revision bumped whenever repair settings or candidate spoof marks/placements change. */
+let stateVersion = 0;
 
 /** The active repair, or null while the user has not turned it on. */
 export function activeGpsSpoofRepair(): GpsSpoofRepair | null {
     return repair;
 }
 
+/** Monotonic version counter for caches derived from spoof repair state and candidate marks. */
+export function gpsSpoofStateVersion(): number {
+    return stateVersion;
+}
+
 /** Turns the repair on (with the placements known so far) or off. The caller
  *  re-runs the clock pass and regroups. */
 export function setGpsSpoofRepair(next: GpsSpoofRepair | null): void {
     repair = next;
+    stateVersion += 1;
 }
 
 /** A record whose own clock says it was written after `cutoffUnix`. Unsynced
@@ -186,34 +194,56 @@ function spoofedRuns(spoofed: readonly GpsRecord[]): SpoofRun[] {
     return runs;
 }
 
-/** How well `run` matches the start-of-file filename clock (`naiveSec`). Lower is better. */
-function openingRunDistance(run: SpoofRun, naiveSec: number, cameraTzSec: number | null): number {
-    const delta = naiveSec - run.first;
-    if (cameraTzSec !== null) return Math.min(Math.abs(delta), Math.abs(delta - cameraTzSec));
-    // Without a known camera zone, the opening run's UTC start differs from the
-    // local filename time by a real 15-minute timezone offset.
-    const inTzRange = Math.abs(delta) <= 14 * 3600 + 300;
-    const tzResidual = Math.abs(delta - Math.round(delta / 900) * 900);
-    return (inTzRange ? 0 : DAY_SEC) + tzResidual * 1000 + Math.abs(delta) / 1000;
-}
-
 /** Tolerance between a clip's opening filename clock and its opening spoofed GPS fix. */
 const FILENAME_START_TOLERANCE_SEC = 15;
 
+/** Residual in seconds between `utcSec` and local/UTC `naiveSec` under a valid
+ *  camera timezone offset, or `null` when they do not plausibly match. */
+function clockEdgeResidual(utcSec: number, naiveSec: number, cameraTzSec: number | null): number | null {
+    const delta = naiveSec - utcSec;
+    if (cameraTzSec !== null) {
+        const residual = Math.min(Math.abs(delta), Math.abs(delta - cameraTzSec));
+        return residual <= FILENAME_START_TOLERANCE_SEC ? residual : null;
+    }
+    if (Math.abs(delta) > 14 * 3600 + FILENAME_START_TOLERANCE_SEC) return null;
+    const residual = Math.abs(delta - Math.round(delta / 900) * 900);
+    return residual <= FILENAME_START_TOLERANCE_SEC ? residual : null;
+}
+
 /** Whether `utcSec` plausibly matches local/UTC `naiveSec` under a valid camera timezone offset. */
 function matchesClockEdge(utcSec: number, naiveSec: number, cameraTzSec: number | null): boolean {
-    const delta = naiveSec - utcSec;
-    if (Math.abs(delta) <= FILENAME_START_TOLERANCE_SEC) return true;
-    if (cameraTzSec !== null) return Math.abs(delta - cameraTzSec) <= FILENAME_START_TOLERANCE_SEC;
-    return (
-        Math.abs(delta) <= 14 * 3600 + FILENAME_START_TOLERANCE_SEC &&
-        Math.abs(delta - Math.round(delta / 900) * 900) <= FILENAME_START_TOLERANCE_SEC
-    );
+    return clockEdgeResidual(utcSec, naiveSec, cameraTzSec) !== null;
 }
 
 /** Whether `run` plausibly starts at `naiveSec` under a valid camera timezone offset (or UTC). */
 function matchesFilenameStart(run: SpoofRun, naiveSec: number, cameraTzSec: number | null): boolean {
     return matchesClockEdge(run.first, naiveSec, cameraTzSec);
+}
+
+/**
+ * Picks the unique run matching `naiveSec`. Multiple matches on different
+ * clock/timezone hypotheses (e.g. an exact 1-hour jump when `cameraTzSec` is
+ * unknown) or with tied residuals report `ambiguous: true` so callers do not
+ * invert opening and closing edges by preferring offsets closer to UTC.
+ */
+function findUniqueOpeningRun(
+    runs: readonly SpoofRun[],
+    naiveSec: number,
+    cameraTzSec: number | null,
+): { run: SpoofRun | null; ambiguous: boolean } {
+    const matches: Array<{ run: SpoofRun; residual: number }> = [];
+    for (const run of runs) {
+        const residual = clockEdgeResidual(run.first, naiveSec, cameraTzSec);
+        if (residual !== null) matches.push({ run, residual });
+    }
+    if (matches.length === 0) return { run: null, ambiguous: false };
+    if (matches.length === 1) return { run: matches[0]!.run, ambiguous: false };
+    if (matches.at(-1)!.run.first - matches[0]!.run.first > FILENAME_START_TOLERANCE_SEC * 2) {
+        return { run: null, ambiguous: true };
+    }
+    matches.sort((a, b) => a.residual - b.residual);
+    if (matches[0]!.residual === matches[1]!.residual) return { run: null, ambiguous: true };
+    return { run: matches[0]!.run, ambiguous: false };
 }
 
 /**
@@ -232,15 +262,9 @@ function resolveEdgeRuns(
     if (runs.length === 0) return { opening: null, closing: null };
     if (runs.length === 1) return { opening: runs[0]!, closing: runs[0]! };
     if (runs.length === 2 && naiveSec !== null) {
-        const [a, b] = [runs[0]!, runs[1]!];
-        const aMatches = matchesFilenameStart(a, naiveSec, cameraTzSec);
-        const bMatches = matchesFilenameStart(b, naiveSec, cameraTzSec);
-        if (aMatches && !bMatches) return { opening: a, closing: b };
-        if (bMatches && !aMatches) return { opening: b, closing: a };
-        if (aMatches && bMatches) {
-            const opening =
-                openingRunDistance(a, naiveSec, cameraTzSec) <= openingRunDistance(b, naiveSec, cameraTzSec) ? a : b;
-            return { opening, closing: opening === a ? b : a };
+        const match = findUniqueOpeningRun(runs, naiveSec, cameraTzSec);
+        if (match.run) {
+            return { opening: match.run, closing: match.run === runs[0]! ? runs[1]! : runs[0]! };
         }
     }
     if (runs.at(-1)!.last - runs[0]!.first <= durationSec + 3) {
@@ -257,6 +281,112 @@ function resolveEdgeRuns(
         return { opening: runs[0]!, closing: runs.at(-1)! };
     }
     return { opening: null, closing: null };
+}
+
+function fitsHole(holeSec: number, spanSec: number): boolean {
+    // Allow 1 s of boundary rounding: 1 Hz fixes at [0..29] span 29 s inside a 30 s hole.
+    return holeSec > MIN_REAL_HOLE_SEC && holeSec + 1 >= spanSec;
+}
+
+function runSpan(run: SpoofRun): number {
+    return run.last - run.first;
+}
+
+interface MixedEdgeContext {
+    opening: SpoofRun;
+    closing: SpoofRun;
+    runCount: number;
+    durationSec: number;
+    leadHole: number;
+    tailHole: number;
+    maxInternalHole: number;
+    secondInternalHole: number;
+    realSpan: number;
+    hasSpoofedOpeningClue: boolean;
+    hasSpoofedClosingStamp: boolean;
+    hasSpoofedClosingEdge: boolean;
+}
+
+/**
+ * Resolves edge clocks for a mixed clip (both real and spoofed fixes) from the
+ * geometry of its missing-fix holes and its opening/closing clock proofs.
+ */
+function resolveMixedClockEdges(ctx: MixedEdgeContext): { start: number | null; end: number | null } {
+    const {
+        opening,
+        closing,
+        runCount,
+        durationSec,
+        leadHole,
+        tailHole,
+        maxInternalHole,
+        secondInternalHole,
+        realSpan,
+        hasSpoofedOpeningClue,
+        hasSpoofedClosingStamp,
+        hasSpoofedClosingEdge,
+    } = ctx;
+    const totalSpan = closing.last - opening.first;
+    const isMonotonic = runCount === 1 || (closing.first >= opening.last && totalSpan <= durationSec + 3);
+    const fitsLead = fitsHole(leadHole, totalSpan);
+    const fitsTail = fitsHole(tailHole, totalSpan);
+    const fitsInternal = fitsHole(maxInternalHole, totalSpan);
+
+    // 1. Single-hole placement: a sole run, or a monotonic stretch that could
+    //    live wholly inside one hole without contradicting an edge clock proof.
+    const canFitSingleHole =
+        runCount === 1 ||
+        (isMonotonic &&
+            ((fitsLead && !hasSpoofedClosingEdge) ||
+                (fitsTail && !hasSpoofedOpeningClue) ||
+                (fitsInternal && !hasSpoofedOpeningClue && !hasSpoofedClosingEdge)));
+    if (canFitSingleHole) {
+        if (fitsLead && !fitsTail && !fitsInternal) {
+            return { start: hasSpoofedClosingStamp ? null : opening.first, end: null };
+        }
+        if (fitsTail && !fitsLead && !fitsInternal) {
+            return { start: null, end: closing.last };
+        }
+        if (fitsLead && !hasSpoofedClosingStamp && hasSpoofedOpeningClue) {
+            return { start: opening.first, end: null };
+        }
+        if (fitsTail && hasSpoofedClosingEdge) {
+            return { start: null, end: closing.last };
+        }
+        return { start: null, end: null };
+    }
+
+    const openingFitsLead = !hasSpoofedClosingStamp && fitsHole(leadHole, runSpan(opening));
+    const closingFitsTail = fitsHole(tailHole, runSpan(closing));
+
+    // 2. Monotonic multi-hole placement whose gap between opening and closing
+    //    is shorter than `realSpan` cannot straddle real fixes (lead + tail is
+    //    impossible), so at most one edge can pair with an internal hole.
+    if (isMonotonic && closing.first - opening.last < realSpan) {
+        const openingSpan = runSpan(opening);
+        const closingSpan = runSpan(closing);
+        const bothFitInternal =
+            fitsHole(secondInternalHole, Math.min(openingSpan, closingSpan)) &&
+            fitsHole(maxInternalHole, Math.max(openingSpan, closingSpan));
+        const canLeadWithInternal =
+            openingFitsLead && fitsHole(maxInternalHole, closingSpan) && (!bothFitInternal || hasSpoofedOpeningClue);
+        const canTailWithInternal =
+            closingFitsTail && fitsHole(maxInternalHole, openingSpan) && (!bothFitInternal || hasSpoofedClosingEdge);
+        if (canLeadWithInternal && !canTailWithInternal) return { start: opening.first, end: null };
+        if (canTailWithInternal && !canLeadWithInternal) return { start: null, end: closing.last };
+        if (canLeadWithInternal && canTailWithInternal) {
+            if (hasSpoofedOpeningClue) return { start: opening.first, end: null };
+            if (hasSpoofedClosingEdge) return { start: null, end: closing.last };
+        }
+        return { start: null, end: null };
+    }
+
+    // 3. Straddling monotonic runs (gap >= realSpan) or a resolved clock jump:
+    //    each edge run independently claims its outer hole when it fits.
+    return {
+        start: openingFitsLead ? opening.first : null,
+        end: closingFitsTail ? closing.last : null,
+    };
 }
 
 /**
@@ -291,9 +421,9 @@ export function spoofedClockEdges(
         candidate.gpsSpoof?.spoofedNameNaiveSec ?? null,
         candidate.cameraTzSec,
     );
+    if (!opening || !closing) return { start: null, end: null };
     const hasRealOpeningClock = candidate.gpsSpoof?.hasRealFilenameTime === true;
     const hasSpoofedOpeningClue =
-        opening !== null &&
         candidate.gpsSpoof?.spoofedNameNaiveSec != null &&
         matchesFilenameStart(opening, candidate.gpsSpoof.spoofedNameNaiveSec, candidate.cameraTzSec);
     // A spoofed finalize-stamped container alongside a real filename proves
@@ -303,12 +433,10 @@ export function spoofedClockEdges(
     const hasSpoofedClosingStamp = hasRealOpeningClock && isSpoofedLocalTime(candidate.createdUtc, cutoffUnix);
     const hasSpoofedClosingEdge =
         hasSpoofedClosingStamp &&
-        closing !== null &&
         matchesClockEdge(closing.last, candidate.createdUtc!.getTime() / 1000, candidate.cameraTzSec);
 
     const real = synced.filter((record) => !isSpoofedRecord(record, cutoffUnix));
     if (isSpoofed || real.length === 0) {
-        if (!opening || !closing) return { start: null, end: null };
         const isMonotonic =
             runs.length === 1 || (closing.first >= opening.last && closing.last - opening.first <= duration + 3);
         const spanSec = isMonotonic
@@ -321,67 +449,31 @@ export function spoofedClockEdges(
     }
 
     const end = start + duration;
-    const leadHole = real[0]!.unixSeconds - start;
-    const tailHole = end - real.at(-1)!.unixSeconds;
-    const realSpan = real.at(-1)!.unixSeconds - real[0]!.unixSeconds;
     let maxInternalHole = 0;
+    let secondInternalHole = 0;
     for (let i = 1; i < real.length; i++) {
         const gap = real[i]!.unixSeconds - real[i - 1]!.unixSeconds;
-        if (gap > maxInternalHole) maxInternalHole = gap;
-    }
-    // Allow 1 s of boundary rounding: 1 Hz fixes at [0..29] span 29 s inside a 30 s hole.
-    let canStart =
-        !hasSpoofedClosingStamp &&
-        opening !== null &&
-        leadHole > MIN_REAL_HOLE_SEC &&
-        leadHole + 1 >= opening.last - opening.first;
-    let canEnd = closing !== null && tailHole > MIN_REAL_HOLE_SEC && tailHole + 1 >= closing.last - closing.first;
-    if (opening && closing) {
-        const totalSpoofSpan = closing.last - opening.first;
-        const monotonicSpan = runs.length === 1 || (closing.first >= opening.last && totalSpoofSpan <= duration + 3);
-        const fitsLead = leadHole > MIN_REAL_HOLE_SEC && leadHole + 1 >= totalSpoofSpan;
-        const fitsTail = tailHole > MIN_REAL_HOLE_SEC && tailHole + 1 >= totalSpoofSpan;
-        const fitsInternal = maxInternalHole > MIN_REAL_HOLE_SEC && maxInternalHole + 1 >= totalSpoofSpan;
-        const openingFitsInternal =
-            leadHole <= MIN_REAL_HOLE_SEC &&
-            maxInternalHole > MIN_REAL_HOLE_SEC &&
-            maxInternalHole + 1 >= opening.last - opening.first;
-        // Single run, or monotonic multi-run stretch that either cannot straddle
-        // realSpan or fits wholly inside a single hole (without an opposing
-        // opening/closing clock proof): disambiguate as one-sided so a dropout
-        // inside a tail stretch never stamps a fake clock onto the start edge.
-        const singleSided =
-            runs.length === 1 ||
-            (monotonicSpan &&
-                ((!openingFitsInternal && closing.first - opening.last < realSpan) ||
-                    (fitsLead && !hasSpoofedClosingStamp) ||
-                    (fitsTail && !hasSpoofedOpeningClue) ||
-                    fitsInternal));
-        if (singleSided) {
-            if (!fitsLead && !fitsTail) {
-                canStart = false;
-                canEnd = false;
-            } else if (fitsLead && !fitsTail && !fitsInternal) {
-                canStart = !hasSpoofedClosingStamp;
-                canEnd = false;
-            } else if (fitsTail && !fitsLead && !fitsInternal) {
-                canStart = false;
-                canEnd = true;
-            } else if (fitsLead && !hasSpoofedClosingStamp && hasSpoofedOpeningClue) {
-                canStart = true;
-                canEnd = false;
-            } else if (fitsTail && hasSpoofedClosingEdge) {
-                canStart = false;
-                canEnd = true;
-            } else {
-                // One-sided spoofed stretch fits more than one hole (both edges, or
-                // an edge and an internal gap) with no unambiguous edge clock clue.
-                canStart = false;
-                canEnd = false;
-            }
+        if (gap >= maxInternalHole) {
+            secondInternalHole = maxInternalHole;
+            maxInternalHole = gap;
+        } else if (gap > secondInternalHole) {
+            secondInternalHole = gap;
         }
     }
-    return { start: canStart && opening ? opening.first : null, end: canEnd && closing ? closing.last : null };
+    return resolveMixedClockEdges({
+        opening,
+        closing,
+        runCount: runs.length,
+        durationSec: duration,
+        leadHole: real[0]!.unixSeconds - start,
+        tailHole: end - real.at(-1)!.unixSeconds,
+        maxInternalHole,
+        secondInternalHole,
+        realSpan: real.at(-1)!.unixSeconds - real[0]!.unixSeconds,
+        hasSpoofedOpeningClue,
+        hasSpoofedClosingStamp,
+        hasSpoofedClosingEdge,
+    });
 }
 
 /**
@@ -463,14 +555,20 @@ function recoverSpoofedStartUtc(candidate: VideoCandidate): number | null {
     // Any spoofed run that does not belong to the opening spoof stretch came
     // from the tail (after real GPS recovered), so subtract its duration from
     // `leadSec`; silent gaps and brief dropouts inside the opening spoof stay.
-    let openingRun: SpoofRun | null = null;
-    let bestScore = Number.POSITIVE_INFINITY;
-    for (const run of runs) {
-        if (!matchesFilenameStart(run, naiveSec, candidate.cameraTzSec)) continue;
-        const score = openingRunDistance(run, naiveSec, candidate.cameraTzSec);
-        if (score < bestScore) {
-            bestScore = score;
-            openingRun = run;
+    const openingMatch = findUniqueOpeningRun(runs, naiveSec, candidate.cameraTzSec);
+    let openingRun = openingMatch.run;
+    if (openingMatch.ambiguous) {
+        // Monotonic runs inside the clip duration keep the earliest matching run;
+        // ambiguous timezone-grid jumps across wider gaps refuse recovery rather
+        // than guessing which run opened the file.
+        if (
+            runs.length > 0 &&
+            runs.at(-1)!.last - runs[0]!.first <= duration + 3 &&
+            matchesFilenameStart(runs[0]!, naiveSec, candidate.cameraTzSec)
+        ) {
+            openingRun = runs[0]!;
+        } else {
+            return null;
         }
     }
     const openingRuns = new Set<SpoofRun>();
@@ -553,6 +651,7 @@ export function markGpsSpoofCandidates(
     candidates: readonly VideoCandidate[],
     parseFilenameTime: (candidate: VideoCandidate) => Date | null,
 ): void {
+    stateVersion += 1;
     const current = repair;
     for (const candidate of candidates) {
         candidate.gpsSpoof = undefined;
@@ -584,6 +683,7 @@ export function placeGpsSpoofCandidates(
 ): void {
     const current = repair;
     if (!current) return;
+    stateVersion += 1;
     const byKey = new Map<string, VideoCandidate>();
     if (anchorPool !== candidates) {
         for (const candidate of anchorPool) {
@@ -616,4 +716,5 @@ export function placeGpsSpoofCandidates(
 
 export function _resetForTests(): void {
     repair = null;
+    stateVersion += 1;
 }

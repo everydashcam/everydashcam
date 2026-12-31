@@ -1148,6 +1148,43 @@ describe("planGpsSpoofRepair", () => {
         expect(plan.unplaced).toBe(1);
     });
 
+    it("does not treat a longer pool clip that swallows a short active chain as a return rival", async () => {
+        const tail = clip({ name: "A1.MP4", startUtc: at(0), durationSec: 100, seconds: realSeconds(at(0), 100) });
+        // Short 4 s spoofed clip chaining right after `tail` ([100..104]), returning to `head` at 109.
+        const shortChain = clip({
+            name: "S1.MP4",
+            startUtc: SPOOF_T0,
+            durationSec: 4,
+            seconds: spoofSeconds(SPOOF_T0, 4),
+        });
+        // Undecodable 10 s linked pool rival: placing it before `head` ([99..109]) would swallow `shortChain` [100..104].
+        const rival = clip({
+            name: "S2.MP4",
+            startUtc: SPOOF_T0 + 400,
+            durationSec: 10,
+            seconds: spoofSeconds(SPOOF_T0 + 400, 10),
+        });
+        const head = clip({
+            name: "B1.MP4",
+            startUtc: at(109),
+            durationSec: 60,
+            seconds: [...spoofSeconds(SPOOF_T0 + 410, 10), ...realSeconds(at(119), 50)],
+        });
+
+        const plan = await repair([tail, shortChain, rival, head], async (previous, next) => {
+            if (previous === rival) return null;
+            if (previous === tail && next === shortChain) return 0.98;
+            if (previous === shortChain && next === head) return 0.98;
+            return 0.5;
+        });
+
+        expect(plan.placements.has(vendorFileKey(shortChain))).toBe(true);
+        // `shortChain` closed the 5 s slack to `head` (capped at MAX_ESTIMATED_SEAM_SEC = 2 s)
+        // rather than getting blocked by `rival` and staying at `at(100)`.
+        expect(shortChain.startUtc).toBe(at(102));
+        expect(plan.placements.has(vendorFileKey(rival))).toBe(false);
+    });
+
     it("forgets every placement when the repair is off", async () => {
         const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
         const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });

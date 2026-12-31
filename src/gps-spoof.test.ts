@@ -135,9 +135,10 @@ describe("repair marks", () => {
 
     it("picks the opening spoofed run matching the filename clock when a backward jump adds a later run", () => {
         setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
-        // File starts with 25 s of spoofed GPS at SPOOF_T0, then 30 s of real GPS,
-        // then 5 s of spoofed GPS whose clock jumped backwards by an hour.
-        const recovered = clip({
+        // Calibrated camera (cameraTzSec = 0 via a normal clip): an exact 1-hour
+        // backward jump still unambiguously resolves the opening run.
+        const normal = clip({ name: "R1.MP4", startUtc: REAL_T0 - 60, seconds: realSeconds(REAL_T0 - 60) });
+        const calibratedJump = clip({
             name: "R2.MP4",
             startUtc: SPOOF_T0,
             seconds: [
@@ -146,9 +147,42 @@ describe("repair marks", () => {
                 ...spoofSeconds(SPOOF_T0 - 3600, 5),
             ],
         });
-        rederiveStartUtcForCandidates([recovered], () => new Date(SPOOF_T0 * 1000));
-        expect(recovered.startSource).toBe("gps");
-        expect(recovered.startUtc).toBe(REAL_T0);
+        rederiveStartUtcForCandidates([normal, calibratedJump], (c) =>
+            c === normal ? new Date((REAL_T0 - 60) * 1000) : new Date(SPOOF_T0 * 1000),
+        );
+        expect(calibratedJump.cameraTzSec).toBe(0);
+        expect(calibratedJump.startSource).toBe("gps");
+        expect(calibratedJump.startUtc).toBe(REAL_T0);
+
+        // Uncalibrated camera (cameraTzSec = null): a non-15-minute-grid backward
+        // jump resolves unambiguously, whereas an exact +1 h timezone-grid jump
+        // in UTC+3 refuses recovery rather than inverting opening and tail runs.
+        const uncalibratedNonGrid = clip({
+            name: "R2B.MP4",
+            startUtc: SPOOF_T0,
+            seconds: [
+                ...spoofSeconds(SPOOF_T0, 25),
+                ...realSeconds(REAL_T0 + 25, 30),
+                ...spoofSeconds(SPOOF_T0 - 3723, 5),
+            ],
+        });
+        const tzSec = 3 * 3600;
+        const ambiguousGridJump = clip({
+            name: "R2C.MP4",
+            startUtc: SPOOF_T0 + tzSec,
+            seconds: [
+                ...spoofSeconds(SPOOF_T0, 25),
+                ...realSeconds(REAL_T0 + 25, 30),
+                ...spoofSeconds(SPOOF_T0 + 3600, 5),
+            ],
+        });
+        rederiveStartUtcForCandidates([uncalibratedNonGrid], () => new Date(SPOOF_T0 * 1000));
+        rederiveStartUtcForCandidates([ambiguousGridJump], () => new Date((SPOOF_T0 + tzSec) * 1000));
+        expect(uncalibratedNonGrid.startUtc).toBe(REAL_T0);
+        expect(ambiguousGridJump.cameraTzSec).toBeNull();
+        expect(ambiguousGridJump.startUtc, "refuses to invert a +1 h UTC+3 jump when cameraTzSec is unknown").toBe(
+            REAL_T0 + 25,
+        );
     });
 
     it("picks the timezone-aligned opening run when cameraTzSec is unknown in a positive UTC offset", () => {
@@ -328,7 +362,7 @@ describe("repair marks", () => {
 
     it("resolves opening and closing edges cleanly across backward fake-clock jumps", () => {
         setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
-        // Mixed clip: 25 s opening spoof at SPOOF_T0, 30 s real GPS, 5 s tail spoof at SPOOF_T0 - 3600.
+        // Mixed clip (calibrated UTC camera): 25 s opening spoof at SPOOF_T0, 30 s real GPS, 5 s tail spoof at SPOOF_T0 - 3600.
         const mixedJump = clip({
             name: "MJ.MP4",
             startUtc: REAL_T0,
@@ -338,25 +372,45 @@ describe("repair marks", () => {
                 ...spoofSeconds(SPOOF_T0 - 3600, 5),
             ],
         });
-        // Fully spoofed clip with backward jump and spoofed opening filename.
+        mixedJump.cameraTzSec = 0;
+        // Fully spoofed clip (calibrated UTC camera) with backward jump and spoofed opening filename.
         const fullJump = clip({
             name: "FJ.MP4",
             startUtc: SPOOF_T0,
             seconds: [...spoofSeconds(SPOOF_T0, 30), ...spoofSeconds(SPOOF_T0 - 3600, 30)],
         });
+        fullJump.cameraTzSec = 0;
         // Fully spoofed clip with backward jump and NO filename clue: refuse swapped edges.
         const namelessJump = clip({
             name: "NJ.MP4",
             startUtc: SPOOF_T0,
             seconds: [...spoofSeconds(SPOOF_T0, 30), ...spoofSeconds(SPOOF_T0 - 3600, 30)],
         });
-        markGpsSpoofCandidates([mixedJump, fullJump, namelessJump], (c) =>
-            c === namelessJump ? null : new Date(SPOOF_T0 * 1000),
-        );
+        // Uncalibrated camera (cameraTzSec = null) in UTC+3 with a +1 h forward jump:
+        // both runs hit the 15-minute timezone grid, so edges must stay null rather than invert.
+        const tzSec = 3 * 3600;
+        const unknownTzForwardJump = clip({
+            name: "UFJ.MP4",
+            startUtc: SPOOF_T0,
+            seconds: [...spoofSeconds(SPOOF_T0, 30), ...spoofSeconds(SPOOF_T0 + 3600, 30)],
+        });
+        const knownTzForwardJump = clip({
+            name: "KFJ.MP4",
+            startUtc: SPOOF_T0,
+            seconds: [...spoofSeconds(SPOOF_T0, 30), ...spoofSeconds(SPOOF_T0 + 3600, 30)],
+        });
+        knownTzForwardJump.cameraTzSec = tzSec;
+        markGpsSpoofCandidates([mixedJump, fullJump, namelessJump, unknownTzForwardJump, knownTzForwardJump], (c) => {
+            if (c === namelessJump) return null;
+            if (c === unknownTzForwardJump || c === knownTzForwardJump) return new Date((SPOOF_T0 + tzSec) * 1000);
+            return new Date(SPOOF_T0 * 1000);
+        });
 
         expect(spoofedClockEdges(mixedJump, CUTOFF)).toEqual({ start: SPOOF_T0, end: SPOOF_T0 - 3596 });
         expect(spoofedClockEdges(fullJump, CUTOFF)).toEqual({ start: SPOOF_T0, end: SPOOF_T0 - 3571 });
         expect(spoofedClockEdges(namelessJump, CUTOFF)).toEqual({ start: null, end: null });
+        expect(spoofedClockEdges(unknownTzForwardJump, CUTOFF)).toEqual({ start: null, end: null });
+        expect(spoofedClockEdges(knownTzForwardJump, CUTOFF)).toEqual({ start: SPOOF_T0, end: SPOOF_T0 + 3629 });
 
         // Short backward jump inside durationSec: filename disambiguates opening vs closing.
         const shortBackJump = clip({
@@ -519,8 +573,35 @@ describe("repair marks", () => {
                 ...spoofSeconds(SPOOF_T0 + 226, 34),
             ],
         });
-        markGpsSpoofCandidates([internalPlusTail], (c) => new Date(c.startUtc * 1000));
+        // Symmetric mirror: opening spoof run + internal-hole spoof run on a clip with real end keeps the opening edge.
+        const leadPlusInternal = clip({
+            name: "2028_0309_120000_F.MP4",
+            startUtc: REAL_T0 + 420,
+            seconds: [
+                ...spoofSeconds(SPOOF_T0, 20),
+                ...realSeconds(REAL_T0 + 440, 10),
+                ...spoofSeconds(SPOOF_T0 + 30, 20),
+                ...realSeconds(REAL_T0 + 470, 10),
+            ],
+        });
+        // Two internal holes + silent lead (real filename, no spoofed opening clue): both runs could be internal.
+        const twoInternalHolesSilentLead = clip({
+            name: "2026_0915_100800_F.MP4",
+            startUtc: REAL_T0 + 480,
+            seconds: [
+                ...realSeconds(REAL_T0 + 500, 5),
+                ...spoofSeconds(SPOOF_T0, 9),
+                ...realSeconds(REAL_T0 + 515, 5),
+                ...spoofSeconds(SPOOF_T0 + 15, 9),
+                ...realSeconds(REAL_T0 + 530, 10),
+            ],
+        });
+        markGpsSpoofCandidates([internalPlusTail, leadPlusInternal, twoInternalHolesSilentLead], (c) =>
+            c === leadPlusInternal ? new Date(SPOOF_T0 * 1000) : new Date(c.startUtc * 1000),
+        );
         expect(spoofedClockEdges(internalPlusTail, CUTOFF)).toEqual({ start: null, end: SPOOF_T0 + 259 });
+        expect(spoofedClockEdges(leadPlusInternal, CUTOFF)).toEqual({ start: SPOOF_T0, end: null });
+        expect(spoofedClockEdges(twoInternalHolesSilentLead, CUTOFF)).toEqual({ start: null, end: null });
     });
 
     it("keeps spoofedStretches clamped inside the clip and tracks both positive and negative gpsOffsetSec", () => {

@@ -277,6 +277,24 @@ describe("tripGpsSpoofInfo", () => {
         ]);
     });
 
+    it("invalidates its cache when repair state or candidate spoof marks change in place", () => {
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: [] });
+        const [trip] = groupTrips([s1]);
+        expect(tripGpsSpoofInfo(trip!)).toBeNull();
+
+        // Mutate candidate spoof marks in place without replacing `trip` or `trip.records`.
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        markGpsSpoofCandidates([s1], reportedTime);
+        placeGpsSpoofCandidates([s1]);
+        expect(isTripClockSpoofed(trip!)).toBe(true);
+        expect(isTripFullySpoofed(trip!)).toBe(true);
+
+        // Clearing repair and marks in place clears the cached spoof view too.
+        setGpsSpoofRepair(null);
+        markGpsSpoofCandidates([s1], reportedTime);
+        expect(tripGpsSpoofInfo(trip!)).toBeNull();
+    });
+
     it("says nothing about a trip without spoofed recordings", () => {
         const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
         expect(tripGpsSpoofInfo(groupTrips([a1])[0]!)).toBeNull();

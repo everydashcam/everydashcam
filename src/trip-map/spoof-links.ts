@@ -6,7 +6,7 @@
 // parked, so a parking trip is one point on it.
 
 import { haversineMeters, unwrapLongitude } from "../coordinates.js";
-import { activeGpsSpoofRepair, type GpsSpoofRepair } from "../gps-spoof.js";
+import { activeGpsSpoofRepair, gpsSpoofStateVersion, type GpsSpoofRepair } from "../gps-spoof.js";
 import { isTripClockSpoofed, isTripFullySpoofed, tripGpsSpoofInfo } from "../gps-spoof-trip.js";
 import { isValidGpsFix } from "../parser.js";
 import type { GpsRecord } from "../parsers/types.js";
@@ -49,7 +49,7 @@ const EMPTY_LINKS: ReadonlyMap<Trip, TripSpoofLink> = new Map();
 
 const linksCache = new WeakMap<
     readonly Trip[],
-    { repair: GpsSpoofRepair; snapshot: CachedTripSnapshot[]; links: Map<Trip, TripSpoofLink> }
+    { repair: GpsSpoofRepair; stateVersion: number; snapshot: CachedTripSnapshot[]; links: Map<Trip, TripSpoofLink> }
 >();
 
 function matchesSnapshot(cached: readonly CachedTripSnapshot[], trips: readonly Trip[]): boolean {
@@ -75,8 +75,16 @@ function matchesSnapshot(cached: readonly CachedTripSnapshot[], trips: readonly 
 export function spoofLinks(trips: readonly Trip[]): ReadonlyMap<Trip, TripSpoofLink> {
     const repair = activeGpsSpoofRepair();
     if (!repair) return EMPTY_LINKS;
+    const stateVersion = gpsSpoofStateVersion();
     const cached = linksCache.get(trips);
-    if (cached && cached.repair === repair && matchesSnapshot(cached.snapshot, trips)) return cached.links;
+    if (
+        cached &&
+        cached.repair === repair &&
+        cached.stateVersion === stateVersion &&
+        matchesSnapshot(cached.snapshot, trips)
+    ) {
+        return cached.links;
+    }
     const links = new Map<Trip, TripSpoofLink>();
     if (trips.some((trip) => tripGpsSpoofInfo(trip))) {
         for (const group of tripsByCamera(trips)) {
@@ -98,7 +106,7 @@ export function spoofLinks(trips: readonly Trip[]): ReadonlyMap<Trip, TripSpoofL
         endUtc: trip.endUtc,
         gpsOffsetSec: trip.gpsOffsetSec ?? 0,
     }));
-    linksCache.set(trips, { repair, snapshot, links });
+    linksCache.set(trips, { repair, stateVersion, snapshot, links });
     return links;
 }
 
