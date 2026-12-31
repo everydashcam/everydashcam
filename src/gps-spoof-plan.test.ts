@@ -313,6 +313,121 @@ describe("planGpsSpoofRepair", () => {
         expect(Object.keys(trips[0]!.frames[1]!.channels).sort()).toEqual(["front", "rear"]);
     });
 
+    it("refuses an explicit clock tie when one rival cannot be decoded", async () => {
+        const DAY = 86_400;
+        const d1 = clip({
+            name: "D1.MP4",
+            startUtc: at(0),
+            seconds: [...realSeconds(at(0), 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+        });
+        const d2 = clip({
+            name: "D2.MP4",
+            startUtc: at(DAY),
+            seconds: [...realSeconds(at(DAY), 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+        });
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+
+        // D2 is undecodable (null); D1 must not win uncontested.
+        const plan = await repair([d1, d2, s1], async (previous) => (previous === d1 ? 0.96 : null));
+        expect(plan).toEqual({ placements: new Map(), unplaced: 1 });
+    });
+
+    it("does not let a later day's replayed fake clock cut off an earlier chain or delete its head", async () => {
+        const DAY = 86_400;
+        const a1 = clip({
+            name: "A1.MP4",
+            startUtc: at(0),
+            seconds: [...realSeconds(at(0), 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+        });
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        // Clock jumped on Day 1: S2 links to S1 by picture.
+        const s2 = clip({ name: "S2.MP4", startUtc: SPOOF_T0 - 3000, seconds: spoofSeconds(SPOOF_T0 - 3000) });
+        // Day 2 replays the exact same fake minutes and recovers in r2.
+        const sDay2 = clip({ name: "SD2.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        const rDay2 = clip({
+            name: "RD2.MP4",
+            startUtc: at(DAY + 60),
+            seconds: [...spoofSeconds(SPOOF_T0 + 60, 30), ...realSeconds(at(DAY + 90), 30)],
+        });
+
+        const order1 = [a1, s1, s2];
+        const order2 = [sDay2, rDay2];
+        const follows = (order: readonly VideoCandidate[], previous: VideoCandidate, next: VideoCandidate) => {
+            const index = order.indexOf(previous);
+            return index >= 0 && order[index + 1] === next;
+        };
+        const plan = await repair([a1, s1, s2, sDay2, rDay2], async (previous, next) =>
+            follows(order1, previous, next) || follows(order2, previous, next) ? 0.97 : 0.55,
+        );
+
+        expect(plan.unplaced).toBe(0);
+        expect([s1.startUtc, s2.startUtc]).toEqual([at(60), at(120)]);
+        expect(sDay2.startUtc).toBe(at(DAY));
+    });
+
+    it("does not let a chain's own anchor tail compete against its already-chained clip", async () => {
+        const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        const s2 = clip({ name: "S2.MP4", startUtc: SPOOF_T0 - 3000, seconds: spoofSeconds(SPOOF_T0 - 3000) });
+
+        // Uniform road / traffic light: A1 clearly picks S1 first (0.99 vs 0.92),
+        // then on S2, A1 looks within 0.03 of S1 (0.92 vs 0.95) and must not rival it.
+        const plan = await repair([a1, s1, s2], async (previous, next) => {
+            if (previous === a1 && next === s1) return 0.99;
+            if (previous === s1 && next === s2) return 0.95;
+            if (previous === a1 && next === s2) return 0.92;
+            return 0.5;
+        });
+
+        expect(plan.unplaced).toBe(0);
+        expect([s1.startUtc, s2.startUtc]).toEqual([at(60), at(120)]);
+    });
+
+    it("refuses to guess a rear camera's day when two placed front clips share the same fake time", async () => {
+        const DAY = 86_400;
+        const d1 = clip({ name: "D1F.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
+        const d2 = clip({ name: "D2F.MP4", startUtc: at(DAY), seconds: realSeconds(at(DAY)) });
+        const s1 = clip({ name: "S1F.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        const s2 = clip({ name: "S2F.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        const rear = clip({ name: "S2R.MP4", startUtc: SPOOF_T0, seconds: [], channel: "rear" });
+
+        const plan = await repair([d1, d2, s1, s2, rear], async (previous, next) => {
+            if (previous === d1 && next === s1) return 0.97;
+            if (previous === d2 && next === s2) return 0.97;
+            return 0.55;
+        });
+
+        expect(s1.startUtc).toBe(at(60));
+        expect(s2.startUtc).toBe(at(DAY + 60));
+        expect(rear.startUtc, "ambiguous rear clip stays unplaced").toBe(SPOOF_T0);
+        expect(plan.unplaced).toBe(1);
+    });
+
+    it("moves a GPS-less rear clip alongside its recovered spoofed-name front twin", async () => {
+        const fakeStart = SPOOF_T0 + 25;
+        const front = clip({
+            name: "RF.MP4",
+            startUtc: at(0),
+            seconds: [...spoofSeconds(fakeStart, 30), ...realSeconds(at(30), 30)],
+        });
+        const rear = clip({ name: "RR.MP4", startUtc: fakeStart + 1, seconds: [], channel: "rear" });
+        const names = new Map([
+            [front.file, fakeStart],
+            [rear.file, fakeStart + 1],
+        ]);
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        markGpsSpoofCandidates([front, rear], (candidate) => new Date(names.get(candidate.file)! * 1000));
+        placeGpsSpoofCandidates([front, rear]);
+        const plan = await planGpsSpoofRepair([front, rear], { cutoffUnix: CUTOFF, continuity: async () => null });
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: plan.placements });
+        markGpsSpoofCandidates([front, rear], (candidate) => new Date(names.get(candidate.file)! * 1000));
+        placeGpsSpoofCandidates([front, rear]);
+
+        expect(plan.unplaced).toBe(0);
+        expect(rear.startUtc).toBe(at(1));
+        expect(groupTrips([front, rear])).toHaveLength(1);
+    });
+
     it("forgets every placement when the repair is off", async () => {
         const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
         const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });

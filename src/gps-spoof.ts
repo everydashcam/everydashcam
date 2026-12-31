@@ -53,9 +53,11 @@ export interface GpsSpoofMark {
     reportedStartUtc: number;
     /** True when startUtc is an estimate from a SpoofPlacement. */
     isEstimated: boolean;
-    /** True when the file name is spoofed: the camera's clock was already fake
-     *  when the recording began. */
-    hasSpoofedName: boolean;
+    /** Naive unix seconds of a spoofed filename clock, or null when the
+     *  filename is missing or carries a real date. Preserved even when real
+     *  GPS recovers startUtc so simultaneous GPS-less cameras can still snap
+     *  to this recording. */
+    spoofedNameNaiveSec: number | null;
 }
 
 export interface GpsSpoofRepair {
@@ -89,6 +91,37 @@ export function isSpoofedRecord(record: GpsRecord, cutoffUnix: number): boolean 
 }
 
 /**
+ * Highest clock reading on the recording, in comparable UTC seconds (local-time
+ * file names and container stamps subtract a day of timezone slack). Comparing
+ * this value against a cutoff decides whether any clock is spoofed, and lets
+ * the UI cache detection cleanly even as the live cutoff advances each second.
+ */
+export function maxRecordedClockUnix(
+    candidate: Pick<VideoCandidate, "records" | "createdUtc">,
+    filenameTime: Date | null,
+): number {
+    let max = Number.NEGATIVE_INFINITY;
+    for (const record of candidate.records) {
+        if (
+            !record.externalTrack &&
+            !record.timeUnsynced &&
+            Number.isFinite(record.unixSeconds) &&
+            record.unixSeconds > max
+        ) {
+            max = record.unixSeconds;
+        }
+    }
+    for (const localTime of [filenameTime, candidate.createdUtc]) {
+        const ms = localTime?.getTime();
+        if (ms !== undefined && Number.isFinite(ms)) {
+            const normalized = ms / 1000 - DAY_SEC;
+            if (normalized > max) max = normalized;
+        }
+    }
+    return max;
+}
+
+/**
  * Whether any clock of the recording is spoofed: a GPS record, the file name
  * or the container stamp. The file name is the camera's local time and the
  * container stamp may be too, so they get a day of slack; the margin dwarfs
@@ -99,8 +132,7 @@ export function hasSpoofedClock(
     filenameTime: Date | null,
     cutoffUnix: number,
 ): boolean {
-    if (candidate.records.some((record) => isSpoofedRecord(record, cutoffUnix))) return true;
-    return isSpoofedLocalTime(filenameTime, cutoffUnix) || isSpoofedLocalTime(candidate.createdUtc, cutoffUnix);
+    return maxRecordedClockUnix(candidate, filenameTime) > cutoffUnix;
 }
 
 function isSpoofedLocalTime(time: Date | null, cutoffUnix: number): boolean {
@@ -165,7 +197,7 @@ export function spoofedClockEdges(
     let canStart = leadHole > MIN_REAL_HOLE_SEC && leadHole + 1 >= firstRunDur;
     let canEnd = tailHole > MIN_REAL_HOLE_SEC && tailHole + 1 >= lastRunDur;
     if (runs.length === 1 && canStart && canEnd) {
-        if (candidate.gpsSpoof?.hasSpoofedName) {
+        if (candidate.gpsSpoof?.spoofedNameNaiveSec !== null && candidate.gpsSpoof?.spoofedNameNaiveSec !== undefined) {
             canEnd = false;
         } else if (isSpoofedLocalTime(candidate.createdUtc, cutoffUnix)) {
             canStart = false;
@@ -213,13 +245,14 @@ export function spoofedStretches(
 }
 
 /**
- * Start of a recording whose clocks all lied until its receiver recovered. Its
- * only anchor is then the first real fix, which came after the spoofed or lost
- * stretch the file opens with; null when that does not apply.
+ * Start of a recording whose file clocks all lied until its receiver recovered.
+ * Its only anchor is then the first real fix, which came after the spoofed or
+ * lost stretch the file opens with; null when that does not apply.
  */
 export function recoverSpoofedStartUtc(candidate: VideoCandidate): number | null {
     const mark = candidate.gpsSpoof;
-    if (!mark?.hasSpoofedName || candidate.startSource !== "gps") return null;
+    if (!mark || candidate.startSource !== "gps") return null;
+    if (mark.spoofedNameNaiveSec === null && !isSpoofedLocalTime(candidate.createdUtc, mark.cutoffUnix)) return null;
     const synced = syncedOwnRecords(candidate);
     const spoofed = synced.filter((record) => isSpoofedRecord(record, mark.cutoffUnix));
     const real = synced.filter((record) => !isSpoofedRecord(record, mark.cutoffUnix));
@@ -237,33 +270,13 @@ export function recoverSpoofedStartUtc(candidate: VideoCandidate): number | null
 }
 
 /**
- * Container stamp safe for camera timezone calibration. Unlike usableCreatedUtc,
- * a spoofed container stamp is never usable as calibration evidence against
- * real GPS, even when the filename is also spoofed.
+ * Container stamp when it is not spoofed under the active repair; null once
+ * the repair marks it as a future fake stamp.
  */
-export function calibrationCreatedUtc(candidate: Pick<VideoCandidate, "createdUtc" | "gpsSpoof">): Date | null {
+export function realCreatedUtc(candidate: Pick<VideoCandidate, "createdUtc" | "gpsSpoof">): Date | null {
     const mark = candidate.gpsSpoof;
     if (!mark || !candidate.createdUtc) return candidate.createdUtc;
     return isSpoofedLocalTime(candidate.createdUtc, mark.cutoffUnix) ? null : candidate.createdUtc;
-}
-
-/**
- * The container stamp a clock pass may use. Some cameras name a file before
- * the fake time reaches their clock and stamp the container after: the name
- * then still holds the real start, and the spoofed stamp must not override
- * it. With a spoofed or missing name the stamp stays, so the recording keeps
- * its fake clock and goes to the planner.
- */
-export function usableCreatedUtc(
-    candidate: Pick<VideoCandidate, "createdUtc" | "gpsSpoof">,
-    filenameTime: Date | null,
-): Date | null {
-    const mark = candidate.gpsSpoof;
-    if (!mark || !candidate.createdUtc || !filenameTime) return candidate.createdUtc;
-    const localCutoffMs = (mark.cutoffUnix + DAY_SEC) * 1000;
-    return candidate.createdUtc.getTime() > localCutoffMs && filenameTime.getTime() <= localCutoffMs
-        ? null
-        : candidate.createdUtc;
 }
 
 /** Records that still count as GPS for a recording the repair marked. */
@@ -293,7 +306,7 @@ export function markGpsSpoofCandidates(
             cutoffUnix,
             reportedStartUtc: candidate.startUtc,
             isEstimated: false,
-            hasSpoofedName: isSpoofedLocalTime(filenameTime, cutoffUnix),
+            spoofedNameNaiveSec: isSpoofedLocalTime(filenameTime, cutoffUnix) ? filenameTime!.getTime() / 1000 : null,
         };
     }
 }

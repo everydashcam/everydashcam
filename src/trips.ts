@@ -31,12 +31,12 @@ import {
 } from "./parsers/filename/index.js";
 import { analyzeStaleGpsCandidates, type StaleGpsFix, usableCandidateRecords } from "./stale-gps.js";
 import {
-    calibrationCreatedUtc,
     type GpsSpoofMark,
     markGpsSpoofCandidates,
     placeGpsSpoofCandidates,
+    realCreatedUtc,
     recoverSpoofedStartUtc,
-    usableCreatedUtc,
+    withoutSpoofedRecords,
 } from "./gps-spoof.js";
 import { estimateTriggerNamedStartOffsets } from "./trigger-named-start.js";
 import { normalizeTripTrackSegments, type TripGpsSource } from "./trip-track-segments.js";
@@ -3325,7 +3325,7 @@ function applyGpsDateSlipCorrections(
     >();
     for (const candidate of candidates) {
         if (candidate.embeddedStartUtcHint !== null) continue;
-        const records = candidate.records
+        const records = withoutSpoofedRecords(candidate)
             .filter((record) => !record.externalTrack && !record.timeAssociation && !record.timeUnsynced)
             .sort((a, b) => dateSlipRawUnix(a) - dateSlipRawUnix(b));
         const nameTime = parseFilenameLocalTime(candidate);
@@ -3440,16 +3440,18 @@ export function rederiveStartUtcForCandidates(
         return parsed;
     };
     // Before any clock estimate: a clip whose GPS date slipped would otherwise
-    // calibrate a zone a day away from its siblings. Spoofed fixes must not
-    // reach that or any estimate below (see usableCandidateRecords).
+    // calibrate a zone a day away from its siblings. Spoofed fixes and clocks
+    // must not feed date-slip, stale-GPS, timezone, or cadence estimators.
     markGpsSpoofCandidates(candidates, memoizedNameTime);
-    // Spoofed filenames must not feed fleet timezone or offset calibration
-    // when a recovery clip also carries real GPS fixes.
     const spoofedNameFiles = new Set<File>();
     for (const candidate of candidates) {
-        if (candidate.gpsSpoof?.hasSpoofedName) spoofedNameFiles.add(candidate.file);
+        if (candidate.gpsSpoof?.spoofedNameNaiveSec !== null && candidate.gpsSpoof?.spoofedNameNaiveSec !== undefined) {
+            spoofedNameFiles.add(candidate.file);
+        }
     }
-    applyGpsDateSlipCorrections(candidates, memoizedNameTime);
+    const realNameTime = (file: VendorFile): Date | null =>
+        spoofedNameFiles.has(file.file) ? null : memoizedNameTime(file);
+    applyGpsDateSlipCorrections(candidates, realNameTime);
     // Every estimate below reads the filename time as the clip's first frame.
     // A trigger-named clip with trustworthy card mtimes gets its measured start
     // instead, so GPS offsets, zone estimates and GPS-less fallbacks agree.
@@ -3461,10 +3463,10 @@ export function rederiveStartUtcForCandidates(
             ? new Date(nameTime.getTime() + offsetSec * 1000)
             : nameTime;
     };
-    const calibrationFilenameTime = (file: VendorFile): Date | null =>
+    const realFilenameTime = (file: VendorFile): Date | null =>
         spoofedNameFiles.has(file.file) ? null : memoizedFilenameTime(file);
 
-    const staleAnalysis = analyzeStaleGpsCandidates(candidates, memoizedFilenameTime);
+    const staleAnalysis = analyzeStaleGpsCandidates(candidates, realFilenameTime);
     for (const candidate of candidates) {
         candidate.hasStaleGps = staleAnalysis.stale.has(candidate);
         candidate.staleLeadingFix = staleAnalysis.staleLeadingFix.get(candidate);
@@ -3485,19 +3487,19 @@ export function rederiveStartUtcForCandidates(
         const firstSynced = firstSyncedRecord(usableCandidateRecords(c));
         if (!firstSynced) continue;
         seen.add(c.file);
-        const calibCreated = calibrationCreatedUtc(c);
+        const created = realCreatedUtc(c);
         tzSamples.push({
             file: { file: c.file, relativePath: c.relativePath },
             fingerprint: candidateGroupingKey(c),
             firstGpsUnix: firstSynced.unixSeconds,
-            mvhdNaiveUnix: calibCreated !== null ? calibCreated.getTime() / 1000 : null,
+            mvhdNaiveUnix: created !== null ? created.getTime() / 1000 : null,
             durationSec: c.durationSec,
             lastGpsUnix: lastSyncedRecord(usableCandidateRecords(c))!.unixSeconds,
             isTimelapse: c.isTimelapse,
         });
     }
-    const tzByFingerprint = estimateTzByFingerprint(tzSamples, calibrationFilenameTime);
-    const preciseOffsetRuns = estimatePreciseClockOffsetByFingerprint(tzSamples, calibrationFilenameTime);
+    const tzByFingerprint = estimateTzByFingerprint(tzSamples, realFilenameTime);
+    const preciseOffsetRuns = estimatePreciseClockOffsetByFingerprint(tzSamples, realFilenameTime);
 
     // Wall spans first, over the WHOLE set: deriveStartUtc validates GPS
     // windows against them (a time-lapse clip's GPS covers the wall span, not
@@ -3505,7 +3507,7 @@ export function rederiveStartUtcForCandidates(
     // neighbors before any single clip can be judged.
     for (const c of candidates) {
         const vendorFile = { file: c.file, relativePath: c.relativePath };
-        const filenameLocal = memoizedFilenameTime(vendorFile);
+        const filenameLocal = realFilenameTime(vendorFile);
         const canInferTimelapse = canInferTimelapseFromClock(vendorFile);
         c.wallDurationSec = deriveWallDurationSec({
             // Explicit markers stay authoritative. Ambiguous filename families
@@ -3513,7 +3515,7 @@ export function rederiveStartUtcForCandidates(
             // real wall span survives its plausibility checks.
             isTimelapse: c.isTimelapse || canInferTimelapse,
             durationSec: c.durationSec,
-            createdUtc: usableCreatedUtc(c, filenameLocal),
+            createdUtc: realCreatedUtc(c),
             records: usableCandidateRecords(c),
             filenameNaiveSec: filenameLocal !== null ? filenameLocal.getTime() / 1000 : null,
         });
@@ -3528,7 +3530,7 @@ export function rederiveStartUtcForCandidates(
             if (c.recordingMode === null || c.recordingMode === "normal") c.recordingMode = "parking";
         }
     }
-    applyTimelapseCadenceWallSpans(candidates, memoizedFilenameTime);
+    applyTimelapseCadenceWallSpans(candidates, realFilenameTime);
 
     // Per-fingerprint tally of clips whose mvhd could not be reconciled with
     // their own GPS window (see the tripwire log after the loop).
@@ -3541,19 +3543,29 @@ export function rederiveStartUtcForCandidates(
         const hasExplicitClock = timezoneOverride !== null && memoizedFilenameTime(vendorFile) !== null;
         if (c.hasStaleGps && !hasExplicitClock) continue;
         const scope = candidateGroupingKey(c);
+        const usable = usableCandidateRecords(c);
+        const first = firstSyncedRecord(usable);
+        const realCreated = realCreatedUtc(c);
+        const realName = realFilenameTime(vendorFile);
+        // Keep spoofed clocks only when the clip has no real clock at all, so
+        // it retains its fake startUtc for the planner; any real GPS, filename
+        // or container clock hides spoofed stamps so snapTz cannot mis-anchor.
+        const keepSpoofedClock =
+            c.gpsSpoof !== undefined && first === null && realName === null && realCreated === null;
+        const anchorFilenameTime = keepSpoofedClock ? memoizedFilenameTime : realFilenameTime;
         const derived = deriveStartUtc({
             file: vendorFile,
             fingerprint: c.fingerprint,
-            createdUtc: usableCreatedUtc(c, memoizedFilenameTime(vendorFile)),
+            createdUtc: keepSpoofedClock ? c.createdUtc : realCreated,
             durationSec: c.durationSec,
-            records: usableCandidateRecords(c),
+            records: usable,
             fingerprintTz: tzByFingerprint.get(scope) ?? null,
-            parseFilenameLocalTime: memoizedFilenameTime,
+            parseFilenameLocalTime: anchorFilenameTime,
             preciseFilenameOffsetSec: resolvePreciseClockOffsetForFile(
                 preciseOffsetRuns,
                 scope,
                 vendorFile,
-                memoizedFilenameTime,
+                anchorFilenameTime,
             ),
             embeddedStartUtcHint: c.embeddedStartUtcHint,
             isTimelapse: c.isTimelapse,
@@ -3561,22 +3573,19 @@ export function rederiveStartUtcForCandidates(
             cameraTimezoneOverrideSec: timezoneOverride,
         });
         anchors.set(c, derived);
-        const usable = usableCandidateRecords(c);
-        const first = firstSyncedRecord(usable);
         const last = lastSyncedRecord(usable);
-        const name = calibrationFilenameTime(vendorFile);
         if (
             // User preferences are not independent UTC evidence for automatic
             // recovery of another recording's clock.
             timezoneOverride === null &&
             !c.hasStaleGps &&
-            name &&
+            realName &&
             first &&
             last &&
             last.unixSeconds > first.unixSeconds &&
             (derived.source === "mp4" || derived.source === "name")
         ) {
-            const key = JSON.stringify([scope, name.getTime()]);
+            const key = JSON.stringify([scope, realName.getTime()]);
             // Simultaneous channels corroborate one recording, not several.
             if (!recoverySamples.has(key) || c.channel === "front")
                 recoverySamples.set(key, {
@@ -3589,10 +3598,7 @@ export function rederiveStartUtcForCandidates(
                 });
         }
     }
-    const recoveryRuns = estimatePreciseClockOffsetByFingerprint(
-        [...recoverySamples.values()],
-        calibrationFilenameTime,
-    );
+    const recoveryRuns = estimatePreciseClockOffsetByFingerprint([...recoverySamples.values()], realFilenameTime);
     for (const [scope, runs] of recoveryRuns) {
         recoveryRuns.set(
             scope,

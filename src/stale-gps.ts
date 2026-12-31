@@ -196,7 +196,7 @@ export function analyzeStaleGpsCandidates(
             candidate.durationSec <= 0
         )
             continue;
-        const summary = summarizeEmbeddedGps(candidate.records);
+        const summary = summarizeEmbeddedGps(withoutSpoofedRecords(candidate));
         if (summary.constantFix === null && !summary.advancing) continue;
         const nameMs = parseFilenameTime(candidate)?.getTime();
         if (nameMs === undefined || !Number.isFinite(nameMs)) continue;

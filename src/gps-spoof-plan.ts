@@ -144,8 +144,10 @@ async function scoreAll(
 }
 
 /** The one option the picture clearly prefers: it looks like the same stream
- *  and beats the runner-up. */
-function clearWinner(scored: readonly Scored[]): Unit | null {
+ *  and beats the runner-up. When breaking a tie among explicit clock/sequence
+ *  rivals, every rival must be readable so an undecodable clip cannot forfeit. */
+function clearWinner(scored: readonly Scored[], requireAllReadable = false): Unit | null {
+    if (requireAllReadable && scored.some((entry) => entry.score === null)) return null;
     const readable = scored
         .filter((entry): entry is { unit: Unit; score: number } => entry.score !== null)
         .sort((a, b) => b.score - a.score);
@@ -221,16 +223,18 @@ export async function planGpsSpoofRepair(
         const taken = normals.map((unit) => ({ from: unit.start, to: end(unit) }));
         const hasRoom = (from: number, duration: number, toleranceSec = REAL_SEAM_TOLERANCE_SEC) =>
             !taken.some((slot) => Math.min(slot.to, from + duration) - Math.max(slot.from, from) > toleranceSec);
+        const hasClearPath = (from: number, to: number, toleranceSec: number) =>
+            !taken.some((slot) => slot.to > from + toleranceSec && slot.from < to - toleranceSec);
         const place = (unit: Unit, anchor: Unit, edge: "start" | "end", offsetSec: number) => {
             placed.set(unit, { anchor, edge, offsetSec });
             const from = (edge === "end" ? end(anchor) : anchor.start) + offsetSec;
             taken.push({ from, to: from + unit.duration });
         };
         /** Whether `unit` continues `previous` rather than another recording it could follow. */
-        const isBestPrevious = async (previous: Unit, unit: Unit): Promise<boolean> => {
+        const isBestPrevious = async (previous: Unit, unit: Unit, chainTail: Unit): Promise<boolean> => {
             const isLinked = continuesStream(previous, unit);
             const rivals = [
-                ...tails.filter((other) => hasRoom(end(other), unit.duration)),
+                ...tails.filter((other) => other !== chainTail && hasRoom(end(other), unit.duration)),
                 ...[...pool].filter((other) => other !== unit),
             ].filter((other) => other !== previous && (!isLinked || continuesStream(other, unit)));
             if (rivals.length === 0) return true;
@@ -239,13 +243,15 @@ export async function planGpsSpoofRepair(
                 (other) => continuity(other.candidate, unit.candidate),
                 signal,
             );
-            return clearWinner(scored) === previous;
+            return clearWinner(scored, isLinked) === previous;
         };
         /** Whether `unit` leads into `next` rather than another recording it could precede. */
-        const isBestNext = async (unit: Unit, next: Unit): Promise<boolean> => {
+        const isBestNext = async (unit: Unit, next: Unit, chainHead: Unit): Promise<boolean> => {
             const isLinked = continuesStream(unit, next);
             const rivals = [
-                ...[...heads].filter((other) => hasRoom(other.start - unit.duration, unit.duration)),
+                ...[...heads].filter(
+                    (other) => other !== chainHead && hasRoom(other.start - unit.duration, unit.duration),
+                ),
                 ...[...pool].filter((other) => other !== unit),
             ].filter((other) => other !== next && (!isLinked || continuesStream(unit, other)));
             if (rivals.length === 0) return true;
@@ -254,7 +260,7 @@ export async function planGpsSpoofRepair(
                 (other) => continuity(unit.candidate, other.candidate),
                 signal,
             );
-            return clearWinner(scored) === next;
+            return clearWinner(scored, isLinked) === next;
         };
 
         // Forward from every stretch end: spoofing in the middle or at the end.
@@ -271,33 +277,36 @@ export async function planGpsSpoofRepair(
                 const isChained = chain.length > 0;
                 const seamTolerance = REAL_SEAM_TOLERANCE_SEC + chain.length * REAL_SEAM_TOLERANCE_PER_FILE_SEC;
                 const returning = isChained
-                    ? [...heads].filter((head) => head.start >= realEnd - seamTolerance && head !== tail)
+                    ? [...heads].filter(
+                          (head) =>
+                              head !== tail &&
+                              head.start >= realEnd - seamTolerance &&
+                              head.start <= realEnd + MAX_PICTURE_RETURN_SEC &&
+                              hasClearPath(realEnd, head.start, seamTolerance),
+                      )
                     : [];
                 const from = current;
                 const fitting = [...pool].filter(
                     (unit) => !rejected.has(unit) && hasRoom(realEnd, unit.duration, seamTolerance),
                 );
+                const maxClockReturn = realEnd + seamTolerance + chain.length * MAX_ESTIMATED_SEAM_SEC;
                 const byClock = [
                     ...fitting.filter((unit) => continuesStream(from, unit)),
                     ...returning.filter(
-                        (head) => continuesStream(from, head) || Math.abs(head.start - realEnd) <= seamTolerance,
+                        (head) =>
+                            head.start <= maxClockReturn &&
+                            (continuesStream(from, head) || Math.abs(head.start - realEnd) <= seamTolerance),
                     ),
                 ];
                 let next: Unit | null = byClock.length === 1 ? byClock[0]! : null;
                 if (!next) {
-                    const choices =
-                        byClock.length > 1
-                            ? byClock
-                            : [
-                                  ...fitting,
-                                  ...returning.filter((head) => head.start <= realEnd + MAX_PICTURE_RETURN_SEC),
-                              ];
+                    const choices = byClock.length > 1 ? byClock : [...fitting, ...returning];
                     const scored = await scoreAll(
                         choices,
                         (unit) => continuity(from.candidate, unit.candidate),
                         signal,
                     );
-                    next = clearWinner(scored);
+                    next = clearWinner(scored, byClock.length > 1);
                 }
                 if (!next) break;
                 if (!next.isSpoofed) {
@@ -305,7 +314,7 @@ export async function planGpsSpoofRepair(
                     if (isChained) returnHead = next;
                     break;
                 }
-                if (!(await isBestPrevious(from, next))) {
+                if (!(await isBestPrevious(from, next, tail))) {
                     rejected.add(next);
                     continue;
                 }
@@ -352,10 +361,10 @@ export async function planGpsSpoofRepair(
                         (unit) => continuity(unit.candidate, following.candidate),
                         signal,
                     );
-                    previous = clearWinner(scored);
+                    previous = clearWinner(scored, byClock.length > 1);
                 }
                 if (!previous) break;
-                if (!(await isBestNext(previous, following))) {
+                if (!(await isBestNext(previous, following, head))) {
                     rejected.add(previous);
                     continue;
                 }
@@ -375,31 +384,92 @@ export async function planGpsSpoofRepair(
         for (const [unit, { anchor, edge, offsetSec }] of placed) {
             placements.set(unit.key, { anchorKey: anchor.key, anchorEdge: edge, offsetSec });
         }
-        unplaced += pool.size;
 
-        // Other cameras and event copies follow the stream file they overlap.
-        const placedUnits = [...placed.keys()];
+        // Other cameras and event copies follow the stream recording they were
+        // recorded alongside — both placed spoofed clips and spoofed-name clips
+        // whose real GPS recovered their own start.
+        interface SiblingOwner {
+            candidate: VideoCandidate;
+            duration: number;
+            isPlacedSpoofed: boolean;
+            fakeStart: number;
+            fakeNameSec: number | null;
+            anchorKey: string;
+            anchorEdge: "start" | "end";
+            offsetSec: number;
+        }
+        const owners: SiblingOwner[] = [
+            ...[...placed].map(([unit, { anchor, edge, offsetSec }]) => ({
+                candidate: unit.candidate,
+                duration: unit.duration,
+                isPlacedSpoofed: true,
+                fakeStart: unit.start,
+                fakeNameSec: unit.candidate.gpsSpoof?.spoofedNameNaiveSec ?? null,
+                anchorKey: anchor.key,
+                anchorEdge: edge,
+                offsetSec,
+            })),
+            ...group.flatMap((candidate) => {
+                if (!isStreamRecording(candidate) || reportedStart(candidate) > cutoffUnix) return [];
+                const fakeNameSec = candidate.gpsSpoof?.spoofedNameNaiveSec;
+                return fakeNameSec != null
+                    ? [
+                          {
+                              candidate,
+                              duration: wallDuration(candidate),
+                              isPlacedSpoofed: false,
+                              fakeStart: fakeNameSec,
+                              fakeNameSec,
+                              anchorKey: vendorFileKey(candidate),
+                              anchorEdge: "start" as const,
+                              offsetSec: 0,
+                          },
+                      ]
+                    : [];
+            }),
+        ];
         for (const candidate of spoofed) {
             const key = vendorFileKey(candidate);
-            if (placements.has(key) || units.some((unit) => unit.candidate === candidate && unit.isSpoofed)) continue;
+            if (placements.has(key)) continue;
+            const candidateChannel = candidate.channel ?? "front";
+            const isPrimaryStream = candidateChannel === channel && isStreamRecording(candidate);
             const start = reportedStart(candidate);
-            const near = placedUnits.filter((unit) => Math.abs(unit.start - start) <= SIBLING_SNAP_SEC);
-            const owners =
-                near.length > 0
-                    ? near.sort((a, b) => Math.abs(a.start - start) - Math.abs(b.start - start)).slice(0, 1)
-                    : placedUnits.filter((unit) => start >= unit.start && start < unit.start + unit.duration);
-            const owner = owners.length === 1 ? owners[0]! : null;
-            const ownerPlace = owner ? placed.get(owner) : undefined;
-            if (!owner || !ownerPlace) {
-                unplaced++;
-                continue;
+            const candidateNameSec = candidate.gpsSpoof?.spoofedNameNaiveSec ?? null;
+            const deltaOf = (owner: SiblingOwner): number | null => {
+                if (owner.candidate === candidate) return null;
+                // A primary-channel stream clip only snaps to a recovered twin on another camera.
+                if (isPrimaryStream && (owner.candidate.channel ?? "front") === candidateChannel) return null;
+                if (candidateNameSec !== null && owner.fakeNameSec !== null)
+                    return candidateNameSec - owner.fakeNameSec;
+                if (!owner.isPlacedSpoofed) return null;
+                return start - owner.fakeStart;
+            };
+            const near = owners.filter((owner) => {
+                const delta = deltaOf(owner);
+                return delta !== null && Math.abs(delta) <= SIBLING_SNAP_SEC;
+            });
+            let matched = near;
+            if (matched.length > 1 && candidate.sequence !== null) {
+                const bySeq = matched.filter((owner) => owner.candidate.sequence === candidate.sequence);
+                if (bySeq.length > 0) matched = bySeq;
             }
+            if (matched.length === 0) {
+                matched = owners.filter((owner) => {
+                    const delta = deltaOf(owner);
+                    return delta !== null && delta >= 0 && delta < owner.duration;
+                });
+            }
+            // Refuse cross-day ties rather than picking an arbitrary owner.
+            const owner = matched.length === 1 ? matched[0]! : null;
+            const delta = owner ? deltaOf(owner) : null;
+            if (!owner || delta === null) continue;
             placements.set(key, {
-                anchorKey: ownerPlace.anchor.key,
-                anchorEdge: ownerPlace.edge,
-                offsetSec: ownerPlace.offsetSec + (start - owner.start),
+                anchorKey: owner.anchorKey,
+                anchorEdge: owner.anchorEdge,
+                offsetSec: owner.offsetSec + delta,
             });
         }
+        unplaced += spoofed.filter((candidate) => !placements.has(vendorFileKey(candidate))).length;
     }
     return { placements, unplaced };
 }

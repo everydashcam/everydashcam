@@ -97,18 +97,78 @@ describe("repair marks", () => {
         expect(late.gpsSpoof?.isEstimated).toBe(false);
     });
 
-    it("starts a recording with only fake clocks before the fix that recovered it", () => {
+    it.each([0, 25, 317])(
+        "starts a recording with only fake clocks before the fix that recovered it (skew +%is)",
+        (skewSec) => {
+            setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+            const fakeStart = SPOOF_T0 + skewSec;
+            const recovered = clip({
+                name: "R.MP4",
+                startUtc: fakeStart,
+                seconds: [...spoofSeconds(fakeStart, 30), ...realSeconds(REAL_T0 + 30, 30)],
+            });
+            recovered.createdUtc = new Date((fakeStart + 60) * 1000);
+            for (const label of ["first pass", "repeated pass"]) {
+                rederiveStartUtcForCandidates([recovered], () => new Date(fakeStart * 1000));
+                expect(recovered.startSource, label).toBe("gps");
+                expect(recovered.startUtc, label).toBe(REAL_T0);
+                expect(recovered.cameraTzSec, `${label} does not poison cameraTzSec`).toBeNull();
+            }
+        },
+    );
+
+    it("recovers start of a nameless clip whose container clock is spoofed", () => {
         setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        const fakeStart = SPOOF_T0 + 137;
         const recovered = clip({
-            name: "R.MP4",
-            startUtc: SPOOF_T0,
-            seconds: [...spoofSeconds(SPOOF_T0, 30), ...realSeconds(REAL_T0 + 30, 30)],
+            name: "UNNAMED.MP4",
+            startUtc: fakeStart,
+            seconds: [...spoofSeconds(fakeStart, 30), ...realSeconds(REAL_T0 + 30, 30)],
         });
-        for (const label of ["first pass", "repeated pass"]) {
-            rederiveStartUtcForCandidates([recovered], () => new Date(SPOOF_T0 * 1000));
-            expect(recovered.startUtc, label).toBe(REAL_T0);
-            expect(recovered.cameraTzSec, `${label} does not poison cameraTzSec`).toBeNull();
-        }
+        recovered.createdUtc = new Date((fakeStart + 60) * 1000);
+        rederiveStartUtcForCandidates([recovered], () => null);
+        expect(recovered.startSource).toBe("gps");
+        expect(recovered.startUtc).toBe(REAL_T0);
+    });
+
+    it("keeps spoofed fixes out of date-slip and stale-GPS detection", () => {
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        const DAY = 86_400;
+        // Majority of clips carry a constant frozen spoofed fix with advancing
+        // spoofed clocks; two real clips carry one date-slipped recording.
+        const healthy1 = clip({ name: "H1.MP4", startUtc: REAL_T0, seconds: realSeconds(REAL_T0) });
+        const healthy2 = clip({ name: "H2.MP4", startUtc: REAL_T0 + 60, seconds: realSeconds(REAL_T0 + 60) });
+        const slipped = clip({
+            name: "H3.MP4",
+            startUtc: REAL_T0 + 120,
+            seconds: realSeconds(REAL_T0 + 120 + DAY),
+        });
+        const frozenSpoofed = [0, 60, 120, 180].map((offset, i) => {
+            const c = clip({
+                name: `S${i + 1}.MP4`,
+                startUtc: SPOOF_T0 + offset,
+                seconds: Array.from({ length: 10 }, () => ({ spoof: SPOOF_T0 })),
+            });
+            c.createdUtc = new Date((SPOOF_T0 + offset) * 1000);
+            c.recordingMode = "normal";
+            return c;
+        });
+        const names = new Map<File, number>([
+            [healthy1.file, REAL_T0],
+            [healthy2.file, REAL_T0 + 60],
+            [slipped.file, REAL_T0 + 120],
+            ...frozenSpoofed.map((c, i) => [c.file, SPOOF_T0 + i * 60] as [File, number]),
+        ]);
+        rederiveStartUtcForCandidates(
+            [healthy1, healthy2, slipped, ...frozenSpoofed],
+            (file) => new Date(names.get(file.file)! * 1000),
+        );
+
+        expect(slipped.records[0]!.unixSeconds, "date-slip still corrects healthy clips").toBe(REAL_T0 + 120);
+        expect(
+            frozenSpoofed.every((c) => !c.hasStaleGps),
+            "frozen spoofed fixes do not trigger stale-GPS verdicts",
+        ).toBe(true);
     });
 
     it("keeps spoofed filename and container clocks out of timezone calibration", () => {
