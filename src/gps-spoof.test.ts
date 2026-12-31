@@ -151,6 +151,28 @@ describe("repair marks", () => {
         expect(recovered.startUtc).toBe(REAL_T0);
     });
 
+    it("picks the timezone-aligned opening run when cameraTzSec is unknown in a positive UTC offset", () => {
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        // Camera is in UTC+3 (cameraTzSec = null for a single recovery clip).
+        // Opening spoof run starts at SPOOF_T0 (UTC), so filename is SPOOF_T0 + 3 h;
+        // a trailing spoof run resumes 55 s later at SPOOF_T0 + 55 (closer in raw
+        // seconds to SPOOF_T0 + 3 h, but off the 15-minute timezone grid).
+        const tzSec = 3 * 3600;
+        const recovered = clip({
+            name: "R3.MP4",
+            startUtc: SPOOF_T0 + tzSec,
+            seconds: [
+                ...spoofSeconds(SPOOF_T0, 20),
+                ...realSeconds(REAL_T0 + 20, 35),
+                ...spoofSeconds(SPOOF_T0 + 55, 5),
+            ],
+        });
+        rederiveStartUtcForCandidates([recovered], () => new Date((SPOOF_T0 + tzSec) * 1000));
+        expect(recovered.cameraTzSec).toBeNull();
+        expect(recovered.startSource).toBe("gps");
+        expect(recovered.startUtc).toBe(REAL_T0);
+    });
+
     it("keeps spoofedStretches clamped inside the clip and avoids fake leading spans under gpsOffsetSec", () => {
         // 30 s real GPS at [REAL_T0..REAL_T0+29], 30 s spoofed at the tail.
         const mixed = clip({

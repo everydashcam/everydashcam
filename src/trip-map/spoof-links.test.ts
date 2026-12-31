@@ -136,6 +136,52 @@ describe("spoofLinks", () => {
         expect(third).not.toBe(second);
     });
 
+    it("ignores unplaced clock-spoofed trips even when manual external GPX tracks are attached", () => {
+        setGpsSpoofRepair({ cutoffUnix: spoofCutoffUnix(NOW_MS), placements: new Map() });
+        const c1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        const c2 = clip({ name: "S2.MP4", startUtc: SPOOF_T0 + 120, seconds: spoofSeconds(SPOOF_T0 + 120) });
+        const c3 = clip({ name: "S3.MP4", startUtc: SPOOF_T0 + 240, seconds: spoofSeconds(SPOOF_T0 + 240) });
+        markGpsSpoofCandidates([c1, c2, c3], (c) => new Date(c.startUtc * 1000));
+        const trips = groupTrips([c1, c2, c3]);
+        expect(trips).toHaveLength(3);
+        // Attach manual 2026 GPX tracks to the first and third unplaced 2028 trips.
+        const posA = realPosition(REAL_T0);
+        const posB = realPosition(REAL_T0 + 60);
+        trips[0]!.records = [
+            {
+                unixSeconds: REAL_T0,
+                active: true,
+                lat: posA.lat,
+                lon: posA.lon,
+                speedMs: 10,
+                bearingDeg: 90,
+                accelXg: 0,
+                accelYg: 0,
+                accelZg: 0,
+                mp4Filename: "S1.MP4",
+                externalTrack: true,
+                externalTrackKey: "track:a.gpx",
+            },
+        ];
+        trips[2]!.records = [
+            {
+                unixSeconds: REAL_T0 + 60,
+                active: true,
+                lat: posB.lat,
+                lon: posB.lon,
+                speedMs: 10,
+                bearingDeg: 90,
+                accelXg: 0,
+                accelYg: 0,
+                accelZg: 0,
+                mp4Filename: "S3.MP4",
+                externalTrack: true,
+                externalTrackKey: "track:b.gpx",
+            },
+        ];
+        expect(spoofLinks(trips).size, "never mixes 2028 fake clocks with 2026 manual GPX").toBe(0);
+    });
+
     it("finds nothing while the repair is off", () => {
         expect(spoofLinks(groupTrips([real(0), real(1)])).size).toBe(0);
     });

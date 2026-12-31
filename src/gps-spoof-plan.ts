@@ -552,10 +552,14 @@ export async function planGpsSpoofRepair(
             // snapping one onto a driving clip with a replayed fake clock would split the trip.
             if (candidate.recordingMode === "parking" || candidate.isTimelapse) continue;
             const candidateChannel = candidate.channel ?? "front";
+            const isStream = isStreamRecording(candidate);
             const start = reportedStart(candidate);
             const candidateNameSec = candidate.gpsSpoof?.spoofedNameNaiveSec ?? null;
             const deltaOf = (owner: SiblingOwner): number | null => {
                 if (owner.candidate === candidate) return null;
+                // A loop clip only snaps to a simultaneous twin on another camera,
+                // never to another loop clip on its own channel.
+                if (isStream && (owner.candidate.channel ?? "front") === candidateChannel) return null;
                 if (candidateNameSec !== null && owner.fakeNameSec !== null)
                     return candidateNameSec - owner.fakeNameSec;
                 if (!owner.isPlacedSpoofed) return null;
@@ -576,7 +580,9 @@ export async function planGpsSpoofRepair(
                 const bySeq = matched.filter(({ owner }) => owner.candidate.sequence === candidate.sequence);
                 if (bySeq.length > 0) matched = bySeq;
             }
-            if (matched.length === 0) {
+            // Mid-clip fallback is for event/manual copies started inside a loop file,
+            // never for loop clips (whose fake clocks can collide across days).
+            if (matched.length === 0 && !isStream) {
                 matched = candidatesFor((owner, delta) => delta >= 0 && delta < owner.duration);
             }
             if (matched.length === 0) continue;
@@ -595,10 +601,16 @@ export async function planGpsSpoofRepair(
                 if (hitIsPrimary !== chosenIsPrimary) return hitIsPrimary ? hit : chosen;
                 return Math.abs(hit.delta) < Math.abs(chosen.delta) ? hit : chosen;
             });
-            // Never place a loop clip on top of footage already occupying its own channel.
+            // Never place a loop clip onto an occupied slot or adopt a stray clip
+            // for an owner whose own twin on this channel already exists.
             const duration = wallDuration(candidate);
-            if (isStreamRecording(candidate)) {
-                if (!hasChannelRoom(candidateChannel, best.targetRealStart, duration)) continue;
+            if (isStream) {
+                if (
+                    !hasChannelRoom(candidateChannel, best.targetRealStart, duration) ||
+                    !hasChannelRoom(candidateChannel, best.owner.realStart, best.owner.duration)
+                ) {
+                    continue;
+                }
                 channelSlots(candidateChannel).push({
                     from: best.targetRealStart,
                     to: best.targetRealStart + duration,

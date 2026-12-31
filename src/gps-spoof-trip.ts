@@ -108,6 +108,7 @@ export function isTripClockSpoofed(trip: Trip): boolean {
 }
 
 function computeInfo(trip: Trip): TripSpoofInfo | null {
+    if (!trip.frames) return null;
     const all = tripAllCandidates(trip);
     const marked = all.filter((candidate) => candidate.gpsSpoof !== undefined);
     if (marked.length === 0) return null;

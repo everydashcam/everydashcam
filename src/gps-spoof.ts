@@ -158,7 +158,7 @@ function spoofedRuns(spoofed: readonly GpsRecord[]): Array<{ first: number; last
     const runs: Array<{ first: number; last: number }> = [];
     for (const record of spoofed) {
         const last = runs.at(-1);
-        if (last && record.unixSeconds - last.last <= MIN_REAL_HOLE_SEC) {
+        if (last && record.unixSeconds >= last.last && record.unixSeconds - last.last <= MIN_REAL_HOLE_SEC) {
             last.last = record.unixSeconds;
         } else {
             runs.push({ first: record.unixSeconds, last: record.unixSeconds });
@@ -292,13 +292,24 @@ function recoverSpoofedStartUtc(candidate: VideoCandidate): number | null {
     // comes before real GPS; a backward clock jump puts the tail run first in `spoofed`.
     const runs = spoofedRuns(spoofed);
     if (runs.length > 1) {
-        const expectedUtc = mark.spoofedNameNaiveSec - (candidate.cameraTzSec ?? 0);
+        const naiveSec = mark.spoofedNameNaiveSec;
+        const scoreRun = (run: { first: number; last: number }): number => {
+            if (candidate.cameraTzSec !== null) {
+                return Math.abs(run.first - (naiveSec - candidate.cameraTzSec));
+            }
+            // Without a known camera zone, the opening run's UTC start differs
+            // from the local filename time by a real 15-minute timezone offset.
+            const delta = naiveSec - run.first;
+            const inTzRange = Math.abs(delta) <= 14 * 3600 + 300;
+            const tzResidual = Math.abs(delta - Math.round(delta / 900) * 900);
+            return (inTzRange ? 0 : DAY_SEC) + tzResidual * 1000 + Math.abs(delta) / 1000;
+        };
         let openingRun = runs[0]!;
-        let bestDist = Math.abs(openingRun.first - expectedUtc);
+        let bestScore = scoreRun(openingRun);
         for (let i = 1; i < runs.length; i++) {
-            const dist = Math.abs(runs[i]!.first - expectedUtc);
-            if (dist < bestDist) {
-                bestDist = dist;
+            const score = scoreRun(runs[i]!);
+            if (score < bestScore) {
+                bestScore = score;
                 openingRun = runs[i]!;
             }
         }

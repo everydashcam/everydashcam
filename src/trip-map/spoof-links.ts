@@ -6,7 +6,7 @@
 // parked, so a parking trip is one point on it.
 
 import { haversineMeters, unwrapLongitude } from "../coordinates.js";
-import { isTripFullySpoofed, tripGpsSpoofInfo } from "../gps-spoof-trip.js";
+import { isTripClockSpoofed, isTripFullySpoofed, tripGpsSpoofInfo } from "../gps-spoof-trip.js";
 import { isValidGpsFix } from "../parser.js";
 import type { GpsRecord } from "../parsers/types.js";
 import { candidateGroupingKey, tripAllCandidates, type Trip } from "../trips.js";
@@ -101,6 +101,7 @@ export function spoofLinks(trips: readonly Trip[]): ReadonlyMap<Trip, TripSpoofL
 function tripsByCamera(trips: readonly Trip[]): Trip[][] {
     const cameras = new Map<string, { format: string; trips: Trip[] }>();
     for (const trip of trips) {
+        if (isTripClockSpoofed(trip)) continue;
         const candidate = tripAllCandidates(trip)[0];
         if (!candidate) continue;
         const key = candidateGroupingKey(candidate);

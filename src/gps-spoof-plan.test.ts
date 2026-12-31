@@ -818,6 +818,91 @@ describe("planGpsSpoofRepair", () => {
         expect(plan.unplaced).toBe(0);
     });
 
+    it("does not pull a rejected front or stray mid-clip rear loop clip in via sibling placement", async () => {
+        const a1 = clip({
+            name: "A1.MP4",
+            startUtc: at(0),
+            seconds: [...realSeconds(at(0), 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+            channel: "front",
+        });
+        const f1 = clip({ name: "F1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0), channel: "front" });
+        // Rejected front loop clip 55 s into F1 (|55 - 59| = 4 > CLOCK_SEAM_TOLERANCE_SEC = 3,
+        // fails picture check, yet inside 0..60 and within 5 s overlap tolerance of F1's end).
+        const fStray = clip({
+            name: "FS.MP4",
+            startUtc: SPOOF_T0 + 55,
+            seconds: spoofSeconds(SPOOF_T0 + 55),
+            channel: "front",
+        });
+        // Stray rear loop clip 30 s into F1 (outside SIBLING_SNAP_SEC = 15).
+        const rStray = clip({
+            name: "RS.MP4",
+            startUtc: SPOOF_T0 + 30,
+            seconds: spoofSeconds(SPOOF_T0 + 30),
+            channel: "rear",
+        });
+
+        const plan = await repair([a1, f1, fStray, rStray], async () => 0.4);
+        expect(f1.startUtc).toBe(at(60));
+        expect(fStray.startUtc, "rejected primary loop clip stays unplaced").toBe(SPOOF_T0 + 55);
+        expect(rStray.startUtc, "mid-clip stray rear loop clip stays unplaced").toBe(SPOOF_T0 + 30);
+        expect(plan.unplaced).toBe(2);
+    });
+
+    it("does not adopt a shifted stray front clip onto a recovered rear twin whose front twin already exists", async () => {
+        const fakeStart = SPOOF_T0;
+        const a1 = clip({
+            name: "A1.MP4",
+            startUtc: at(0),
+            seconds: [...realSeconds(at(0), 30), ...spoofSeconds(fakeStart - 30, 30)],
+            channel: "front",
+        });
+        // Short 16 s front + rear pair at at(60..76); stray front clip shifted by +11 s
+        // (|11 - 15| = 4 > CLOCK_SEAM_TOLERANCE_SEC, within SIBLING_SNAP_SEC = 15, and
+        // only overlapping f1 by 5 s <= 5 s) must be rejected because r1 already has f1.
+        const f1 = clip({
+            name: "F1.MP4",
+            startUtc: fakeStart,
+            durationSec: 16,
+            seconds: spoofSeconds(fakeStart, 16),
+            channel: "front",
+        });
+        const r1 = clip({
+            name: "R1.MP4",
+            startUtc: at(60),
+            durationSec: 16,
+            seconds: [...spoofSeconds(fakeStart, 8), ...realSeconds(at(68), 8)],
+            channel: "rear",
+        });
+        const fStray = clip({
+            name: "FS.MP4",
+            startUtc: fakeStart + 11,
+            durationSec: 60,
+            seconds: spoofSeconds(fakeStart + 11),
+            channel: "front",
+        });
+        const names = new Map([
+            [a1.file, at(0)],
+            [f1.file, fakeStart],
+            [r1.file, fakeStart],
+            [fStray.file, fakeStart + 11],
+        ]);
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: new Map() });
+        markGpsSpoofCandidates([a1, f1, r1, fStray], (c) => new Date(names.get(c.file)! * 1000));
+        placeGpsSpoofCandidates([a1, f1, r1, fStray]);
+        const plan = await planGpsSpoofRepair([a1, f1, r1, fStray], {
+            cutoffUnix: CUTOFF,
+            continuity: async () => 0.4,
+        });
+        setGpsSpoofRepair({ cutoffUnix: CUTOFF, placements: plan.placements });
+        markGpsSpoofCandidates([a1, f1, r1, fStray], (c) => new Date(names.get(c.file)! * 1000));
+        placeGpsSpoofCandidates([a1, f1, r1, fStray]);
+
+        expect(f1.startUtc).toBe(at(60));
+        expect(fStray.startUtc, "r1 already has front twin f1 at at(60)").toBe(fakeStart + 11);
+        expect(plan.unplaced).toBe(1);
+    });
+
     it("forgets every placement when the repair is off", async () => {
         const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
         const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
