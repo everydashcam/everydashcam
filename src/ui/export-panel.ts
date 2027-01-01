@@ -409,7 +409,10 @@ function syncGpsOptionsAvailability(): void {
     // inspectorBuiltForAvailable): rebuilding on every steady-state tick would
     // wipe a slider mid-drag.
     if (overlayInspectorEl) {
-        const inspectorAvailable = selectedOverlayKey !== null && isOverlayWidgetAvailable(selectedOverlayKey);
+        const inspectorAvailable =
+            selectedOverlayKey !== null &&
+            overlayDefFor(selectedOverlayKey)?.state().enabled === true &&
+            isOverlayWidgetAvailable(selectedOverlayKey);
         if (!inspectorAvailable) {
             overlayInspectorEl.hidden = true;
         } else if (inspectorBuiltForAvailable !== true) {

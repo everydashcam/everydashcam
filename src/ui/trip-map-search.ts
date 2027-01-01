@@ -166,9 +166,15 @@ function update(isFromLibrary = false): void {
     const areaKey = areaIds
         ? entries.flatMap((entry, index) => (entry && areaIds!.has(entry.id) ? [`${index}:${entry.id}`] : []))
         : [];
-    const linkKey = areaLinkTrips
-        ? state.trips.flatMap((trip, index) => (areaLinkTrips!.has(trip) ? [index] : [])).join(",")
-        : "-";
+    const areaLinks = areaIds ? tripMapSpoofLinks() : null;
+    const linkKey =
+        areaLinkTrips && areaLinks
+            ? state.trips
+                  .flatMap((trip, index) =>
+                      areaLinks.has(trip) ? [`${index}:${areaLinkTrips!.has(trip) ? 1 : 0}`] : [],
+                  )
+                  .join(",")
+            : "-";
     const key = `${place ? passKey.join(";") : "-"}|${areaIds ? areaKey.join(",") : "-"}|${linkKey}`;
     const isChanged = key !== resultKey;
     resultKey = key;

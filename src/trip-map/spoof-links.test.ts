@@ -291,6 +291,29 @@ describe("spoofLinks", () => {
         const d2After = links.get(t2!)?.after;
         expect(d2After).toBeTruthy();
         expect(worldToLon(d2After![1].x)).toBeCloseTo(realPosition(REAL_T0 + 150).lon, 6);
+
+        // An excluded enclosing wide trip must NOT smuggle a >MAX_UNRECORDED_SEC gap.
+        const farDrive = clip({
+            name: "D_FAR.MP4",
+            startUtc: REAL_T0 + 1800,
+            seconds: realSeconds(REAL_T0 + 1800, 60),
+        });
+        // Keep coordinates nearby (<2 km) so only MAX_UNRECORDED_SEC rejects the 29-min gap.
+        const nearPos = realPosition(REAL_T0 + 50);
+        farDrive.records = farDrive.records.map((r) => ({ ...r, lat: nearPos.lat, lon: nearPos.lon }));
+        farDrive.recordingMode = "normal";
+        const hourWide = clip({
+            name: "W_HOUR.MP4",
+            startUtc: REAL_T0 + 60,
+            durationSec: 3600,
+            seconds: [],
+        });
+        hourWide.recordingMode = "parking";
+        markGpsSpoofCandidates([d1, hourWide, farDrive], () => null);
+        const [tD1] = groupTrips([d1]);
+        const [tHourWide] = groupTrips([hourWide]);
+        const [tFar] = groupTrips([farDrive]);
+        expect(spoofLinks([tD1!, tHourWide!, tFar!]).size).toBe(0);
     });
 
     it("does not double-count overlapping GPS-less driving trips in totalSec", () => {

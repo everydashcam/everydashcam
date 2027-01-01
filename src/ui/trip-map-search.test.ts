@@ -252,6 +252,30 @@ describe("trip map search", () => {
         refreshTripMapSearch();
         expect(tripMapFactsFor(1).hasMapLink, "settled trip gains its spoof bridge once read").toBe(true);
         expect(tripMapAreaCount()).toBe(3);
+
+        // When the viewport is panned away (showing only farDrive), an out-of-frame trip
+        // transitioning from unread -> settled must still emit so sidebar untracked counts update.
+        setTripMapFrame(areaAround(500, 50000, 2000));
+        state.pendingHeavyEmbeddedGps.set(parkedKey, { candidate: parked, parserId: "viofo" } as never);
+        refreshTripMapSearch();
+        await settle();
+        expect(Boolean(tripMapFactsFor(1).hasMapLink)).toBe(false);
+        let outOfFrameEmits = 0;
+        const unsubOutOfFrame = subscribeTripMapSearch(() => {
+            outOfFrameEmits += 1;
+        });
+        try {
+            state.tripMapReadTriedKeys.add(parkedKey);
+            refreshTripMapSearch();
+            await settle();
+            expect(tripMapFactsFor(1).hasMapLink).toBe(true);
+            expect(tripMapFactsFor(1).inMapArea).toBe(false);
+            expect(outOfFrameEmits).toBe(1);
+        } finally {
+            unsubOutOfFrame();
+            state.pendingHeavyEmbeddedGps.delete(parkedKey);
+            state.tripMapReadTriedKeys.delete(parkedKey);
+        }
     });
 
     it("emits a search update when a regroup reorders trips without changing cached track IDs", async () => {

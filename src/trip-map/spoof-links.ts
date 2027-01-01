@@ -174,19 +174,26 @@ function addLink(
             // A short GPS-bearing clip completely enclosed inside `from` is not the next drive.
             if (next.endUtc <= from.endUtc) continue;
             // Always stop at the first subsequent trip with a real fix (never jump over
-            // it even if a wide GPS-less trip in `between` extends past it).
-            if (next.startUtc - end > MAX_UNRECORDED_SEC) return;
+            // it even if a wide GPS-less trip in `between` extends past it). Validate
+            // MAX_UNRECORDED_SEC strictly against the retained `spanned` trips so an
+            // excluded enclosing trip cannot smuggle a wider unrecorded gap.
             const spanned = between.filter((trip) => trip.endUtc <= next.endUtc);
+            let spannedEnd = from.endUtc;
+            for (const trip of spanned) {
+                if (trip.startUtc - spannedEnd > MAX_UNRECORDED_SEC) return;
+                if (trip.endUtc > spannedEnd) spannedEnd = trip.endUtc;
+            }
+            if (next.startUtc - spannedEnd > MAX_UNRECORDED_SEC) return;
             linkTrips(from, lastFix, spanned, next, firstFix, links);
             return;
         }
-        // A short GPS-less clip completely enclosed by the span so far adds no new time.
-        if (next.endUtc <= end) continue;
+        // A short GPS-less clip completely enclosed inside `from` adds no new time.
+        if (next.endUtc <= from.endUtc) continue;
         if (next.startUtc - end > MAX_UNRECORDED_SEC) return;
         // Do not bridge across a trip whose heavy embedded GPS has not been read yet.
         if (isUnread?.(next)) return;
         between.push(next);
-        end = next.endUtc;
+        if (next.endUtc > end) end = next.endUtc;
     }
 }
 

@@ -44,7 +44,9 @@ const STATUS = 40; // active, ns, ew
 const FIX_END = 60;
 
 function nameTime(name) {
-    const [, y, mo, d, h, mi, s] = /^(\d{4})_(\d\d)(\d\d)_(\d\d)(\d\d)(\d\d)_/.exec(basename(name)).map(Number);
+    const match = /^(\d{4})_(\d\d)(\d\d)_(\d\d)(\d\d)(\d\d)_/.exec(basename(name));
+    if (!match) throw new Error(`${name}: expected VIOFO YYYY_MMDD_HHMMSS_* filename`);
+    const [, y, mo, d, h, mi, s] = match.map(Number);
     return Date.UTC(y, mo - 1, d, h, mi, s) / 1000;
 }
 
