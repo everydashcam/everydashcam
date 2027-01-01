@@ -14,6 +14,7 @@
 
 import { resolveRegionBlursAt } from "../blur-regions.js";
 import { downloadBlob } from "../download.js";
+import { isTripClockSpoofed } from "../gps-spoof-trip.js";
 import { t } from "../i18n/index.js";
 import type { I18nKey } from "../i18n/keys.js";
 import { createLogger } from "../log.js";
@@ -41,6 +42,7 @@ import { cameraFlipForChannel } from "./camera-flip-pref.js";
 import { channelPlayers, dom, effectiveMasterChannel } from "./dom.js";
 import { buildOverlayPipelineArgs, resolveOutputDims, watermarkAnchorForExport } from "./export-flow.js";
 import { exportPanelState } from "./export-state.js";
+import { formatRelativeClipOffset } from "./format.js";
 import { notify } from "./notifications.js";
 import { previewMapCanvas } from "./player-overlays.js";
 import { viewerCameraLayout } from "./player-layout.js";
@@ -232,6 +234,7 @@ async function renderStill(
         clock.getTripCurrentSec(),
         trip.cameraTzSec ?? null,
         content.kind === "camera" ? content.channel : "frame",
+        isTripClockSpoofed(trip),
     );
     const blob = await new Promise<Blob | null>((resolve) =>
         canvas.toBlob(resolve, mime, mime === "image/jpeg" ? JPEG_QUALITY : undefined),
@@ -711,7 +714,11 @@ function makeStillFilename(
     tripCurrentSec: number,
     cameraTzSec: number | null,
     label: string,
+    isClockSpoofed = false,
 ): string {
+    if (isClockSpoofed) {
+        return `everydashcam_${formatRelativeClipOffset(tripCurrentSec)}_${label}.jpg`;
+    }
     const unixSec = tripStartUtcSec !== null ? tripStartUtcSec + tripCurrentSec : Date.now() / 1000;
     const d = displayClockDate(unixSec, cameraTzSec);
     const yy = d.getUTCFullYear().toString().padStart(4, "0");

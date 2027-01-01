@@ -7,10 +7,11 @@
 import { createLogger } from "../log.js";
 import { createSubscribers } from "../subscribers.js";
 import { tripAllCandidates, type Trip } from "../trips.js";
+import { isTripFullySpoofed } from "../gps-spoof-trip.js";
 import { vendorFileKey } from "../vendor-file-key.js";
 import { state } from "./state.js";
 import { tripMapEntries } from "./trip-map-library.js";
-import { tripMapScope } from "./trip-map-search.js";
+import { hasUnreadTripGps, isUnreadTripMapKey, tripMapScope, tripMapSpoofLinks } from "./trip-map-search.js";
 
 const log = createLogger("trip-map-read");
 
@@ -37,43 +38,31 @@ interface ReadRun extends TrackReadProgress {
 
 let run: ReadRun | null = null;
 const listeners = createSubscribers<[]>("trip-map-read");
-/**
- * Recordings a read from here finished with and left pending. Not every
- * failure reaches `state.failedEmbeddedGps`: a read error or a crashed
- * dispatch puts the file back as pending, for the trip's own retry.
- */
-const triedKeys = new Set<string>();
-
-/** Whether the recording's GPS track still waits inside the video for a read from here. */
-function isUnread(key: string): boolean {
-    // A failed read stays pending for a retry from the trip itself; reading
-    // it again from here would only fail the same way.
-    return state.pendingHeavyEmbeddedGps.has(key) && !state.failedEmbeddedGps.has(key) && !triedKeys.has(key);
-}
 
 /** Keys of the trip's recordings whose GPS track still waits inside the video. */
 function unreadKeys(trip: Trip): string[] {
     return tripAllCandidates(trip)
         .map((candidate) => vendorFileKey(candidate))
-        .filter(isUnread);
-}
-
-function isBeingRead(trip: Trip): boolean {
-    return tripAllCandidates(trip).some((candidate) => state.inflightEmbeddedGps.has(vendorFileKey(candidate)));
+        .filter(isUnreadTripMapKey);
 }
 
 function hasRoute(tripIndex: number): boolean {
     return Boolean(tripMapEntries()[tripIndex]?.track);
 }
 
-/** Splits the scope's trips without a route into those with an unread track and the rest. */
+/** Splits the scope's trips without a route into those with an unread track and
+ *  the rest. Trips with unread heavy embedded GPS stay readable even when their
+ *  clock is spoofed (reading them may uncover real GPS fixes); settled spoofed
+ *  trips without real fixes have their own map note (syncTripMapStatus) and
+ *  settled linked trips count as on-map. */
 export function untrackedTrips(): UntrackedTrips {
     const counts: UntrackedTrips = { withoutGps: 0, unread: 0 };
+    const links = tripMapSpoofLinks();
     for (const index of tripMapScope()) {
         const trip = state.trips[index];
         if (!trip || hasRoute(index)) continue;
-        if (unreadKeys(trip).length > 0 || isBeingRead(trip)) counts.unread++;
-        else counts.withoutGps++;
+        if (hasUnreadTripGps(trip)) counts.unread++;
+        else if (!links.has(trip) && !isTripFullySpoofed(trip)) counts.withoutGps++;
     }
     return counts;
 }
@@ -131,7 +120,7 @@ async function readQueue(current: ReadRun, queue: readonly string[][], readTrip:
         const remaining = new Set(keys);
         for (;;) {
             if (current.controller.signal.aborted) return;
-            for (const key of remaining) if (!isUnread(key)) remaining.delete(key);
+            for (const key of remaining) if (!isUnreadTripMapKey(key)) remaining.delete(key);
             const tripIndex = state.trips.findIndex((trip) =>
                 tripAllCandidates(trip).some((candidate) => remaining.has(vendorFileKey(candidate))),
             );
@@ -147,7 +136,9 @@ async function readQueue(current: ReadRun, queue: readonly string[][], readTrip:
             // A finished read that left files pending will not do better on
             // the next "Read now": they count as without GPS from here on,
             // and the rest still get read.
-            for (const key of tripKeys) if (state.pendingHeavyEmbeddedGps.has(key)) triedKeys.add(key);
+            for (const key of tripKeys) {
+                if (state.pendingHeavyEmbeddedGps.has(key)) state.tripMapReadTriedKeys.add(key);
+            }
         }
         current.done++;
         listeners.emit();
@@ -157,6 +148,6 @@ async function readQueue(current: ReadRun, queue: readonly string[][], readTrip:
 export function _resetForTests(): void {
     run?.controller.abort();
     run = null;
-    triedKeys.clear();
+    state.tripMapReadTriedKeys.clear();
     listeners.clear();
 }

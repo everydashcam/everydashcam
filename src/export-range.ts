@@ -8,6 +8,7 @@
 
 import type { AudioCodec } from "./mediabunny.js";
 
+import { isTripClockSpoofed } from "./gps-spoof-trip.js";
 import { isValidGpsFix } from "./parser.js";
 import type { Channel, GpsRecord } from "./parsers/types.js";
 import { serializeGpx } from "./parsers/sidecars/gpx.js";
@@ -272,8 +273,9 @@ export function clipRecordsForRange(trip: Trip, startContentSec: number, endCont
  */
 export function buildClipGpx(trip: Trip, startContentSec: number, endContentSec: number): string {
     const inRange = clipRecordsForRange(trip, startContentSec, endContentSec);
-    const startUtc = contentToWallUtc(trip.timeline, startContentSec);
-    const trackName = `everydashcam clip ${formatClockForGpxTrackName(startUtc, trip.cameraTzSec)}`;
+    const trackName = isTripClockSpoofed(trip)
+        ? "everydashcam clip"
+        : `everydashcam clip ${formatClockForGpxTrackName(contentToWallUtc(trip.timeline, startContentSec), trip.cameraTzSec)}`;
     return serializeGpx({ records: inRange, trackName });
 }
 

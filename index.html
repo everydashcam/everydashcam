@@ -816,6 +816,16 @@
                             <path d="M15 5.764v15"/><path d="M9 3.236v15"/>
                         </svg>
                     </button>
+                    <!-- GPS spoofing repair, shown once spoofed recordings were found (src/ui/gps-spoof-ui.ts). -->
+                    <button id="gps-spoof-toggle" class="sort-btn gps-spoof-toggle" type="button" hidden
+                            aria-pressed="false" aria-controls="trip-list">
+                        <!-- lucide: satellite -->
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M13 7 9 3 5 7l4 4"/><path d="m17 11 4 4-4 4-4-4"/><path d="m8 12 4 4 6-6-4-4Z"/>
+                            <path d="m16 8 3-3"/><path d="M9 21a6 6 0 0 0-6-6"/>
+                        </svg>
+                    </button>
                     <!-- Jump to a date: a month calendar of the days in the list. Date sort only. -->
                     <button id="trip-jump" class="sort-btn trip-jump-toggle" type="button" hidden
                             aria-expanded="false" aria-controls="trip-jump-panel" aria-haspopup="dialog"
@@ -1310,6 +1320,8 @@
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
                     </button>
                 </div>
+                <!-- Trips the GPS spoofing repair keeps off the map (src/ui/trip-map.ts). -->
+                <div id="trip-map-spoof-note" class="trip-map-spoof-note" role="status" hidden></div>
                 <div id="trip-map-hint" class="trip-map-hint" data-i18n="tripMap.hint">Click a road to find the trips that passed through it</div>
                 <!-- Pointer probe: the circle a click would choose and how many trips pass it. -->
                 <div id="trip-map-probe" class="trip-map-probe" hidden aria-hidden="true"></div>

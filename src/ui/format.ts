@@ -2,14 +2,17 @@
 // Depends only on i18n and domain types. No DOM, no state.
 
 import type { EventKind, TripEvent } from "../events.js";
+import { isTripClockSpoofed } from "../gps-spoof-trip.js";
 import { getDateLocale, t } from "../i18n/index.js";
 import { dropTeleportOutliers, isValidGpsFix, totalDistanceKm } from "../parser.js";
+import { usableCandidateRecords } from "../stale-gps.js";
 import type { Channel, RecordingMode } from "../parsers/types.js";
 import {
     displayClockDate,
     tripAllCandidates,
     tripChannels,
     contentToWallUtc,
+    wallToContentSec,
     type Trip,
     type VideoCandidate,
 } from "../trips.js";
@@ -201,13 +204,15 @@ export function formatFileMeta(
     const dur = formatDuration(video.durationSec);
     // Match finalizeTrip: drop transient teleport glitches before summing so a
     // single bogus fix does not show a 1,500 km file row inside a 30 km trip.
+    // Fixes a session verdict set aside (stale or spoofed GPS) are not distance.
+    const usable = usableCandidateRecords(video);
     const recordsForDistance = tripFixes
-        ? video.records.filter(
+        ? usable.filter(
               (r) =>
                   !isValidGpsFix(r) ||
                   tripFixes.keys.has(`${r.unixSeconds + tripFixes.gpsOffsetSec}:${r.lat}:${r.lon}`),
           )
-        : dropTeleportOutliers(video.records);
+        : dropTeleportOutliers(usable);
     const distKm = totalDistanceKm(recordsForDistance);
     let distStr = "";
     if (distKm > 0) {
@@ -360,7 +365,12 @@ export function formatTripDistance(km: number): string {
  * 08:14", or "2 passes: 08:14, 18:40" with any further passes elided.
  */
 export function formatTripPasses(trip: Trip, passes: readonly { unixSeconds: number }[]): string {
-    const times = passes.map((pass) => formatClock(displayClockDate(pass.unixSeconds, trip.cameraTzSec)));
+    const spoofed = isTripClockSpoofed(trip);
+    const times = passes.map((pass) =>
+        spoofed
+            ? formatTime(wallToContentSec(trip.timeline, pass.unixSeconds))
+            : formatClock(displayClockDate(pass.unixSeconds, trip.cameraTzSec)),
+    );
     if (times.length === 1) return t("tripMap.pass.one", { time: times[0]! });
     const shown = `${times.slice(0, 2).join(", ")}${times.length > 2 ? "…" : ""}`;
     return t("tripMap.pass.many", { n: times.length, times: shown });
@@ -378,6 +388,14 @@ export function formatMarkerMoment(
     unixSeconds: number,
     now: Date = new Date(),
 ): { date: string; detail: string; clock: string } {
+    if (isTripClockSpoofed(trip)) {
+        const title = t("trip.gpsSpoofed.title");
+        return {
+            date: title,
+            detail: `${title} · ${formatDuration(trip.durationSec)}`,
+            clock: formatTime(wallToContentSec(trip.timeline, unixSeconds)),
+        };
+    }
     const moment = displayClockDate(unixSeconds, trip.cameraTzSec);
     const year = showsTripYear(moment, moment, now);
     const range = formatTimeRange(trip.startUtc, trip.endUtc, trip.cameraTzSec);
@@ -439,7 +457,19 @@ export function formatRateBytes(bytesPerSecond: number): string {
  * header the user sees). Single source of truth for both the FSA picker
  * suggestedName and the export done summary.
  */
+/** Compact HHMMSS offset from trip start, used in filenames when the trip clock is spoofed. */
+export function formatRelativeClipOffset(sec: number): string {
+    const total = Math.max(0, Math.round(sec));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    return `${pad2(h)}${pad2(m)}${pad2(s)}`;
+}
+
 export function clipBasename(trip: Trip, startTripSec: number, endTripSec: number): string {
+    if (isTripClockSpoofed(trip)) {
+        return `everydashcam_${formatRelativeClipOffset(startTripSec)}-${formatRelativeClipOffset(endTripSec)}`;
+    }
     // start/end are footage-axis seconds; map to wall-clock for the filename's
     // real timestamps (so a clip across a pause shows its true end time).
     const start = displayClockDate(contentToWallUtc(trip.timeline, startTripSec), trip.cameraTzSec);

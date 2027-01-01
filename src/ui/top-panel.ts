@@ -3,6 +3,8 @@
 // the player bar (cameras-menu.ts) for both viewing and export.
 
 import { subscribeClockCorrectionChange } from "../clock-correction-pref.js";
+import { isTripClockSpoofed } from "../gps-spoof-trip.js";
+import { t } from "../i18n/index.js";
 import { displayClockDate } from "../trips.js";
 import type { Trip } from "../trips.js";
 import { formatDateTime, subscribeDateFormatChange } from "./date-format.js";
@@ -39,6 +41,8 @@ export function syncTopPanel(): void {
  *  same data in a richer card; we use a single line here for the slim panel. */
 function formatTripHeader(trip: Trip): string {
     // Display clock (camera clock when known) - must match the sidebar card.
-    const start = displayClockDate(trip.startUtc, trip.cameraTzSec);
-    return `${formatDateTime(start, { year: true })} · ${formatDuration(trip.timeline.contentDurationSec)}`;
+    const title = isTripClockSpoofed(trip)
+        ? t("trip.gpsSpoofed.title")
+        : formatDateTime(displayClockDate(trip.startUtc, trip.cameraTzSec), { year: true });
+    return `${title} · ${formatDuration(trip.timeline.contentDurationSec)}`;
 }

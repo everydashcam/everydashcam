@@ -40,6 +40,7 @@ const mocks = vi.hoisted(() => {
         buildOverlayPipelineArgs: vi.fn(),
         watermarkAnchorForExport: vi.fn(),
         downloadBlob: vi.fn(),
+        isTripClockSpoofed: vi.fn(() => false),
         notify: vi.fn(),
         viewerCameraLayout: vi.fn(),
         zoomedCameraView: vi.fn(),
@@ -56,6 +57,7 @@ const mocks = vi.hoisted(() => {
 
 vi.mock("../blur-regions.js", () => ({ resolveRegionBlursAt: mocks.resolveRegionBlursAt }));
 vi.mock("../download.js", () => ({ downloadBlob: mocks.downloadBlob }));
+vi.mock("../gps-spoof-trip.js", () => ({ isTripClockSpoofed: mocks.isTripClockSpoofed }));
 vi.mock("../i18n/index.js", () => ({ t: (key: string) => key }));
 vi.mock("../log.js", () => ({
     createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
@@ -811,6 +813,19 @@ describe("captureStill clipboard", () => {
 
         expect(mocks.drawCameraComposition).not.toHaveBeenCalled();
         expect(mocks.notify).toHaveBeenCalledWith({ severity: "warn", messageKey: "player.captureCopy.failed" });
+    });
+
+    it("uses relative clip offsets instead of fake future dates in still filenames when the trip clock is spoofed", async () => {
+        stubCaptureCanvas();
+        mocks.isTripClockSpoofed.mockReturnValueOnce(true);
+
+        await captureStill(
+            VIEW,
+            "download",
+            clock(65, () => Date.UTC(2028, 2, 8, 14, 0, 0) / 1000),
+        );
+
+        expect(mocks.downloadBlob).toHaveBeenCalledWith(expect.any(Blob), "everydashcam_000105_frame.jpg");
     });
 
     it("reports a browser that cannot copy images", async () => {

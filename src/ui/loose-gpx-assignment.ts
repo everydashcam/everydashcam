@@ -2,6 +2,8 @@
 // classifier and basename-sidecar rule. Timestamp overlap is recommendation
 // evidence only; the modal still requires the user to confirm every mapping.
 
+import { isTripClockSpoofed } from "../gps-spoof-trip.js";
+import { t } from "../i18n/index.js";
 import { mergeIntoGpsLog, recordsHaveGps } from "../parser.js";
 import { usableCandidateRecords } from "../stale-gps.js";
 import type { GpxTimeRange } from "../parsers/sidecars/gpx.js";
@@ -66,20 +68,20 @@ export function looseGpxTargets(
         const hasPendingGps = candidates.some((candidate) => protectedGpsVideoKeys.has(vendorFileKey(candidate)));
         const hasUsableGps = candidates.some((candidate) => recordsHaveGps(usableCandidateRecords(candidate)));
         const replaceable = hasUsableGps && !hasPendingGps ? replaceableTrack(candidates) : undefined;
+        const isClockSpoofed = isTripClockSpoofed(trip);
         targets.push({
             mp4Filename: anchor.file.name,
             videoKey,
-            label: formatTripTitle(trip),
+            label: isClockSpoofed ? t("trip.gpsSpoofed.title") : formatTripTitle(trip),
             hasGps: hasUsableGps || hasPendingGps,
             ...(replaceable === undefined
                 ? {}
                 : { replacement: { ...replaceable, videoKeys: candidates.map(vendorFileKey) } }),
-            // Filesystem mtime is explicitly a fallback, not recording-clock
-            // evidence. One uncertain clip makes the provisional trip unsafe
-            // for an automatic recommendation.
-            timeReliable: candidates.every(
-                (candidate) => candidate.startSource !== "mtime" && !candidate.hasUncalibratedClock,
-            ),
+            // Filesystem mtime and unplaced spoofed clocks are not trustworthy
+            // recording times for automatic GPX overlap recommendations.
+            timeReliable:
+                !isClockSpoofed &&
+                candidates.every((candidate) => candidate.startSource !== "mtime" && !candidate.hasUncalibratedClock),
             footageRanges: tripFootageRanges(trip),
         });
     }

@@ -14,6 +14,8 @@ import {
     type VideoAssociationIndex,
 } from "../gps-association.js";
 import { bindRecordingLogs } from "../gps-time-association.js";
+import { activeGpsSpoofRepair, isSpoofedRecord, nonSpoofedLocalTime } from "../gps-spoof.js";
+import { isTripClockSpoofed } from "../gps-spoof-trip.js";
 import { applyStoredCameraTimezones } from "../camera-timezone.js";
 import { createLogger } from "../log.js";
 import { createSubscribers } from "../subscribers.js";
@@ -353,32 +355,49 @@ export async function startProgressiveIngest(ctx: ProgressiveIngestContext): Pro
         startUtc: number;
         source: VideoCandidate["startSource"];
         hasCameraClockOnly: boolean;
+        hadSpoofedClock: boolean;
         records: VideoCandidate["records"];
         classifierFields: ReturnType<typeof filenameClassifierFields>;
     }> = [];
+    const activeSpoof = activeGpsSpoofRepair();
+    const provisionalFilenameTime = (file: VendorFile): Date | null => {
+        const parsed = classifyFilenameTime(file);
+        return activeSpoof ? nonSpoofedLocalTime(parsed, activeSpoof.cutoffUnix) : parsed;
+    };
     for (const cf of ctx.newVideos) {
         const fingerprint = cameraFingerprint(cf.file);
         const cameraKey = candidateGroupingKey({ sourceKey: cf.file.sourceKey, fingerprint });
         const classifierFields = filenameClassifierFields(cf.file);
         const logTiming = ctx.videoTimingByFileKey.get(vendorFileKey(cf.file));
+        const rawFilenameTime = classifyFilenameTime(cf.file);
         const records = state.gpsLog ? recordsForVideo(state.gpsLog, cf.file, ctx.videoAssociation) : [];
+        const usableRecords = activeSpoof
+            ? records.filter((record) => !isSpoofedRecord(record, activeSpoof.cutoffUnix))
+            : records;
+        const hasSpoofedLogTiming =
+            activeSpoof !== null && logTiming?.startUtc != null && logTiming.startUtc > activeSpoof.cutoffUnix;
+        const hadSpoofedClock =
+            activeSpoof !== null &&
+            ((rawFilenameTime !== null && nonSpoofedLocalTime(rawFilenameTime, activeSpoof.cutoffUnix) === null) ||
+                usableRecords.length < records.length ||
+                hasSpoofedLogTiming);
         const { startUtc, source, isCameraClockOnly } = deriveStartUtc({
             file: cf.file,
             fingerprint,
             createdUtc: null,
             durationSec: NOMINAL_DERIVE_DURATION_SEC,
-            records,
+            records: usableRecords,
             fingerprintTz: ctx.tzByFingerprint.get(cameraKey) ?? null,
-            parseFilenameLocalTime: classifyFilenameTime,
+            parseFilenameLocalTime: provisionalFilenameTime,
             preciseFilenameOffsetSec: resolvePreciseClockOffsetForFile(
                 ctx.preciseOffsetRuns,
                 cameraKey,
                 cf.file,
-                classifyFilenameTime,
+                provisionalFilenameTime,
             ),
             // A log that dates frame 0 places the clip before any metadata read,
             // so the first trip list is already grouped by real time.
-            embeddedStartUtcHint: logTiming?.startUtc ?? null,
+            embeddedStartUtcHint: hasSpoofedLogTiming ? null : (logTiming?.startUtc ?? null),
             // No moov yet (createdUtc null), so the mvhd-corroborated branches
             // the flag gates cannot fire here; the real wall span is derived in
             // the post-metadata read rederive sweep.
@@ -392,6 +411,7 @@ export async function startProgressiveIngest(ctx: ProgressiveIngestContext): Pro
             startUtc,
             source,
             hasCameraClockOnly: isCameraClockOnly === true,
+            hadSpoofedClock,
             records,
             classifierFields,
         });
@@ -399,20 +419,26 @@ export async function startProgressiveIngest(ctx: ProgressiveIngestContext): Pro
 
     // Provisional per-fingerprint duration from the inter-clip spacing of BOTH
     // new and already-present candidates (more samples per camera). groupTrips
-    // then splits on real pauses; contiguous clips stay merged.
+    // then splits on real pauses; contiguous clips stay merged. Exclude clips
+    // whose spoofed clocks fell back to file mtime (often 1-3 s apart after a
+    // bulk copy) so they cannot collapse the camera's provisional clip length.
     const spacingSamples = [
-        ...ctx.allCandidates.map((c) => ({
-            fingerprint: candidateGroupingKey(c),
-            startUtc: c.startUtc,
-            channel: c.channel,
-            sequence: c.sequence,
-        })),
-        ...derived.map((d) => ({
-            fingerprint: d.cameraKey,
-            startUtc: d.startUtc,
-            channel: d.classifierFields.channel,
-            sequence: d.classifierFields.sequence,
-        })),
+        ...ctx.allCandidates
+            .filter((c) => !(c.gpsSpoof !== undefined && c.startSource === "mtime"))
+            .map((c) => ({
+                fingerprint: candidateGroupingKey(c),
+                startUtc: c.startUtc,
+                channel: c.channel,
+                sequence: c.sequence,
+            })),
+        ...derived
+            .filter((d) => !(d.hadSpoofedClock && d.source === "mtime"))
+            .map((d) => ({
+                fingerprint: d.cameraKey,
+                startUtc: d.startUtc,
+                channel: d.classifierFields.channel,
+                sequence: d.classifierFields.sequence,
+            })),
     ];
     const provisionalDuration = estimateProvisionalDurationByFingerprint(spacingSamples);
 
@@ -470,6 +496,7 @@ export async function startProgressiveIngest(ctx: ProgressiveIngestContext): Pro
     applyStoredCameraTimezones(ctx.allCandidates, state.gpsLog);
     if (
         logTimingChanged ||
+        activeSpoof !== null ||
         ctx.allCandidates.some(
             (candidate) => candidate.metadataReady === true || candidate.cameraTimezoneOverrideSec != null,
         )
@@ -477,14 +504,14 @@ export async function startProgressiveIngest(ctx: ProgressiveIngestContext): Pro
         rederiveStartUtcForCandidates(ctx.allCandidates, classifyFilenameTime, classifyFilenameClockTimelapse);
         bindReadyRecordingLogs(ctx.allCandidates);
         if (state.gpsLog) attachRecordsToCandidates(state.gpsLog, ctx.allCandidates, ctx.videoAssociation);
+    } else {
+        // Wall spans for time-lapse runs, from filename cadence alone - the
+        // provisional durations are per-fingerprint estimates, but the cadence
+        // factor is a ratio over the same estimate, so a parked lapse night
+        // bundles into one trip already in the instant list instead of jumping
+        // from N trips to one at the final sweep.
+        applyTimelapseCadenceWallSpans(ctx.allCandidates, classifyFilenameTime);
     }
-
-    // Wall spans for time-lapse runs, from filename cadence alone - the
-    // provisional durations are per-fingerprint estimates, but the cadence
-    // factor is a ratio over the same estimate, so a parked lapse night
-    // bundles into one trip already in the instant list instead of jumping
-    // from N trips to one at the final sweep.
-    applyTimelapseCadenceWallSpans(ctx.allCandidates, classifyFilenameTime);
 
     if (ctx.resolveLooseGpx) {
         // Show the destinations that will commit without changing live modes
@@ -1232,12 +1259,13 @@ function refreshTripsAfterRecordingRead(tripIndices: readonly number[]): void {
  */
 function refreshRecordingTrips(tripIndices: readonly number[]): void {
     const association = recordingAssociation();
+    const anchorPool = candidatePool ?? state.trips.flatMap(tripAllCandidates);
     for (const tripIdx of tripIndices) {
         const trip = state.trips[tripIdx];
         if (!trip) continue;
         const candidates = tripAllCandidates(trip);
         if (state.gpsLog) attachRecordsToCandidates(state.gpsLog, candidates, association);
-        rederiveStartUtcForCandidates(candidates, classifyFilenameTime, classifyFilenameClockTimelapse);
+        rederiveStartUtcForCandidates(candidates, classifyFilenameTime, classifyFilenameClockTimelapse, anchorPool);
         recordingAccel.merge(candidates);
         for (const frame of trip.frames) finalizeFrameTiming(frame);
         refreshRecordingTrip(tripIdx);
@@ -1304,14 +1332,17 @@ function startBackgroundFill(): void {
     // in the default view and the footage users most often want immediately;
     // direct clicks can still preempt this order.
     const pickFillIndices = (): number[] => {
-        const available: Array<{ index: number; startUtc: number; files: number }> = [];
+        const available: Array<{ index: number; startUtc: number; files: number; isClockSpoofed: boolean }> = [];
         for (let i = 0; i < state.trips.length; i++) {
             if (sessions.has(i)) continue;
             const trip = state.trips[i]!;
             const files = tripAllCandidates(trip).filter(needsRecordingMetadata).length;
-            if (files > 0) available.push({ index: i, startUtc: trip.startUtc, files });
+            if (files > 0) {
+                available.push({ index: i, startUtc: trip.startUtc, files, isClockSpoofed: isTripClockSpoofed(trip) });
+            }
         }
-        available.sort((a, b) => b.startUtc - a.startUtc);
+        // Dated trips sit at the top of the sidebar ahead of unplaced spoofed-clock trips.
+        available.sort((a, b) => Number(a.isClockSpoofed) - Number(b.isClockSpoofed) || b.startUtc - a.startUtc);
 
         const selected: number[] = [];
         let files = 0;

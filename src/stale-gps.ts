@@ -1,5 +1,6 @@
 import type { GpsRecord, VendorFile } from "./parsers/types.js";
 import type { VideoCandidate } from "./trips.js";
+import { realCreatedUtc, realEmbeddedStartUtcHint, withoutSpoofedRecords } from "./gps-spoof.js";
 
 const MIN_RECORDINGS = 3;
 const CLOCK_TOLERANCE_SEC = 3;
@@ -28,14 +29,16 @@ export interface StaleGpsAnalysis {
 /** A session verdict, separate from parser-owned records and their cache.
  *  Withholds either the entire embedded track (hasStaleGps) or only the
  *  carried-over frozen leading fix (staleLeadingFix), always preserving
- *  external tracks and leaving candidate.records untouched for diagnostics. */
+ *  external tracks and leaving candidate.records untouched for diagnostics.
+ *  A spoofed clock loses its spoofed fixes first (gps-spoof.ts). */
 export function usableCandidateRecords(
-    candidate: Pick<VideoCandidate, "records" | "hasStaleGps" | "staleLeadingFix">,
+    candidate: Pick<VideoCandidate, "records" | "hasStaleGps" | "staleLeadingFix" | "gpsSpoof">,
 ): GpsRecord[] {
-    if (candidate.hasStaleGps) return candidate.records.filter((record) => record.externalTrack);
+    const records = withoutSpoofedRecords(candidate);
+    if (candidate.hasStaleGps) return records.filter((record) => record.externalTrack);
     const leading = candidate.staleLeadingFix;
-    if (!leading) return candidate.records;
-    return candidate.records.filter(
+    if (!leading) return records;
+    return records.filter(
         (record) =>
             record.externalTrack ||
             record.timeAssociation ||
@@ -188,19 +191,20 @@ export function analyzeStaleGpsCandidates(
             candidate.metadataFailed ||
             candidate.isTimelapse ||
             (candidate.recordingMode !== null && candidate.recordingMode !== "normal") ||
-            candidate.embeddedStartUtcHint !== null ||
+            realEmbeddedStartUtcHint(candidate) !== null ||
             !Number.isFinite(candidate.durationSec) ||
             candidate.durationSec <= 0
         )
             continue;
-        const summary = summarizeEmbeddedGps(candidate.records);
+        const summary = summarizeEmbeddedGps(withoutSpoofedRecords(candidate));
         if (summary.constantFix === null && !summary.advancing) continue;
         const nameMs = parseFilenameTime(candidate)?.getTime();
         if (nameMs === undefined || !Number.isFinite(nameMs)) continue;
         const nameTime = nameMs / 1000;
         let containerOffset: number | null = null;
-        if (candidate.createdUtc !== null) {
-            const created = candidate.createdUtc.getTime() / 1000;
+        const createdUtc = realCreatedUtc(candidate);
+        if (createdUtc !== null) {
+            const created = createdUtc.getTime() / 1000;
             if (Number.isFinite(created)) containerOffset = created - nameTime;
         }
         const entry: ChannelEntry = {

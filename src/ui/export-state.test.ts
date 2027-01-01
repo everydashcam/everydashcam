@@ -1,11 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { buildTripTimeline, type Trip, type TripFrame } from "../trips.js";
+import { clip, NOW_MS, REAL_T0, reportedTime, SPOOF_T0, spoofSeconds } from "../__fixtures__/gps-spoof.js";
+import {
+    _resetForTests as resetGpsSpoof,
+    markGpsSpoofCandidates,
+    placeGpsSpoofCandidates,
+    setGpsSpoofRepair,
+    spoofCutoffUnix,
+} from "../gps-spoof.js";
+import { buildTripTimeline, groupTrips, type Trip, type TripFrame } from "../trips.js";
 import {
     _resetForTests,
     closeExportMode,
     exportPanelState,
     getExportMapPreviewProvider,
+    hasActiveOverlays,
+    isOverlayWidgetAvailable,
     openExportMode,
     resetExportRangeForTrip,
     setExportModePreparation,
@@ -54,6 +64,7 @@ beforeEach(() => {
 
 afterEach(() => {
     _resetForTests();
+    resetGpsSpoof();
     state.trips = [];
     state.active = null;
     state.exportModeOpen = false;
@@ -196,5 +207,44 @@ describe("export mode preparation", () => {
         current.resolve(true);
         await current.promise;
         expect(state.exportModeOpen).toBe(true);
+    });
+});
+
+describe("overlay widget availability on clock-spoofed trips", () => {
+    it("disables only the clock overlay when a manual GPX track is attached to an unplaced spoofed trip", () => {
+        const cutoff = spoofCutoffUnix(NOW_MS);
+        const spoofed = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        setGpsSpoofRepair({ cutoffUnix: cutoff, placements: new Map() });
+        markGpsSpoofCandidates([spoofed], reportedTime);
+        placeGpsSpoofCandidates([spoofed]);
+        const [trip] = groupTrips([spoofed]);
+        trip!.records = [
+            {
+                unixSeconds: REAL_T0,
+                active: true,
+                lat: 50,
+                lon: 30,
+                speedMs: 12,
+                bearingDeg: 90,
+                accelXg: 0,
+                accelYg: 0,
+                accelZg: 0,
+                mp4Filename: "S1.MP4",
+                externalTrack: true,
+                externalTrackKey: "track:manual.gpx",
+            },
+        ];
+        state.trips = [trip!];
+        state.active = { trip: 0, frame: 0 };
+
+        expect(isOverlayWidgetAvailable("clock", trip!)).toBe(false);
+        expect(isOverlayWidgetAvailable("speed", trip!)).toBe(true);
+
+        exportPanelState.overlayClock.enabled = true;
+        exportPanelState.overlaySpeed.enabled = false;
+        expect(hasActiveOverlays(trip!), "clock alone does not activate overlays or force re-encode").toBe(false);
+
+        exportPanelState.overlaySpeed.enabled = true;
+        expect(hasActiveOverlays(trip!)).toBe(true);
     });
 });

@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { NOW_MS, SPOOF_T0, clip, spoofSeconds } from "../__fixtures__/gps-spoof.js";
+import { _resetForTests, markGpsSpoofCandidates, setGpsSpoofRepair, spoofCutoffUnix } from "../gps-spoof.js";
 import { matchesTripSearch } from "../trip-filters.js";
-import type { Trip } from "../trips.js";
+import { groupTrips, type Trip } from "../trips.js";
 import { tripSearchText } from "./trip-search.js";
 
 /** A trip with one front clip; only the fields the search text reads. */
@@ -28,6 +30,31 @@ describe("tripSearchText", () => {
     it("finds a trip by name, note and file name", () => {
         expect(matchesTripSearch(text, "lake bridge")).toBe(true);
         expect(matchesTripSearch(text, "no20261031")).toBe(true);
+    });
+
+    it("indexes the title and file name of a fake-dated spoofed trip, while keeping real-dated trips searchable by date", () => {
+        setGpsSpoofRepair({ cutoffUnix: spoofCutoffUnix(NOW_MS), placements: new Map() });
+        try {
+            const fakeDated = clip({ name: "SPOOF_CLIP.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+            const realDated = clip({
+                name: "2026_0915_100000_F.MP4",
+                startUtc: Date.UTC(2026, 8, 15, 10, 0, 0) / 1000,
+                seconds: spoofSeconds(SPOOF_T0),
+            });
+            markGpsSpoofCandidates([fakeDated, realDated], () => null);
+            const [datedTrip, lostTrip] = groupTrips([realDated, fakeDated]);
+
+            const lostText = tripSearchText(lostTrip!);
+            expect(matchesTripSearch(lostText, "incorrect gps")).toBe(true);
+            expect(matchesTripSearch(lostText, "spoof_clip")).toBe(true);
+            expect(matchesTripSearch(lostText, "2028")).toBe(false);
+
+            const datedText = tripSearchText(datedTrip!);
+            expect(matchesTripSearch(datedText, "2026-09-15")).toBe(true);
+            expect(matchesTripSearch(datedText, "sep 15")).toBe(true);
+        } finally {
+            _resetForTests();
+        }
     });
 });
 

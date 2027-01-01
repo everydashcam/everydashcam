@@ -24,9 +24,11 @@ export interface TripFilters {
 
 /** What the map of all trips knows about one trip; all false without the map. */
 export interface TripMapFacts {
-    /** The trip has a route on the map. */
+    /** The trip has a real GPS route on the map. */
     hasTrack: boolean;
-    /** The route crosses the map's current frame. */
+    /** The trip is drawn only via a bridged spoof-repair link (no real route for place passes). */
+    hasMapLink?: boolean;
+    /** The route (or bridged spoof link) crosses the map's current frame. */
     inMapArea: boolean;
     /** The route passes through the chosen place. */
     passesPlace: boolean;
@@ -103,6 +105,7 @@ export function tripFilterFacts(
         favorites: meta?.isFavorite === true,
         searchText,
         hasTrack: mapFacts.hasTrack,
+        ...(mapFacts.hasMapLink ? { hasMapLink: true } : {}),
         inMapArea: mapFacts.inMapArea,
         passesPlace: mapFacts.passesPlace,
     };

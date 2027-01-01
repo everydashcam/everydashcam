@@ -1,8 +1,9 @@
 import type { ExpressionSpecification, Map as MapLibreMap } from "maplibre-gl";
 import type { RadarSpec } from "../map-radar.js";
 import type { MiniMapData } from "./state.js";
-import { unwrapTrackCoordinates } from "../coordinates.js";
-import { themeColors } from "./theme.js";
+import { unwrapLongitude, unwrapTrackCoordinates } from "../coordinates.js";
+import type { SpoofContinuation } from "../gps-spoof-trip.js";
+import { themeColors, withAlpha } from "./theme.js";
 
 /** Every route line on a viewer map shares this dark edge and white halo. */
 export const TRACK_OUTLINE_WIDTH_PX = 1;
@@ -101,6 +102,71 @@ export function addSpeedTrack(
             options.beforeId,
         );
     }
+}
+
+/**
+ * Where a trip starts or ends with spoofed GPS, the route keeps its last
+ * heading for a short way and fades out: the direction is known, the road is
+ * not. Drawn in the estimate color, apart from the speed gradient.
+ */
+export function addSpoofContinuations(
+    map: MapLibreMap,
+    lines: readonly SpoofContinuation[],
+    options: {
+        sourceId: string;
+        width: number;
+        beforeId?: string;
+        anchorCoords?: { start?: [number, number]; end?: [number, number] };
+    },
+): void {
+    if (lines.length === 0) return;
+    const { sourceId, width, anchorCoords } = options;
+    map.addSource(sourceId, {
+        type: "geojson",
+        lineMetrics: true,
+        data: {
+            type: "FeatureCollection",
+            features: lines.map((line) => {
+                const anchor = line.edge === "start" ? anchorCoords?.start : anchorCoords?.end;
+                const from: [number, number] = anchor
+                    ? [unwrapLongitude(line.from[0], anchor[0]), line.from[1]]
+                    : line.from;
+                return {
+                    type: "Feature",
+                    properties: {},
+                    // From the real fix outwards, so line-progress 0 is the opaque end.
+                    geometry: { type: "LineString", coordinates: unwrapTrackCoordinates([from, line.to]) },
+                };
+            }),
+        },
+    });
+    const color = themeColors().chartSpeed;
+    map.addLayer(
+        {
+            id: sourceId,
+            type: "line",
+            source: sourceId,
+            layout: { "line-cap": "round" },
+            paint: {
+                "line-width": width,
+                "line-gradient": [
+                    "interpolate",
+                    ["linear"],
+                    ["line-progress"],
+                    0,
+                    withAlpha(color, "e6"),
+                    1,
+                    withAlpha(color, "00"),
+                ] as ExpressionSpecification,
+            },
+        },
+        options.beforeId,
+    );
+}
+
+export function removeSpoofContinuations(map: MapLibreMap, sourceId: string): void {
+    if (map.getLayer(sourceId)) map.removeLayer(sourceId);
+    if (map.getSource(sourceId)) map.removeSource(sourceId);
 }
 
 export function removeSpeedTrack(map: MapLibreMap, sourceId: string, layerId = sourceId): void {

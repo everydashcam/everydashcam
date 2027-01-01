@@ -196,7 +196,12 @@ function rowsForCandidate(candidate: VideoCandidate): DetailRow[] {
 
     // How the wall-clock start was anchored - the reliability signal for the
     // marker/chart sync (see StartSource in trips.ts).
-    rows.push({ labelKey: "fileDetails.timeSource", value: timeSourceLabel(candidate.startSource) });
+    rows.push({
+        labelKey: "fileDetails.timeSource",
+        value: candidate.gpsSpoof?.isEstimated
+            ? escapeHtml(t("trip.gpsSpoofed.estimatedTime"))
+            : timeSourceLabel(candidate.startSource),
+    });
 
     // GPS: point count + which technique produced it, or an explicit "no GPS".
     if (candidate.records.length > 0) {

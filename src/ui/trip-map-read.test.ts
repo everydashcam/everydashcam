@@ -4,8 +4,15 @@
 
 import { beforeEach, describe, expect, it } from "vitest";
 
+import {
+    _resetForTests as resetGpsSpoof,
+    markGpsSpoofCandidates,
+    setGpsSpoofRepair,
+    spoofCutoffUnix,
+} from "../gps-spoof.js";
+import { NOW_MS, REAL_T0, SPOOF_T0, clip, realSeconds, spoofSeconds } from "../__fixtures__/gps-spoof.js";
 import type { ClassifiedFile } from "../parsers/registry.js";
-import type { Trip, VideoCandidate } from "../trips.js";
+import { groupTrips, type Trip, type VideoCandidate } from "../trips.js";
 import { vendorFileKey } from "../vendor-file-key.js";
 import { state } from "./state.js";
 import { _resetForTests as resetSearch, setTripMapScope } from "./trip-map-search.js";
@@ -62,6 +69,7 @@ describe("trip map reading", () => {
     beforeEach(() => {
         _resetForTests();
         resetSearch();
+        resetGpsSpoof();
         state.trips = [];
         state.pendingHeavyEmbeddedGps.clear();
         state.inflightEmbeddedGps.clear();
@@ -241,6 +249,39 @@ describe("trip map reading", () => {
         expect(seenSignal!.aborted).toBe(true);
         expect(asked).toEqual([0]);
         expect(trackReadProgress()).toBeNull();
+    });
+
+    it("keeps spoofed trips with unread embedded GPS readable while excluding settled spoofed trips", () => {
+        setGpsSpoofRepair({ cutoffUnix: spoofCutoffUnix(NOW_MS), placements: new Map() });
+        const unreadSpoofed = clip({ name: "U.MP4", startUtc: SPOOF_T0, seconds: [] });
+        const settledSpoofed = clip({
+            name: "S.MP4",
+            startUtc: SPOOF_T0 + 3600,
+            seconds: spoofSeconds(SPOOF_T0 + 3600),
+        });
+        markGpsSpoofCandidates([unreadSpoofed, settledSpoofed], (c) => new Date(c.startUtc * 1000));
+        state.trips = groupTrips([unreadSpoofed, settledSpoofed]);
+        markUnread(unreadSpoofed);
+
+        expect(untrackedTrips()).toEqual({ withoutGps: 0, unread: 1 });
+    });
+
+    it("keeps an unread spoofed trip readable even when spoofLinks bridges it between neighbours", () => {
+        setGpsSpoofRepair({ cutoffUnix: spoofCutoffUnix(NOW_MS), placements: new Map() });
+        const before = clip({ name: "A.MP4", startUtc: REAL_T0, seconds: realSeconds(REAL_T0, 40) });
+        const unreadMiddle = clip({
+            name: "P.MP4",
+            startUtc: REAL_T0 + 60,
+            seconds: [],
+        });
+        unreadMiddle.recordingMode = "parking";
+        unreadMiddle.createdUtc = new Date(SPOOF_T0 * 1000);
+        const after = clip({ name: "B.MP4", startUtc: REAL_T0 + 120, seconds: realSeconds(REAL_T0 + 140, 40) });
+        markGpsSpoofCandidates([before, unreadMiddle, after], (c) => new Date(c.startUtc * 1000));
+        state.trips = groupTrips([before, unreadMiddle, after]);
+        markUnread(unreadMiddle);
+
+        expect(untrackedTrips()).toEqual({ withoutGps: 0, unread: 1 });
     });
 
     it("does nothing when no shown trip has an unread track", () => {

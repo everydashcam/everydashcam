@@ -2146,3 +2146,47 @@ body.export-mode .sidebar-toggle,
         background: Highlight;
     }
 }
+
+/* ----- GPS spoofing repair (src/ui/gps-spoof-ui.ts) ----- */
+.gps-spoof-toggle[aria-pressed="true"] {
+    border-color: var(--accent);
+    color: var(--accent-ink);
+}
+.gps-spoof-toggle[hidden] {
+    display: none;
+}
+/* Clips are being compared: the icon breathes until the plan lands. */
+@media (prefers-reduced-motion: no-preference) {
+    .gps-spoof-toggle.is-busy svg {
+        animation: gps-spoof-busy 1.2s ease-in-out infinite;
+    }
+}
+@keyframes gps-spoof-busy {
+    50% {
+        opacity: 0.35;
+    }
+}
+.gps-spoof-toggle.is-busy {
+    cursor: progress;
+}
+
+/* A moved clip: the spoofed clock struck through, the estimate in the
+   estimate color shared with the readout's estimated speed. */
+.trip-files .file-spoof-time {
+    margin-top: var(--dc-space-1);
+    font-size: var(--dc-text-2xs);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.file-spoof-time__reported {
+    color: var(--fg-mute);
+}
+.file-spoof-time__estimate {
+    color: var(--info-ink);
+}
+@media (pointer: coarse) {
+    .trip-files .file-spoof-time {
+        grid-column: 1;
+        grid-row: 3;
+    }
+}

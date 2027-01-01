@@ -6,6 +6,7 @@
 // elements are created so the ruler fits in a single line without consuming
 // vertical space.
 
+import { isTripClockSpoofed } from "../gps-spoof-trip.js";
 import { contentToWallUtc, displayClockDate, displayTzSec, type Trip } from "../trips.js";
 
 import { formatClock } from "./date-format.js";
@@ -80,7 +81,8 @@ export function renderRangeRuler(
     // e.g. 17:42:18, 17:42:23. The values stay correct, only the roundness is
     // lost; per-segment re-alignment would make tick SPACING uneven inside one
     // ruler, which reads worse than off-grid labels.
-    const startClockSec = trip.startUtc + displayTzSec(trip.startUtc, trip.cameraTzSec);
+    const isClockSpoofed = isTripClockSpoofed(trip);
+    const startClockSec = isClockSpoofed ? 0 : trip.startUtc + displayTzSec(trip.startUtc, trip.cameraTzSec);
     const firstTick = firstRulerTickSec(visStart, intervalSec, startClockSec);
     type Tick = { t: number; xPct: number; edgeR: boolean };
     const ticks: Tick[] = [];
@@ -127,10 +129,14 @@ export function renderRangeRuler(
             labelEl.style.left = `${tick.xPct.toFixed(3)}%`;
         }
         const rel = formatTime(tick.t);
-        // tick.t is footage-sec; map to wall-clock for the absolute clock label
-        // (so it skips paused time and stays the real time of that footage).
-        const abs = formatAbsoluteClock(contentToWallUtc(trip.timeline, tick.t), withSeconds, trip.cameraTzSec);
-        labelEl.textContent = `${rel} | ${abs}`;
+        if (isClockSpoofed) {
+            labelEl.textContent = rel;
+        } else {
+            // tick.t is footage-sec; map to wall-clock for the absolute clock label
+            // (so it skips paused time and stays the real time of that footage).
+            const abs = formatAbsoluteClock(contentToWallUtc(trip.timeline, tick.t), withSeconds, trip.cameraTzSec);
+            labelEl.textContent = `${rel} | ${abs}`;
+        }
         frag.appendChild(labelEl);
     }
     host.appendChild(frag);

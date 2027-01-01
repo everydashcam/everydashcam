@@ -295,6 +295,30 @@
     display: none;
 }
 
+/* Trips the GPS spoofing repair keeps off the map. Below the corner controls,
+   clear of the phone sheet that covers the bottom. */
+.trip-map-spoof-note {
+    position: absolute;
+    left: 50%;
+    top: 56px;
+    z-index: 2;
+    width: max-content;
+    max-width: calc(100% - 24px);
+    padding: 5px 13px;
+    border: 1px solid var(--warn);
+    border-radius: var(--dc-radius-pill);
+    background: var(--bg-elev);
+    color: var(--fg);
+    font-family: var(--dc-font-body);
+    font-size: var(--dc-text-sm);
+    text-align: center;
+    transform: translateX(-50%);
+    pointer-events: none;
+}
+.trip-map-spoof-note[hidden] {
+    display: none;
+}
+
 /* Pointer probe: the circle a click would choose, positioned from JS. */
 .trip-map-probe {
     position: absolute;

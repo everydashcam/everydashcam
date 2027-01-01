@@ -23,6 +23,7 @@ export function registerCameraTimezoneHandler(handler: (trip: Trip, offsetSec: n
 export function getTripCameraTimezoneState(trip: Trip | null): TripCameraTimezoneState | null {
     if (!trip) return null;
     for (const candidate of tripAllCandidates(trip)) {
+        if (candidate.gpsSpoof?.spoofedNameNaiveSec != null) continue;
         const clock = classifyFilenameTime(candidate);
         if (!clock) continue;
         const cameraUnix = clock.getTime() / 1000;

@@ -3,6 +3,7 @@
 // moment. Cheap enough for the main thread: the area and circle queries first
 // reject trips by their bounding box.
 
+import type { TripSpoofLink } from "./spoof-links.js";
 import { segmentDistanceSquared, type TripMapTrack } from "./track-geometry.js";
 import { groundMetersPerWorldUnit, type WorldBounds } from "./world.js";
 
@@ -78,6 +79,28 @@ export function trackIntersectsArea(track: TripMapTrack, area: WorldBounds): boo
         if (bounds.minX >= minX && bounds.maxX <= maxX && bounds.minY >= area.minY && bounds.maxY <= area.maxY)
             return true;
         if (trackCrossesBox(track, minX, area.minY, maxX, area.maxY)) return true;
+    }
+    return false;
+}
+
+/** True when a spoof-repair link's stop point or bridged segment intersects `area`. */
+export function spoofLinkIntersectsArea(link: TripSpoofLink, area: WorldBounds): boolean {
+    const segments = [link.before, link.after].filter((seg): seg is NonNullable<typeof seg> => seg !== null);
+    for (const shift of [0, -1, 1]) {
+        const minX = area.minX + shift;
+        const maxX = area.maxX + shift;
+        if (
+            link.stop &&
+            link.stop.x >= minX &&
+            link.stop.x <= maxX &&
+            link.stop.y >= area.minY &&
+            link.stop.y <= area.maxY
+        ) {
+            return true;
+        }
+        for (const [a, b] of segments) {
+            if (segmentCrossesBox(a.x, a.y, b.x, b.y, minX, area.minY, maxX, area.maxY)) return true;
+        }
     }
     return false;
 }

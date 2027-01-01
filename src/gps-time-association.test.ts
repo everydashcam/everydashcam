@@ -1,6 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
+import { NOW_MS, REAL_T0, SPOOF_T0 } from "./__fixtures__/gps-spoof.js";
 import { recordsForVideo } from "./gps-association.js";
+import {
+    _resetForTests as resetGpsSpoof,
+    markGpsSpoofCandidates,
+    setGpsSpoofRepair,
+    spoofCutoffUnix,
+} from "./gps-spoof.js";
 import { bindRecordsByTimeRange } from "./gps-time-association.js";
 import { mergeIntoGpsLog, rebuildLog } from "./parser.js";
 import { csv70maiPrimitive } from "./parsers/primitives/csv-70mai.js";
@@ -442,5 +449,31 @@ describe("directory GPS time association", () => {
 
         const named = rebuildLog([], [point(110, { timeAssociation: undefined })], []);
         expect(bindRecordsByTimeRange(named, [absent]).log).toBe(named);
+    });
+
+    describe("with GPS spoofing repair active", () => {
+        afterEach(() => resetGpsSpoof());
+
+        it("binds placed spoofed clips to real directory logs and ignores spoofed rows and unplaced clips", () => {
+            const cutoff = spoofCutoffUnix(NOW_MS);
+            setGpsSpoofRepair({ cutoffUnix: cutoff, placements: new Map() });
+            const placed = video("Card/Normal/placed.mp4", REAL_T0, {
+                records: [point(SPOOF_T0, { timeAssociation: undefined, mp4Filename: "placed.mp4" })],
+            });
+            const unplaced = video("Card/Normal/unplaced.mp4", SPOOF_T0);
+            markGpsSpoofCandidates([placed, unplaced], (c) => new Date(c.startUtc * 1000));
+
+            const log = gpsLog(point(REAL_T0 + 10), point(SPOOF_T0 + 10));
+            const result = bindRecordsByTimeRange(log, [placed, unplaced]);
+
+            expect(
+                result.log.byVideoKey.get(vendorFileKey(placed))?.map((record) => record.unixSeconds),
+                "discarded spoofed own records do not block a real directory log",
+            ).toEqual([REAL_T0 + 10]);
+            expect(
+                result.log.byVideoKey.has(vendorFileKey(unplaced)),
+                "unplaced spoofed clip never binds to spoofed directory rows",
+            ).toBe(false);
+        });
     });
 });
