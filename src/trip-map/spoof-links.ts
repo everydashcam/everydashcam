@@ -43,6 +43,7 @@ interface CachedTripSnapshot {
     startUtc: number;
     endUtc: number;
     gpsOffsetSec: number;
+    isUnread: boolean;
 }
 
 const EMPTY_LINKS: ReadonlyMap<Trip, TripSpoofLink> = new Map();
@@ -52,7 +53,11 @@ const linksCache = new WeakMap<
     { repair: GpsSpoofRepair; stateVersion: number; snapshot: CachedTripSnapshot[]; links: Map<Trip, TripSpoofLink> }
 >();
 
-function matchesSnapshot(cached: readonly CachedTripSnapshot[], trips: readonly Trip[]): boolean {
+function matchesSnapshot(
+    cached: readonly CachedTripSnapshot[],
+    trips: readonly Trip[],
+    isUnread?: (trip: Trip) => boolean,
+): boolean {
     if (cached.length !== trips.length) return false;
     for (let i = 0; i < trips.length; i++) {
         const entry = cached[i]!;
@@ -63,7 +68,8 @@ function matchesSnapshot(cached: readonly CachedTripSnapshot[], trips: readonly 
             entry.recordCount !== (trip.records?.length ?? 0) ||
             entry.startUtc !== trip.startUtc ||
             entry.endUtc !== trip.endUtc ||
-            entry.gpsOffsetSec !== (trip.gpsOffsetSec ?? 0)
+            entry.gpsOffsetSec !== (trip.gpsOffsetSec ?? 0) ||
+            entry.isUnread !== Boolean(isUnread?.(trip))
         ) {
             return false;
         }
@@ -71,8 +77,12 @@ function matchesSnapshot(cached: readonly CachedTripSnapshot[], trips: readonly 
     return true;
 }
 
-/** Links of every trip that has one; empty while the repair is off. */
-export function spoofLinks(trips: readonly Trip[]): ReadonlyMap<Trip, TripSpoofLink> {
+/** Links of every trip that has one; empty while the repair is off. Trips whose
+ *  heavy embedded GPS is still unread (`isUnread`) are not bridged until read. */
+export function spoofLinks(
+    trips: readonly Trip[],
+    isUnread?: (trip: Trip) => boolean,
+): ReadonlyMap<Trip, TripSpoofLink> {
     const repair = activeGpsSpoofRepair();
     if (!repair) return EMPTY_LINKS;
     const stateVersion = gpsSpoofStateVersion();
@@ -81,7 +91,7 @@ export function spoofLinks(trips: readonly Trip[]): ReadonlyMap<Trip, TripSpoofL
         cached &&
         cached.repair === repair &&
         cached.stateVersion === stateVersion &&
-        matchesSnapshot(cached.snapshot, trips)
+        matchesSnapshot(cached.snapshot, trips, isUnread)
     ) {
         return cached.links;
     }
@@ -94,7 +104,7 @@ export function spoofLinks(trips: readonly Trip[]): ReadonlyMap<Trip, TripSpoofL
                 // The way on starts at the end of a drive, not at a short parking clip inside it.
                 if (group[i]!.endUtc <= end) continue;
                 end = group[i]!.endUtc;
-                addLink(group, i, links);
+                addLink(group, i, links, isUnread);
             }
         }
     }
@@ -105,6 +115,7 @@ export function spoofLinks(trips: readonly Trip[]): ReadonlyMap<Trip, TripSpoofL
         startUtc: trip.startUtc,
         endUtc: trip.endUtc,
         gpsOffsetSec: trip.gpsOffsetSec ?? 0,
+        isUnread: Boolean(isUnread?.(trip)),
     }));
     linksCache.set(trips, { repair, stateVersion, snapshot, links });
     return links;
@@ -142,7 +153,12 @@ function tripsByCamera(trips: readonly Trip[]): Trip[][] {
 }
 
 /** Follows the recordings after `group[first]` to the next trip with a real fix and links the two. */
-function addLink(group: readonly Trip[], first: number, links: Map<Trip, TripSpoofLink>): void {
+function addLink(
+    group: readonly Trip[],
+    first: number,
+    links: Map<Trip, TripSpoofLink>,
+    isUnread?: (trip: Trip) => boolean,
+): void {
     const from = group[first]!;
     const lastFix = from.records.findLast(isValidGpsFix);
     if (!lastFix) return;
@@ -158,6 +174,8 @@ function addLink(group: readonly Trip[], first: number, links: Map<Trip, TripSpo
             linkTrips(from, lastFix, between, next, firstFix, links);
             return;
         }
+        // Do not bridge across a trip whose heavy embedded GPS has not been read yet.
+        if (isUnread?.(next)) return;
         between.push(next);
         end = next.endUtc;
     }

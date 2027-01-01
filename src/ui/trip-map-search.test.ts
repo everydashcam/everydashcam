@@ -17,6 +17,7 @@ import type { PackedTripTrack } from "../trip-map/track-input.js";
 import { worldX, worldY, type WorldBounds } from "../trip-map/world.js";
 import type { GpsRecord } from "../parsers/types.js";
 import { groupTrips, type Trip } from "../trips.js";
+import { vendorFileKey } from "../vendor-file-key.js";
 
 // The worker is a browser API; the same simplification runs here in-process.
 vi.mock("./trip-map-worker-client.js", () => ({
@@ -231,6 +232,26 @@ describe("trip map search", () => {
         expect(Boolean(tripMapFactsFor(1).hasMapLink)).toBe(false);
         expect(tripMapFactsFor(1).inMapArea).toBe(false);
         expect(tripMapAreaCount()).toBe(2);
+
+        // An unread heavy-GPS trip bracketed by spoofed neighbours stays unlinked until read.
+        setGpsSpoofRepair({ cutoffUnix: spoofCutoffUnix(NOW_MS), placements: new Map() });
+        markGpsSpoofCandidates([a1, spoofDrive, parked, b1], (c) => new Date(c.startUtc * 1000));
+        state.trips = [...groupTrips([a1, spoofDrive, parked, b1]), farDrive];
+        syncTripMapLibrary(state.trips);
+        await settle();
+        const parkedKey = vendorFileKey(parked);
+        state.pendingHeavyEmbeddedGps.set(parkedKey, { candidate: parked, parserId: "viofo" } as never);
+        try {
+            refreshTripMapSearch();
+            expect(Boolean(tripMapFactsFor(1).hasMapLink), "unread trip does not claim a spoof bridge").toBe(false);
+            expect(tripMapFactsFor(1).inMapArea).toBe(false);
+            expect(tripMapAreaCount()).toBe(2);
+        } finally {
+            state.pendingHeavyEmbeddedGps.delete(parkedKey);
+        }
+        refreshTripMapSearch();
+        expect(tripMapFactsFor(1).hasMapLink, "settled trip gains its spoof bridge once read").toBe(true);
+        expect(tripMapAreaCount()).toBe(3);
     });
 
     it("emits a search update when a regroup reorders trips without changing cached track IDs", async () => {

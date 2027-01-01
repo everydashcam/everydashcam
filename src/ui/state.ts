@@ -222,6 +222,8 @@ export interface AppState {
     inflightEmbeddedGps: Map<string, number>;
     /** Confirmed failures from the last completed GPS attempt, keyed by recording identity. */
     failedEmbeddedGps: Set<string>;
+    /** Recordings "Read now" on the trip map already tried and left pending. */
+    tripMapReadTriedKeys: Set<string>;
     // Trip indices whose mandatory metadata read is in flight. Indices stay
     // stable until the closing regroup and are cleared on cancellation.
     readingTrips: Set<number>;
@@ -485,6 +487,7 @@ export const state: AppState = {
     pendingHeavyEmbeddedGps: new Map(),
     inflightEmbeddedGps: new Map(),
     failedEmbeddedGps: new Set(),
+    tripMapReadTriedKeys: new Set(),
     readingTrips: new Set(),
     recordingAnalysisProgress: null,
     channelBackends: {},

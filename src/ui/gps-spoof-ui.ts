@@ -113,6 +113,12 @@ function spoofedCandidates(candidates: readonly VideoCandidate[]): VideoCandidat
 /** Asks for a check after the trip list changed; cheap to call on every render. */
 export function scheduleGpsSpoofCheck(): void {
     if (!callbacks) return;
+    // Yield immediately when a new ingest is running instead of letting a
+    // superseded plan keep decoding frames behind the debounce window.
+    if (isIngestBusy() && planning) {
+        planning.controller.abort();
+        planning = null;
+    }
     // Keep the toggle tooltip localized immediately on language-switch re-renders.
     syncToggle();
     if (checkTimer !== null) clearTimeout(checkTimer);

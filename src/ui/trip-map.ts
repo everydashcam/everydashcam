@@ -22,7 +22,7 @@ import { bundleStepForZoom, zoomStepForZoom, type TripBundle } from "../trip-map
 import { farDotRadiusPx, farTrips, groupFarDots, type FarDot, type FarDotTrip } from "../trip-map/far-dots.js";
 import { FOLLOW_FIT_DURATION_MS, FOLLOW_FIT_PADDING_PX, shouldReframe, type ScreenBox } from "../trip-map/follow.js";
 import { placeRadiusWorld, trackPositionAt, type PlaceCircle } from "../trip-map/queries.js";
-import { spoofLinks, type TripSpoofLink, type WorldPoint } from "../trip-map/spoof-links.js";
+import type { TripSpoofLink, WorldPoint } from "../trip-map/spoof-links.js";
 import { trackGaps, type TripMapTrack } from "../trip-map/track-geometry.js";
 import { tripNeedsRecordingMetadata, type Trip } from "../trips.js";
 import { isTripFullySpoofed, tripGpsSpoofInfo } from "../gps-spoof-trip.js";
@@ -60,7 +60,6 @@ import { subscribeThemeChange, themeColors } from "./theme.js";
 import { subscribeTripMapLibrary, syncTripMapLibrary, tripMapEntries } from "./trip-map-library.js";
 import { getTripMapPreferences, setTripMapPreferences, subscribeTripMapPreferences } from "./trip-map-pref.js";
 import {
-    hasUnreadTripGps,
     startReadingTracks,
     stopReadingTracks,
     subscribeTrackRead,
@@ -70,16 +69,18 @@ import {
 } from "./trip-map-read.js";
 import {
     countTripsThrough,
+    hasUnreadTripGps,
     refreshTripMapSearch,
     setTripMapFrame,
     setTripMapPlace,
     subscribeTripMapScope,
     subscribeTripMapSearch,
+    tripMapAreaCount,
     tripMapPassesFor,
     tripMapPlace,
     tripMapPlaceIds,
-    tripMapAreaCount,
     tripMapScope,
+    tripMapSpoofLinks,
     tripMapTracksInScope,
 } from "./trip-map-search.js";
 import { requestTripMapBundle } from "./trip-map-worker-client.js";
@@ -648,7 +649,7 @@ function stopFollowing(current: TripMapView): void {
 function libraryBounds(tracks: readonly ReadyTrack[]): WorldBounds {
     const bounds = emptyBounds();
     for (const { track } of tracks) extendBounds(bounds, track.bounds);
-    const links = spoofLinks(state.trips);
+    const links = tripMapSpoofLinks();
     for (const index of tripMapScope()) {
         const trip = state.trips[index];
         const link = trip ? links.get(trip) : undefined;
@@ -922,7 +923,7 @@ function gapDataHasFeatures(data: GapData): boolean {
  *  plus a geometry-only signature independent of place-filter emphasis splitting. */
 function gapData(): { data: GapData; geometryKey: string } {
     const entries = tripMapEntries();
-    const links = spoofLinks(state.trips);
+    const links = tripMapSpoofLinks();
     const placeIds = tripMapPlace() ? tripMapPlaceIds() : null;
     const allLines: LngLatLine[] = [];
     const allStops: [number, number][] = [];
@@ -1627,7 +1628,7 @@ function highlightData(): HighlightData {
     if (tripIndex < 0) return empty;
     const trip = state.trips[tripIndex]!;
     const track = tripMapEntries()[tripIndex]?.track ?? null;
-    const link = spoofLinks(state.trips).get(trip);
+    const link = tripMapSpoofLinks().get(trip);
     const route: LngLatLine = [];
     const lines: LngLatLine[] = [[]];
     for (let index = 0; track && index < track.times.length; index++) {
@@ -1687,7 +1688,7 @@ export function syncTripMapStatus(): void {
     if (!view) return;
     const scope = tripMapScope();
     const entries = tripMapEntries();
-    const links = spoofLinks(state.trips);
+    const links = tripMapSpoofLinks();
     let onMap = 0;
     let read = 0;
     let spoofedOff = 0;
@@ -1934,7 +1935,11 @@ export function initTripMap(cb: TripMapCallbacks): void {
         if (event.target instanceof Element && event.target.closest('[data-action="show-trip-map"]'))
             showTripMapFromCard();
     });
-    subscribeTrackRead(syncTripMapStatus);
+    subscribeTrackRead(() => {
+        refreshTripMapSearch();
+        if (view && syncGapOverlay(view)) followLibrary(view);
+        syncTripMapStatus();
+    });
     dom.tripMapCounter.addEventListener("click", () => {
         if (isReadPanelOpen()) closeReadPanel();
         else openReadPanel();

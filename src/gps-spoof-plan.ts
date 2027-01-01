@@ -758,8 +758,10 @@ export function gpsSpoofPlanKey(candidates: readonly VideoCandidate[]): string {
             JSON.stringify([
                 vendorFileKey(candidate),
                 Math.round(reportedStart(candidate)),
+                Math.round(wallDuration(candidate)),
                 candidate.records.length,
                 candidate.metadataReady !== false,
+                candidate.metadataFailed === true,
                 candidate.cameraTzSec ?? null,
             ]),
         )

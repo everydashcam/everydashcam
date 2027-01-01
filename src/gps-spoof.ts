@@ -571,7 +571,12 @@ function recoverSpoofedStartUtc(candidate: VideoCandidate): number | null {
     if (!mark || mark.spoofedNameNaiveSec === null || candidate.startSource !== "gps") return null;
     const synced = syncedOwnRecords(candidate);
     const spoofed = synced.filter((record) => isSpoofedRecord(record, mark.cutoffUnix));
-    const real = synced.filter((record) => !isSpoofedRecord(record, mark.cutoffUnix));
+    // Prefer valid real fixes so real-clock V-status / accel-only rows emitted
+    // alongside spoofed stretches cannot hide internal/tail holes; fall back to
+    // clock-synced real rows only when the clip has no valid real position fix.
+    const realFixes = realOwnFixRecords(synced, mark.cutoffUnix);
+    const real =
+        realFixes.length > 0 ? realFixes : synced.filter((record) => !isSpoofedRecord(record, mark.cutoffUnix));
     if (real.length === 0) return null;
     const firstReal = real[0]!.unixSeconds;
     const duration = candidate.wallDurationSec ?? candidate.durationSec;

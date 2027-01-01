@@ -17,7 +17,8 @@ import {
 import { spoofLinks, type TripSpoofLink } from "../trip-map/spoof-links.js";
 import type { TripMapTrack } from "../trip-map/track-geometry.js";
 import type { WorldBounds } from "../trip-map/world.js";
-import type { Trip } from "../trips.js";
+import { tripAllCandidates, type Trip } from "../trips.js";
+import { vendorFileKey } from "../vendor-file-key.js";
 import { state } from "./state.js";
 import { subscribeTripMapLibrary, tripMapEntries } from "./trip-map-library.js";
 
@@ -48,6 +49,28 @@ let libraryEmitTimer: ReturnType<typeof setTimeout> | null = null;
 let lastEmitAt = -Infinity;
 const listeners = createSubscribers<[]>("trip-map-search");
 const scopeListeners = createSubscribers<[]>("trip-map-scope");
+
+/** Whether a recording's heavy embedded GPS still waits for a trip-map read. */
+export function isUnreadTripMapKey(key: string): boolean {
+    return (
+        state.pendingHeavyEmbeddedGps.has(key) &&
+        !state.failedEmbeddedGps.has(key) &&
+        !state.tripMapReadTriedKeys.has(key)
+    );
+}
+
+/** Whether any recording in `trip` still waits for (or is in) a heavy embedded GPS read. */
+export function hasUnreadTripGps(trip: Trip): boolean {
+    return tripAllCandidates(trip).some((candidate) => {
+        const key = vendorFileKey(candidate);
+        return isUnreadTripMapKey(key) || state.inflightEmbeddedGps.has(key);
+    });
+}
+
+/** Spoof-repair links for the trip map, excluding trips whose heavy GPS is still unread. */
+export function tripMapSpoofLinks(): ReadonlyMap<Trip, TripSpoofLink> {
+    return spoofLinks(state.trips, hasUnreadTripGps);
+}
 
 /** Trip indices in the scope, in `state.trips` order. */
 export function tripMapScope(): readonly number[] {
@@ -93,7 +116,7 @@ function recompute(): void {
     if (frame) {
         const inside = new Set<number>();
         for (const [id, track] of tracks) if (trackIntersectsArea(track, frame)) inside.add(id);
-        const links = spoofLinks(state.trips);
+        const links = tripMapSpoofLinks();
         areaLinkMap = links;
         const insideLinks = new Set<Trip>();
         for (const [trip, link] of links) {
@@ -228,7 +251,7 @@ export function subscribeTripMapSearch(listener: () => void): () => void {
 
 function ensureFreshAreaLinks(): void {
     if (frame === null) return;
-    const links = spoofLinks(state.trips);
+    const links = tripMapSpoofLinks();
     if (areaLinkSource === state.trips && areaLinkMap === links) return;
     areaLinkSource = state.trips;
     areaLinkMap = links;
@@ -252,7 +275,7 @@ export function tripMapFactsFor(tripIndex: number): TripMapFacts {
     const entry = tripMapEntries()[tripIndex];
     const trip = state.trips[tripIndex];
     const hasTrack = Boolean(entry?.track);
-    const hasLink = trip !== undefined && spoofLinks(state.trips).has(trip);
+    const hasLink = trip !== undefined && tripMapSpoofLinks().has(trip);
     if (!hasTrack && !hasLink) return NO_TRIP_MAP_FACTS;
     const inTrackArea = hasTrack && (areaIds === null || areaIds.has(entry!.id));
     const inLinkArea = hasLink && (areaLinkTrips === null || areaLinkTrips.has(trip));
@@ -275,7 +298,7 @@ export function tripMapAreaCount(): number | null {
     ensureFreshAreaLinks();
     if (!areaIds) return null;
     const entries = tripMapEntries();
-    const links = spoofLinks(state.trips);
+    const links = tripMapSpoofLinks();
     let count = 0;
     for (const index of tripMapScope()) {
         const entry = entries[index];
@@ -304,6 +327,7 @@ export function _resetForTests(): void {
     scope = null;
     passesById = new Map();
     frame = null;
+    state.tripMapReadTriedKeys.clear();
     areaIds = null;
     areaLinkTrips = null;
     areaLinkSource = null;

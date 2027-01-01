@@ -448,4 +448,29 @@ describe("gps-spoof-ui lifecycle", () => {
             expect.objectContaining({ messageKey: "gpsSpoof.done", messageParams: { placed: 0, left: 1 } }),
         );
     });
+
+    it("aborts an in-flight plan immediately when scheduleGpsSpoofCheck sees a new ingest", async () => {
+        const a1 = clip({ name: "A1.MP4", startUtc: REAL_T0, seconds: realSeconds(REAL_T0) });
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        candidates = [a1, s1];
+        state.trips = groupTrips(candidates);
+
+        scheduleGpsSpoofCheck();
+        vi.advanceTimersByTime(1600);
+
+        let capturedSignal: AbortSignal | undefined;
+        mocks.extractFrameAt.mockImplementationOnce((_candidate: unknown, _sec: unknown, signal: unknown) => {
+            capturedSignal = signal as AbortSignal | undefined;
+            return new Promise(() => {});
+        });
+
+        mocks.toggle!.click();
+        await flushMicrotasks();
+        expect(capturedSignal?.aborted).toBe(false);
+
+        // New ingest starts and renders trips; scheduleGpsSpoofCheck aborts immediately (no 1.5 s wait).
+        state.ingestController = new AbortController();
+        scheduleGpsSpoofCheck();
+        expect(capturedSignal?.aborted).toBe(true);
+    });
 });

@@ -931,6 +931,49 @@ describe("repair marks", () => {
 
         expect(spoofedStretches(withAccelTail, CUTOFF)).toEqual([[REAL_T0 + 29, REAL_T0 + 60]]);
         expect(spoofedClockEdges(withAccelTail, CUTOFF)).toEqual({ start: null, end: SPOOF_T0 + 59 });
+
+        // Same real-clock accel-only pattern during spoofed-filename start recovery:
+        // neither an internal hole nor a spoofed tail may be double-subtracted.
+        const makeAccelRows = (startSec: number, count: number, name: string) =>
+            Array.from({ length: count }, (_, i) => ({
+                unixSeconds: startSec + i,
+                active: false,
+                lat: 0,
+                lon: 0,
+                speedMs: Number.NaN,
+                bearingDeg: Number.NaN,
+                accelXg: 0,
+                accelYg: 0,
+                accelZg: 1,
+                mp4Filename: name,
+            }));
+        const recoveryInternalAccel = clip({
+            name: "R_INT_ACCEL.MP4",
+            startUtc: SPOOF_T0,
+            seconds: [
+                ...realSeconds(REAL_T0 + 15, 15),
+                ...spoofSeconds(SPOOF_T0 + 500, 10),
+                ...realSeconds(REAL_T0 + 40, 20),
+            ],
+        });
+        recoveryInternalAccel.records = [
+            ...recoveryInternalAccel.records.slice(0, 15),
+            ...makeAccelRows(REAL_T0 + 30, 10, recoveryInternalAccel.file.name),
+            ...recoveryInternalAccel.records.slice(15),
+        ];
+        const recoveryTailAccel = clip({
+            name: "R_TAIL_ACCEL.MP4",
+            startUtc: SPOOF_T0,
+            seconds: [...realSeconds(REAL_T0 + 15, 30), ...spoofSeconds(SPOOF_T0 + 500, 15)],
+        });
+        recoveryTailAccel.records = [
+            ...recoveryTailAccel.records.slice(0, 30),
+            ...makeAccelRows(REAL_T0 + 45, 15, recoveryTailAccel.file.name),
+            ...recoveryTailAccel.records.slice(30),
+        ];
+        rederiveStartUtcForCandidates([recoveryInternalAccel, recoveryTailAccel], () => new Date(SPOOF_T0 * 1000));
+        expect(recoveryInternalAccel.startUtc).toBe(REAL_T0);
+        expect(recoveryTailAccel.startUtc).toBe(REAL_T0);
     });
 
     it("ignores a placement whose anchor is spoofed too", () => {
