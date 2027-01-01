@@ -101,10 +101,14 @@ export function spoofLinks(
             group.sort((a, b) => a.startUtc - b.startUtc);
             let end = -Infinity;
             for (let i = 0; i < group.length; i++) {
-                // The way on starts at the end of a drive, not at a short parking clip inside it.
-                if (group[i]!.endUtc <= end) continue;
-                end = group[i]!.endUtc;
-                addLink(group, i, links, isUnread);
+                const trip = group[i]!;
+                // The way on starts at the end of a drive with a real fix, not at
+                // a short parking clip or a GPS-less trip enclosing a real drive.
+                if (trip.endUtc <= end) continue;
+                const lastFix = trip.records.findLast(isValidGpsFix);
+                if (!lastFix) continue;
+                end = trip.endUtc;
+                addLink(group, i, lastFix, links, isUnread);
             }
         }
     }
@@ -156,12 +160,11 @@ function tripsByCamera(trips: readonly Trip[]): Trip[][] {
 function addLink(
     group: readonly Trip[],
     first: number,
+    lastFix: GpsRecord,
     links: Map<Trip, TripSpoofLink>,
     isUnread?: (trip: Trip) => boolean,
 ): void {
     const from = group[first]!;
-    const lastFix = from.records.findLast(isValidGpsFix);
-    if (!lastFix) return;
     const between: Trip[] = [];
     let end = from.endUtc;
     for (let i = first + 1; i < group.length; i++) {

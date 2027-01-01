@@ -1938,6 +1938,7 @@ export function initTripMap(cb: TripMapCallbacks): void {
     subscribeTrackRead(() => {
         refreshTripMapSearch();
         if (view && syncGapOverlay(view)) followLibrary(view);
+        renderHighlight();
         syncTripMapStatus();
     });
     dom.tripMapCounter.addEventListener("click", () => {

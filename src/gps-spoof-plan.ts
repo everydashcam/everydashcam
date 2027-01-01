@@ -22,7 +22,7 @@
 import { throwIfCancelled } from "./abort-signals.js";
 import { type SpoofPlacement, hasReportedSpoofedClock, spoofedClockEdges } from "./gps-spoof.js";
 import type { Channel } from "./parsers/types.js";
-import { CHANNEL_PRIORITY, candidateGroupingKey, type VideoCandidate } from "./trips.js";
+import { CHANNEL_PRIORITY, OVERLAP_SPLIT_TOLERANCE_SEC, candidateGroupingKey, type VideoCandidate } from "./trips.js";
 import { vendorFileKey } from "./vendor-file-key.js";
 
 /** Fake-clock seam between consecutive files: about one second of GPS cadence
@@ -32,8 +32,11 @@ const CLOCK_SEAM_TOLERANCE_SEC = 3;
  *  stream; more than this and the first one ends its stretch of footage. */
 const REAL_SEAM_TOLERANCE_SEC = 5;
 /** Each estimated file can be off by its own seam; the tolerance for meeting a
- *  normal recording again grows with the chain. */
+ *  normal recording again grows with the chain, capped at the trip-grouping
+ *  overlap split threshold so a long chain never overlaps a neighbour by enough
+ *  to split it back out in `groupTrips`. */
 const REAL_SEAM_TOLERANCE_PER_FILE_SEC = 1;
+const MAX_SEAM_OVERLAP_SEC = OVERLAP_SPLIT_TOLERANCE_SEC;
 /** Estimated seams are spread over a run that has normal recordings on both
  *  sides, but never wider than a camera's own seam: a larger remainder is
  *  missing footage and stays a pause. */
@@ -274,8 +277,8 @@ export async function planGpsSpoofRepair(
             !channelSlots(ch).some((slot) => overlapsSlot(slot.from, slot.to, from, duration, toleranceSec));
         const hasRoom = (from: number, duration: number, toleranceSec = REAL_SEAM_TOLERANCE_SEC) =>
             hasChannelRoom(channel, from, duration, toleranceSec);
-        const hasClearPath = (from: number, to: number, toleranceSec: number) =>
-            !taken.some((slot) => slot.to > from + toleranceSec && slot.from < to - toleranceSec);
+        const hasClearPath = (from: number, to: number) =>
+            !taken.some((slot) => slot.to > from + REAL_SEAM_TOLERANCE_SEC && slot.from < to - REAL_SEAM_TOLERANCE_SEC);
         const place = (unit: Unit, anchor: Unit, edge: "start" | "end", offsetSec: number) => {
             placed.set(unit, { anchor, edge, offsetSec });
             const from = (edge === "end" ? end(anchor) : anchor.start) + offsetSec;
@@ -336,7 +339,7 @@ export async function planGpsSpoofRepair(
                             other.anchor !== chainTail &&
                             other.realEnd <= head.start + seamTolerance &&
                             other.realEnd >= head.start - MAX_PICTURE_RETURN_SEC &&
-                            hasClearPath(other.realEnd, head.start, seamTolerance),
+                            hasClearPath(other.realEnd, head.start),
                     )
                     .map((other) => other.unit),
                 ...[...pool].filter(fitsBeforeHead),
@@ -384,14 +387,17 @@ export async function planGpsSpoofRepair(
             for (;;) {
                 throwIfCancelled(signal);
                 const isChained = chain.length > 0;
-                const seamTolerance = REAL_SEAM_TOLERANCE_SEC + chain.length * REAL_SEAM_TOLERANCE_PER_FILE_SEC;
+                const seamTolerance = Math.min(
+                    MAX_SEAM_OVERLAP_SEC,
+                    REAL_SEAM_TOLERANCE_SEC + chain.length * REAL_SEAM_TOLERANCE_PER_FILE_SEC,
+                );
                 const returning = isChained
                     ? [...heads].filter(
                           (head) =>
                               head !== tail &&
                               head.start >= realEnd - seamTolerance &&
                               head.start <= realEnd + MAX_PICTURE_RETURN_SEC &&
-                              hasClearPath(realEnd, head.start, seamTolerance),
+                              hasClearPath(realEnd, head.start),
                       )
                     : [];
                 const from = current;
@@ -484,7 +490,10 @@ export async function planGpsSpoofRepair(
             for (;;) {
                 throwIfCancelled(signal);
                 const following = current;
-                const seamTolerance = REAL_SEAM_TOLERANCE_SEC + chain.length * REAL_SEAM_TOLERANCE_PER_FILE_SEC;
+                const seamTolerance = Math.min(
+                    MAX_SEAM_OVERLAP_SEC,
+                    REAL_SEAM_TOLERANCE_SEC + chain.length * REAL_SEAM_TOLERANCE_PER_FILE_SEC,
+                );
                 const fitting = [...pool].filter((unit) =>
                     hasRoom(realStart - unit.duration, unit.duration, seamTolerance),
                 );
@@ -754,17 +763,24 @@ export async function planGpsSpoofRepair(
  */
 export function gpsSpoofPlanKey(candidates: readonly VideoCandidate[]): string {
     return candidates
-        .map((candidate) =>
-            JSON.stringify([
+        .map((candidate) => {
+            // Count only own clock-bearing records so attaching derived directory
+            // logs (timeAssociation) or loose GPX (externalTrack) does not trigger
+            // a redundant re-plan and frame re-decode.
+            let ownRecords = 0;
+            for (const record of candidate.records) {
+                if (!record.externalTrack && !record.timeAssociation) ownRecords += 1;
+            }
+            return JSON.stringify([
                 vendorFileKey(candidate),
                 Math.round(reportedStart(candidate)),
                 Math.round(wallDuration(candidate)),
-                candidate.records.length,
+                ownRecords,
                 candidate.metadataReady !== false,
                 candidate.metadataFailed === true,
                 candidate.cameraTzSec ?? null,
-            ]),
-        )
+            ]);
+        })
         .sort()
         .join("\n");
 }

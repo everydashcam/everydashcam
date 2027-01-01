@@ -625,7 +625,7 @@ const DEFAULT_CHANNEL: Channel = "front";
  * collision, which overlaps by a full clip length (60s+). Only positive overlap
  * beyond this triggers a split; smaller overlaps stay one trip.
  */
-const OVERLAP_SPLIT_TOLERANCE_SEC = 15;
+export const OVERLAP_SPLIT_TOLERANCE_SEC = 15;
 
 /**
  * Provisional clip duration used before the moov is read. groupTrips

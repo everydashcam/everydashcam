@@ -1238,6 +1238,46 @@ describe("planGpsSpoofRepair", () => {
         expect(backwardPlan.unplaced).toBe(2);
     });
 
+    it("caps seam overlap and preserves intervening normal clips on long spoofed chains", async () => {
+        // 30-clip spoofed chain (30 min): unbounded seamTolerance would reach 35 s,
+        // letting clip 30 intrude >15 s into an adjacent normal clip (splitting it in
+        // groupTrips) and letting hasClearPath skip right over a 60 s intervening normal clip.
+        const tail = clip({
+            name: "A00.MP4",
+            startUtc: at(0),
+            seconds: [...realSeconds(at(0), 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+        });
+        const chainClips = Array.from({ length: 30 }, (_, index) =>
+            clip({
+                name: `S${String(index + 1).padStart(2, "0")}.MP4`,
+                startUtc: SPOOF_T0 + index * 60,
+                seconds: spoofSeconds(SPOOF_T0 + index * 60),
+            }),
+        );
+        // Existing normal drive starts 25 s before clip 30's end (overlap 25 s > 15 s split tolerance).
+        const intruder = clip({
+            name: "N1.MP4",
+            startUtc: at(60 + 29 * 60 + 35),
+            seconds: realSeconds(at(60 + 29 * 60 + 35)),
+        });
+        // Later normal head beyond `intruder`: must NOT be reached across `intruder`.
+        const laterHead = clip({
+            name: "N2.MP4",
+            startUtc: at(60 + 30 * 60 + 50),
+            seconds: realSeconds(at(60 + 30 * 60 + 50)),
+        });
+
+        const plan = await repair([tail, ...chainClips, intruder, laterHead], async (previous, next) => {
+            if (previous === chainClips[28] && next === laterHead) return 0.98;
+            return 0.4;
+        });
+
+        // Clips 1..29 fit cleanly before `intruder`, while clip 30 (25 s overlap > 15 s) is refused.
+        expect(plan.placements.size).toBe(29);
+        expect(plan.placements.has(vendorFileKey(chainClips[29]!))).toBe(false);
+        expect(plan.unplaced).toBe(1);
+    });
+
     it("forgets every placement when the repair is off", async () => {
         const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
         const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });

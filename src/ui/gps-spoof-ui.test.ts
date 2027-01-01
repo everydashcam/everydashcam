@@ -473,4 +473,43 @@ describe("gps-spoof-ui lifecycle", () => {
         scheduleGpsSpoofCheck();
         expect(capturedSignal?.aborted).toBe(true);
     });
+
+    it("does not re-plan or re-decode when derived directory-log or external GPX records are attached", async () => {
+        const a1 = clip({ name: "A1.MP4", startUtc: REAL_T0, seconds: realSeconds(REAL_T0) });
+        const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
+        candidates = [a1, s1];
+        state.trips = groupTrips(candidates);
+
+        scheduleGpsSpoofCheck();
+        vi.advanceTimersByTime(1600);
+
+        mocks.extractFrameAt.mockResolvedValue(null);
+        mocks.toggle!.click();
+        await flushMicrotasks();
+        const decodeCallsAfterPlan = mocks.extractFrameAt.mock.calls.length;
+        expect(decodeCallsAfterPlan).toBeGreaterThan(0);
+
+        // Attach derived directory-log (`timeAssociation`) and loose GPX (`externalTrack`) records.
+        s1.records = [
+            ...s1.records,
+            {
+                ...a1.records[0]!,
+                unixSeconds: REAL_T0 + 60,
+                mp4Filename: s1.file.name,
+                timeAssociation: { sourcePath: "GPSData000001.txt", extractorId: "70mai-gps" },
+            },
+            {
+                ...a1.records[0]!,
+                unixSeconds: REAL_T0 + 61,
+                mp4Filename: s1.file.name,
+                externalTrack: true,
+                externalTrackKey: "track:manual.gpx",
+            },
+        ];
+        scheduleGpsSpoofCheck();
+        vi.advanceTimersByTime(1600);
+        await flushMicrotasks();
+
+        expect(mocks.extractFrameAt.mock.calls.length, "no redundant frame re-decode").toBe(decodeCallsAfterPlan);
+    });
 });

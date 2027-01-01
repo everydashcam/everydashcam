@@ -213,6 +213,39 @@ describe("spoofLinks", () => {
         expect(worldToLon(stop!.x)).toBeCloseTo(parkEnd.lon + driftLon / 2, 6);
     });
 
+    it("does not let an enclosing GPS-less trip hide an inner GPS-bearing trip from linking", () => {
+        // Wide GPS-less trip [0..300] encloses a real drive [60..120] whose tail is spoofed,
+        // followed immediately by a real drive [120..180]. The GPS-less trip must not advance
+        // `end` past [60..120] and hide `innerDrive` from initiating its outgoing link.
+        const wideGpsLess = clip({
+            name: "W0.MP4",
+            startUtc: REAL_T0,
+            durationSec: 300,
+            seconds: [],
+        });
+        wideGpsLess.recordingMode = "parking";
+        const innerDrive = clip({
+            name: "D1.MP4",
+            startUtc: REAL_T0 + 60,
+            seconds: [...realSeconds(REAL_T0 + 60, 30), ...spoofSeconds(SPOOF_T0, 30)],
+        });
+        const nextDrive = clip({
+            name: "D2.MP4",
+            startUtc: REAL_T0 + 120,
+            seconds: realSeconds(REAL_T0 + 120, 60),
+        });
+        setGpsSpoofRepair({ cutoffUnix: spoofCutoffUnix(NOW_MS), placements: new Map() });
+        for (const candidate of [innerDrive, nextDrive]) candidate.recordingMode = "normal";
+        markGpsSpoofCandidates([wideGpsLess, innerDrive, nextDrive], () => null);
+        const [wideTrip] = groupTrips([wideGpsLess]);
+        const [innerTrip] = groupTrips([innerDrive]);
+        const [nextTrip] = groupTrips([nextDrive]);
+
+        const links = spoofLinks([wideTrip!, innerTrip!, nextTrip!]);
+        expect(links.get(innerTrip!)?.after).toBeTruthy();
+        expect(links.get(nextTrip!)?.before).toBeFalsy();
+    });
+
     it("finds nothing while the repair is off", () => {
         expect(spoofLinks(groupTrips([real(0), real(1)])).size).toBe(0);
     });
