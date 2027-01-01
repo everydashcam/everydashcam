@@ -28,6 +28,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     {
+        id: "2027-01-01.1",
+        category: "feature",
+        text: {
+            en: "Added repair for trips split by GPS spoofing — thanks, @Crasher-ua!",
+            ru: "Добавлено восстановление поездок, разбитых из-за подмены GPS. @Crasher-ua, спасибо за вклад!",
+            de: "Reparatur für durch GPS-Spoofing geteilte Fahrten hinzugefügt – danke an @Crasher-ua!",
+            es: "Añadida la reparación de trayectos divididos por suplantación de GPS. ¡Gracias, @Crasher-ua!",
+            fr: "Ajout de la réparation des trajets divisés par une usurpation GPS — merci à @Crasher-ua !",
+            pl: "Dodano naprawę przejazdów rozdzielonych przez fałszowanie GPS — dzięki, @Crasher-ua!",
+            pt: "Adicionada reparação para viagens divididas por falsificação de GPS — obrigado, @Crasher-ua!",
+            zh: "新增修复因 GPS 欺骗而被拆分行程的功能，感谢 @Crasher-ua！",
+            ja: "GPS スプーフィングで分断された走行を修復する機能を追加しました。@Crasher-ua さん、ありがとうございます！",
+            ko: "GPS 스푸핑으로 나뉜 주행을 복구하는 기능이 추가됐어요. @Crasher-ua 님, 감사합니다!",
+        },
+    },
+    {
         id: "2026-12-31.1",
         category: "improvement",
         text: {
