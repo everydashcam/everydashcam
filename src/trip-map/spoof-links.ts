@@ -169,14 +169,20 @@ function addLink(
     let end = from.endUtc;
     for (let i = first + 1; i < group.length; i++) {
         const next = group[i]!;
-        // A short parking clip can lie inside a drive that goes on around it.
-        if (next.endUtc <= end) continue;
-        if (next.startUtc - end > MAX_UNRECORDED_SEC) return;
         const firstFix = next.records.find(isValidGpsFix);
         if (firstFix) {
-            linkTrips(from, lastFix, between, next, firstFix, links);
+            // A short GPS-bearing clip completely enclosed inside `from` is not the next drive.
+            if (next.endUtc <= from.endUtc) continue;
+            // Always stop at the first subsequent trip with a real fix (never jump over
+            // it even if a wide GPS-less trip in `between` extends past it).
+            if (next.startUtc - end > MAX_UNRECORDED_SEC) return;
+            const spanned = between.filter((trip) => trip.endUtc <= next.endUtc);
+            linkTrips(from, lastFix, spanned, next, firstFix, links);
             return;
         }
+        // A short GPS-less clip completely enclosed by the span so far adds no new time.
+        if (next.endUtc <= end) continue;
+        if (next.startUtc - end > MAX_UNRECORDED_SEC) return;
         // Do not bridge across a trip whose heavy embedded GPS has not been read yet.
         if (isUnread?.(next)) return;
         between.push(next);
@@ -204,9 +210,19 @@ function linkTrips(
         const sec = drivingSec(trip, start, end);
         return !isSpoofedEdge && sec <= 2 ? 0 : sec;
     };
-    const afterSec = edgeDrivingSec(from, lastFix.unixSeconds, from.endUtc, fromEndSpoofed);
-    const beforeSec = edgeDrivingSec(to, to.startUtc, firstFix.unixSeconds, toStartSpoofed);
-    const betweenSec = between.map((trip) => drivingSec(trip, trip.startUtc, trip.endUtc));
+    // Advance a non-overlapping cursor across `[lastFix, firstFix]` so overlapping
+    // GPS-less driving trips never double-count driving time in `totalSec`.
+    const afterEnd = Math.min(from.endUtc, firstFix.unixSeconds);
+    const afterSec = edgeDrivingSec(from, lastFix.unixSeconds, afterEnd, fromEndSpoofed);
+    let cursor = Math.max(lastFix.unixSeconds, afterEnd);
+    const betweenSec = between.map((trip) => {
+        const segStart = Math.max(cursor, trip.startUtc);
+        const segEnd = Math.min(firstFix.unixSeconds, trip.endUtc);
+        if (!trip.isParking && segEnd > cursor) cursor = segEnd;
+        return drivingSec(trip, segStart, segEnd);
+    });
+    const beforeStart = Math.max(cursor, to.startUtc);
+    const beforeSec = edgeDrivingSec(to, beforeStart, firstFix.unixSeconds, toStartSpoofed);
     const totalSec = betweenSec.reduce((sum, seconds) => sum + seconds, afterSec + beforeSec);
     const meters = haversineMeters(lastFix.lat, lastFix.lon, firstFix.lat, firstFix.lon);
     const start = { x: worldX(lastFix.lon), y: worldY(lastFix.lat) };
@@ -237,8 +253,10 @@ function linkTrips(
             linkOf(trip).stop = pointAt(seconds);
             return;
         }
+        const legSec = betweenSec[index]!;
+        if (legSec <= 0) return;
         const legStart = pointAt(seconds);
-        seconds += betweenSec[index]!;
+        seconds += legSec;
         linkOf(trip).before = [legStart, pointAt(seconds)];
     });
     if (beforeSec > 0) linkOf(to).before = [pointAt(seconds), finish];

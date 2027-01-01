@@ -246,6 +246,87 @@ describe("spoofLinks", () => {
         expect(links.get(nextTrip!)?.before).toBeFalsy();
     });
 
+    it("stops at an inner GPS-bearing drive instead of jumping over it across a wide GPS-less trip", () => {
+        // Drive 1 [0..60] (spoofed tail [30..59]), wide GPS-less W [60..300],
+        // Drive 2 [90..150] (enclosed inside W, real GPS [90..119] + spoofed tail [120..149]),
+        // Drive 3 [150..210] (real GPS [150..209]).
+        // Drive 1 must link to Drive 2 (never jump over Drive 2 to Drive 3), and Drive 2 links to Drive 3.
+        const d1 = clip({
+            name: "D1.MP4",
+            startUtc: REAL_T0,
+            seconds: [...realSeconds(REAL_T0, 30), ...spoofSeconds(SPOOF_T0, 30)],
+        });
+        const wide = clip({
+            name: "W1.MP4",
+            startUtc: REAL_T0 + 60,
+            durationSec: 240,
+            seconds: [],
+        });
+        wide.recordingMode = "parking";
+        const d2 = clip({
+            name: "D2.MP4",
+            startUtc: REAL_T0 + 90,
+            seconds: [...realSeconds(REAL_T0 + 90, 30), ...spoofSeconds(SPOOF_T0 + 90, 30)],
+        });
+        const d3 = clip({
+            name: "D3.MP4",
+            startUtc: REAL_T0 + 150,
+            seconds: realSeconds(REAL_T0 + 150, 60),
+        });
+        setGpsSpoofRepair({ cutoffUnix: spoofCutoffUnix(NOW_MS), placements: new Map() });
+        for (const c of [d1, d2, d3]) c.recordingMode = "normal";
+        markGpsSpoofCandidates([d1, wide, d2, d3], () => null);
+        const [t1] = groupTrips([d1]);
+        const [tWide] = groupTrips([wide]);
+        const [t2] = groupTrips([d2]);
+        const [t3] = groupTrips([d3]);
+
+        const links = spoofLinks([t1!, tWide!, t2!, t3!]);
+        // Drive 1 ends at Drive 2's first fix (REAL_T0 + 90), NOT Drive 3's (REAL_T0 + 150).
+        const d1After = links.get(t1!)?.after;
+        expect(d1After).toBeTruthy();
+        expect(worldToLon(d1After![1].x)).toBeCloseTo(realPosition(REAL_T0 + 90).lon, 6);
+        expect(links.get(tWide!)).toBeUndefined();
+        // Drive 2 links cleanly forward to Drive 3's first fix (REAL_T0 + 150).
+        const d2After = links.get(t2!)?.after;
+        expect(d2After).toBeTruthy();
+        expect(worldToLon(d2After![1].x)).toBeCloseTo(realPosition(REAL_T0 + 150).lon, 6);
+    });
+
+    it("does not double-count overlapping GPS-less driving trips in totalSec", () => {
+        // Two overlapping GPS-less driving trips [60..150] and [90..180] cover 120 s total,
+        // not 180 s. Split proportions and speed check must reflect the non-overlapping 120 s.
+        const from = real(0);
+        const overlap1 = clip({
+            name: "O1.MP4",
+            startUtc: REAL_T0 + 60,
+            durationSec: 90,
+            seconds: spoofSeconds(SPOOF_T0, 90),
+        });
+        const overlap2 = clip({
+            name: "O2.MP4",
+            startUtc: REAL_T0 + 90,
+            durationSec: 90,
+            seconds: spoofSeconds(SPOOF_T0 + 30, 90),
+        });
+        const to = real(3);
+        setGpsSpoofRepair({ cutoffUnix: spoofCutoffUnix(NOW_MS), placements: new Map() });
+        for (const c of [from, overlap1, overlap2, to]) c.recordingMode = "normal";
+        markGpsSpoofCandidates([from, overlap1, overlap2, to], () => null);
+        const [tFrom] = groupTrips([from]);
+        const [t1] = groupTrips([overlap1]);
+        const [t2] = groupTrips([overlap2]);
+        const [tTo] = groupTrips([to]);
+
+        const links = spoofLinks([tFrom!, t1!, t2!, tTo!]);
+        // `t1` claims [60..150] (90 s) and `t2` claims only the non-overlapping [150..180] (30 s).
+        const leg1 = links.get(t1!)!.before!;
+        const leg2 = links.get(t2!)!.before!;
+        expect(shareOf(leg1[1], REAL_T0 + 59, REAL_T0 + 180)).toBeCloseTo(90 / 120, 4);
+        expect(leg2[0]).toEqual(leg1[1]);
+        expect(shareOf(leg2[1], REAL_T0 + 59, REAL_T0 + 180)).toBeCloseTo(1, 4);
+    });
+
     it("finds nothing while the repair is off", () => {
         expect(spoofLinks(groupTrips([real(0), real(1)])).size).toBe(0);
     });
