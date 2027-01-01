@@ -350,6 +350,45 @@ describe("spoofLinks", () => {
         expect(shareOf(leg2[1], REAL_T0 + 59, REAL_T0 + 180)).toBeCloseTo(1, 4);
     });
 
+    it("breaks equal-startUtc ties deterministically in favor of the enclosing trip", () => {
+        // Prev [0..100] followed by two same-startUtc trips: GPS-less Short [100..130]
+        // and enclosing Long [100..200] whose first real GPS fix starts at 120.
+        // Regardless of input order, Long owns the incoming [100..120] leg and Short is skipped.
+        const prev = clip({
+            name: "P1.MP4",
+            startUtc: REAL_T0,
+            durationSec: 100,
+            seconds: realSeconds(REAL_T0, 100),
+        });
+        const shortTrip = clip({
+            name: "S1.MP4",
+            startUtc: REAL_T0 + 100,
+            durationSec: 30,
+            seconds: spoofSeconds(SPOOF_T0, 30),
+        });
+        const longTrip = clip({
+            name: "L1.MP4",
+            startUtc: REAL_T0 + 100,
+            durationSec: 100,
+            seconds: [...spoofSeconds(SPOOF_T0, 20), ...realSeconds(REAL_T0 + 120, 80)],
+        });
+        setGpsSpoofRepair({ cutoffUnix: spoofCutoffUnix(NOW_MS), placements: new Map() });
+        for (const c of [prev, shortTrip, longTrip]) c.recordingMode = "normal";
+        markGpsSpoofCandidates([prev, shortTrip, longTrip], () => null);
+        const [tPrev] = groupTrips([prev]);
+        const [tShort] = groupTrips([shortTrip]);
+        const [tLong] = groupTrips([longTrip]);
+
+        const linksLongFirst = spoofLinks([tPrev!, tLong!, tShort!]);
+        const linksShortFirst = spoofLinks([tPrev!, tShort!, tLong!]);
+
+        expect(linksLongFirst.get(tShort!)).toBeUndefined();
+        expect(linksShortFirst.get(tShort!)).toBeUndefined();
+        expect(linksLongFirst.get(tLong!)?.before).toEqual(linksShortFirst.get(tLong!)?.before);
+        expect(linksLongFirst.get(tPrev!)?.after).toEqual(linksShortFirst.get(tPrev!)?.after);
+        expect(linksShortFirst.get(tLong!)?.before).toBeTruthy();
+    });
+
     it("finds nothing while the repair is off", () => {
         expect(spoofLinks(groupTrips([real(0), real(1)])).size).toBe(0);
     });

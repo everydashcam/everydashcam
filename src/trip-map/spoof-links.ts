@@ -98,7 +98,12 @@ export function spoofLinks(
     const links = new Map<Trip, TripSpoofLink>();
     if (trips.some((trip) => tripGpsSpoofInfo(trip))) {
         for (const group of tripsByCamera(trips)) {
-            group.sort((a, b) => a.startUtc - b.startUtc);
+            group.sort(
+                (a, b) =>
+                    a.startUtc - b.startUtc ||
+                    b.endUtc - a.endUtc ||
+                    Number(b.records.some(isValidGpsFix)) - Number(a.records.some(isValidGpsFix)),
+            );
             let end = -Infinity;
             for (let i = 0; i < group.length; i++) {
                 const trip = group[i]!;

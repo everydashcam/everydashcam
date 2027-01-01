@@ -278,7 +278,10 @@ export async function planGpsSpoofRepair(
         const hasRoom = (from: number, duration: number, toleranceSec = REAL_SEAM_TOLERANCE_SEC) =>
             hasChannelRoom(channel, from, duration, toleranceSec);
         const hasClearPath = (from: number, to: number) =>
-            !taken.some((slot) => slot.to > from + REAL_SEAM_TOLERANCE_SEC && slot.from < to - REAL_SEAM_TOLERANCE_SEC);
+            !taken.some((slot) => {
+                const margin = Math.min(REAL_SEAM_TOLERANCE_SEC, Math.max(0, (slot.to - slot.from) / 2));
+                return slot.to > from + margin && slot.from < to - margin;
+            });
         const place = (unit: Unit, anchor: Unit, edge: "start" | "end", offsetSec: number) => {
             placed.set(unit, { anchor, edge, offsetSec });
             const from = (edge === "end" ? end(anchor) : anchor.start) + offsetSec;

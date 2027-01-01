@@ -1278,6 +1278,41 @@ describe("planGpsSpoofRepair", () => {
         expect(plan.unplaced).toBe(1);
     });
 
+    it("does not skip over a short (<= 5 s) normal clip when returning to a later head", async () => {
+        const tail = clip({
+            name: "T1.MP4",
+            startUtc: at(0),
+            seconds: [...realSeconds(at(0), 30), ...spoofSeconds(SPOOF_T0 - 30, 30)],
+        });
+        const s1 = clip({
+            name: "S1.MP4",
+            startUtc: SPOOF_T0,
+            seconds: spoofSeconds(SPOOF_T0),
+        });
+        // Short 4 s normal clip sitting right at realEnd = at(120) before `laterHead` at at(128).
+        const shortNormal = clip({
+            name: "M1.MP4",
+            startUtc: at(120),
+            durationSec: 4,
+            seconds: realSeconds(at(120), 4),
+        });
+        const laterHead = clip({
+            name: "H1.MP4",
+            startUtc: at(128),
+            seconds: [...spoofSeconds(SPOOF_T0 + 60, 10), ...realSeconds(at(138), 50)],
+        });
+
+        const plan = await repair([tail, s1, shortNormal, laterHead], async (previous, next) => {
+            if (previous === s1 && next === laterHead) return 0.98;
+            return 0.4;
+        });
+
+        expect(plan.placements.has(vendorFileKey(s1))).toBe(true);
+        // `shortNormal` blocks `hasClearPath(120, 128)`, so `s1` closes cleanly onto
+        // `shortNormal` at at(60) instead of shifting to at(62) across `shortNormal` toward `laterHead`.
+        expect(s1.startUtc).toBe(at(60));
+    });
+
     it("forgets every placement when the repair is off", async () => {
         const a1 = clip({ name: "A1.MP4", startUtc: at(0), seconds: realSeconds(at(0)) });
         const s1 = clip({ name: "S1.MP4", startUtc: SPOOF_T0, seconds: spoofSeconds(SPOOF_T0) });
